@@ -1,6 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { getFeatureFlags } from '../config/featureFlags.js';
+import {
+  markUnifiedDiagnosticsInitialized,
+  recordUnifiedDiagnosticEvent,
+} from './unifiedDiagnosticsService.js';
 
 export interface VerifiedCandle {
   time: number;
@@ -12,7 +16,14 @@ export interface VerifiedCandle {
 }
 
 export type ProviderTier = 'TIER_1_PRIMARY' | 'TIER_2_SECONDARY' | 'TIER_3_TERTIARY' | 'FIXTURE_TEST_REPLAY';
-export type TerminalSystemState = 'LIVE_NOMINAL' | 'DEGRADED_FALLBACK' | 'HALTED_DEGRADED' | 'FIXTURE_REPLAY';
+export type TerminalSystemState =
+  | 'INITIALIZING'
+  | 'LIVE_NOMINAL'
+  | 'LIVE_DEGRADED'
+  | 'DEGRADED_FALLBACK'
+  | 'HALTED_DEGRADED'
+  | 'FIXTURE_REPLAY'
+  | 'UNKNOWN';
 export type InstrumentIdentity = 'PAXG_SPOT_TOKEN' | 'COMEX_GOLD_FUTURES' | 'BTC_SPOT_USD' | 'CME_BTC_FUTURES' | 'NONE';
 
 export interface ProviderAttemptDiagnostic {
@@ -253,6 +264,21 @@ export function recordSystemWarningOrError(entry: Omit<SystemWarningErrorEntry, 
   if (systemWarningErrorLog.length > 100) {
     systemWarningErrorLog.length = 100;
   }
+  recordUnifiedDiagnosticEvent({
+    timestampIso: full.timestampIso,
+    subsystem: entry.subsystem,
+    severity: entry.level === 'ERROR' ? 'ERROR' : 'WARNING',
+    errorCode: entry.isHtmlRejection
+      ? 'NON_JSON_HTML_REJECTED'
+      : entry.httpStatus
+      ? `HTTP_${entry.httpStatus}`
+      : `${entry.subsystem}_${entry.level}`,
+    affectedComponent: entry.providerOrComponent,
+    diagnosticDetails: entry.message,
+    recoveryStatus: entry.subsystem === 'CIRCUIT_BREAKER' ? 'OPEN' : 'MITIGATED',
+    httpStatus: entry.httpStatus,
+    contentType: entry.contentType,
+  });
 }
 
 export function getSystemWarningErrorLog(): SystemWarningErrorEntry[] {
@@ -263,6 +289,13 @@ function recordProviderHttpDiagnostic(evt: ProviderHttpDiagnosticEvent): void {
   providerHttpDiagnosticsLog.unshift(evt);
   if (providerHttpDiagnosticsLog.length > 100) {
     providerHttpDiagnosticsLog.length = 100;
+  }
+  if (evt.outcome === 'JSON_OK' || evt.outcome === 'CSV_OK' || evt.outcome === 'XML_OK') {
+    markUnifiedDiagnosticsInitialized(
+      'MARKET_WATERFALL',
+      true,
+      `Verified provider response from ${evt.providerName} (${evt.outcome}, HTTP ${evt.httpStatus}).`
+    );
   }
   if (evt.outcome === 'NON_JSON_HTML_REJECTED' || evt.outcome === 'HTTP_ERROR' || evt.outcome === 'NETWORK_TIMEOUT') {
     recordSystemWarningOrError({

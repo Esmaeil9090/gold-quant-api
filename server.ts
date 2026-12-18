@@ -141,13 +141,30 @@ const {
 const {
   liveMicrostructureRecorder,
 } = await import('./src/services/liveMicrostructureRecorder.js');
+const {
+  getUnifiedDiagnosticsSnapshot,
+  markUnifiedDiagnosticsInitialized,
+  recordUnifiedDiagnosticEvent,
+  resolveAuthoritativeHealthState,
+} = await import('./src/services/unifiedDiagnosticsService.js');
+const { buildDualGammaIntelligenceBundle } = await import('./src/engine/gammaInteractionResearchLayer.js');
 
+
+const {
+  vofiOrchestratorService,
+} = await import('./src/services/vofi/vofiOrchestratorService.js');
+const {
+  youtubeSourceDiscoveryEngine,
+} = await import('./src/services/vofi/youtubeSourceDiscoveryEngine.js');
+const {
+  youtubeVisualAcquisitionEngine,
+} = await import('./src/services/vofi/youtubeVisualAcquisitionEngine.js');
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '4mb' }));
 
 // Self-Updating PWA Mechanism: ensure ServiceWorker, Manifest, HTML, Client Core JS, and Live APIs are never served stale
 const APP_VERSION = AUTHORITATIVE_SERVER_VERSION;
@@ -172,13 +189,46 @@ app.use((req, res, next) => {
 });
 
 app.get(['/api/health', '/healthz'], (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const wfLatest = getLatestWaterfallSnapshot('15m');
+  const authHealth = resolveAuthoritativeHealthState({
+    hasServerSnapshot: Boolean(wfLatest),
+    systemState: wfLatest?.systemState,
+    activeProvider: wfLatest?.activeProvider,
+    instrumentIdentity: wfLatest?.instrumentIdentity,
+    candleCount: wfLatest?.candles?.length,
+    isBooting: !wfLatest,
+  });
+  const unifiedDiag = getUnifiedDiagnosticsSnapshot(authHealth);
   res.status(200).json({
     status: 'OK',
     appName: 'GDF',
     serverVersion: APP_VERSION,
+    authoritativeHealthState: authHealth,
+    diagnosticsStatusCode: unifiedDiag.statusCode,
     port: PORT,
     timestamp: Date.now(),
+    timestampIso: new Date().toISOString(),
+  });
+});
+
+app.get('/api/diagnostics/unified', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const wfLatest = getLatestWaterfallSnapshot('15m');
+  const authHealth = resolveAuthoritativeHealthState({
+    hasServerSnapshot: Boolean(wfLatest),
+    systemState: wfLatest?.systemState,
+    activeProvider: wfLatest?.activeProvider,
+    instrumentIdentity: wfLatest?.instrumentIdentity,
+    candleCount: wfLatest?.candles?.length,
+    isBooting: !wfLatest,
+  });
+  res.json({
+    status: 'SUCCESS',
+    version: APP_VERSION,
+    unifiedDiagnostics: getUnifiedDiagnosticsSnapshot(authHealth),
   });
 });
 
@@ -407,18 +457,34 @@ app.get('/api/provider-diagnostics', async (req: Request, res: Response) => {
     : null;
   const httpEvents = getProviderHttpDiagnostics();
   const htmlRejectedEvents = httpEvents.filter(e => e.isHtmlOrNonJson || e.outcome === 'NON_JSON_HTML_REJECTED');
+  const authHealth = resolveAuthoritativeHealthState({
+    hasServerSnapshot: Boolean(wf),
+    systemState: wf?.systemState,
+    activeProvider: wf?.activeProvider,
+    instrumentIdentity: wf?.instrumentIdentity,
+    candleCount: wf?.candles?.length,
+    isBooting: !wf,
+  });
+  markUnifiedDiagnosticsInitialized(
+    'API_TRANSPORT',
+    true,
+    `Served /api/provider-diagnostics (interval=${interval}, authHealth=${authHealth}).`
+  );
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.json({
     status: 'SUCCESS',
     version: APP_VERSION,
     buildTime: BUILD_TIME,
     timestampIso: new Date().toISOString(),
     snapshotId: wf?.snapshotId || null,
+    authoritativeHealthState: authHealth,
     totalHttpEventsLogged: httpEvents.length,
     htmlOrNonJsonRejectionsCount: htmlRejectedEvents.length,
     htmlRejectedProviders: Array.from(new Set(htmlRejectedEvents.map(e => e.providerName))),
     latestWaterfall,
     recentProviderEvents: httpEvents.slice(0, 30),
     systemWarningsErrors: getSystemWarningErrorLog().slice(0, 40),
+    unifiedDiagnostics: getUnifiedDiagnosticsSnapshot(authHealth),
   });
 });
 
@@ -1751,12 +1817,420 @@ app.get('/api/phase-c-evidence', (_req: Request, res: Response) => {
   res.json(JSON.parse(fs.readFileSync(reportPath, 'utf-8')));
 });
 
+// =========================================================================
+// GDF Dual Gamma Intelligence Endpoint (Experimental · Read-Only Research)
+// Strictly segregates GDF_MATHEMATICAL_GAMMA vs GDF_OPTIONS_GAMMA & H1–H6
+// =========================================================================
+app.get('/api/dual-gamma/telemetry', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const intervalQuery = (req.query.interval as string) || '15m';
+    const interval = VALID_INTERVALS[intervalQuery] ? intervalQuery : '15m';
+    const forceRefreshOptions = req.query.refreshOptions === '1' || req.query.refreshOptions === 'true';
+    const wf = getLatestWaterfallSnapshot(interval) || (await fetchVerifiedMarketWaterfall(interval));
+    const lastClose = wf.candles.length > 0 ? wf.candles[wf.candles.length - 1].close : null;
+
+    // Pull existing ATR-based Morse manifold proxy walls for explicit side-by-side segregation
+    const cachedForecastEntry = forecastCache.get(`GOLD_${interval}`) || forecastCache.get(interval);
+    const legacyMorseManifold = cachedForecastEntry?.data?.morseManifold || null;
+
+    const bundle = await buildDualGammaIntelligenceBundle({
+      candles: wf.candles,
+      timeframe: interval,
+      timeframeStepSec: VALID_INTERVALS[interval],
+      instrumentIdentity: wf.instrumentIdentity || 'PAXG_SPOT_TOKEN',
+      goldSpotReferenceUsd: lastClose,
+      riskFreeRate: 0.045,
+      baselineEchoResilienceGamma: 0.42,
+      legacyMorseManifold,
+      forceRefreshOptions,
+    });
+
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      timeframe: interval,
+      dualGamma: bundle,
+    });
+  } catch (err: any) {
+    const evt = recordUnifiedDiagnosticEvent({
+      subsystem: 'GDF_MATHEMATICAL_GAMMA',
+      severity: 'ERROR',
+      errorCode: 'DUAL_GAMMA_ENDPOINT_EXCEPTION',
+      affectedComponent: 'GET /api/dual-gamma/telemetry',
+      diagnosticDetails: err?.message || 'Unexpected error computing Dual Gamma telemetry.',
+      recoveryStatus: 'OPEN',
+    });
+    res.status(500).json({
+      status: 'ERROR',
+      correlationId: evt.correlationId,
+      error: err?.message || 'Failed to compute Dual Gamma telemetry.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
+});
+
+// =========================================================================
+// GDF VOFI — YouTube Visual Market Intelligence (YouTube-First Observatory)
+// =========================================================================
+app.get('/api/vofi/snapshot', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({
+    status: 'SUCCESS',
+    snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+  });
+});
+
+app.get('/api/vofi/search', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const q = typeof req.query?.q === 'string' ? req.query.q : '';
+    const liveOnly = req.query?.liveOnly !== 'false';
+    const maxResults = req.query?.maxResults ? Number(req.query.maxResults) : 8;
+    const result = await youtubeSourceDiscoveryEngine.searchPublicYouTubeStreams(q, {
+      liveOnly,
+      maxResults,
+    });
+    res.json({
+      status: 'SUCCESS',
+      search: result,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'YouTube discovery search failed.',
+    });
+  }
+});
+
+app.post(
+  '/api/vofi/sources/register',
+  requireOperatorMutationAuth('/api/vofi/sources/register'),
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body ?? {};
+      const source = await vofiOrchestratorService.registerSource({
+        input: String(body.input ?? ''),
+        sourceKindOverride:
+          body.sourceKindOverride === 'USER_UPLOADED_VIDEO' ? 'USER_UPLOADED_VIDEO' : undefined,
+        collectionName: typeof body.collectionName === 'string' ? body.collectionName : undefined,
+        priority: body.priority !== undefined ? Number(body.priority) : undefined,
+        declaredInstrument:
+          typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
+        declaredVenue: typeof body.declaredVenue === 'string' ? body.declaredVenue : null,
+        preferredPlatformProfile:
+          typeof body.preferredPlatformProfile === 'string'
+            ? (body.preferredPlatformProfile as any)
+            : 'AUTO',
+        userSuppliedTitle:
+          typeof body.userSuppliedTitle === 'string' ? body.userSuppliedTitle : null,
+        durationSec: body.durationSec !== undefined ? Number(body.durationSec) : null,
+        skipNetworkMetadata: body.skipNetworkMetadata === true,
+      });
+      res.status(201).json({
+        status: 'SUCCESS',
+        source,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to register YouTube source.',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/vofi/sources/:sourceId/approve',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/approve'),
+  (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.params.sourceId ?? '').trim();
+      const decision = req.body?.decision === 'REJECTED' ? 'REJECTED' : 'APPROVED';
+      const operatorName =
+        typeof req.body?.operatorName === 'string' ? req.body.operatorName : 'gdf_operator';
+      const source = vofiOrchestratorService.approveSource(sourceId, decision, operatorName, {
+        declaredInstrument:
+          req.body?.declaredInstrument !== undefined ? req.body.declaredInstrument : undefined,
+        declaredVenue: req.body?.declaredVenue !== undefined ? req.body.declaredVenue : undefined,
+      });
+      res.json({
+        status: 'SUCCESS',
+        source,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to update source approval.',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/vofi/sources/:sourceId/control',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/control'),
+  (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.params.sourceId ?? '').trim();
+      const allowedActions = new Set([
+        'START',
+        'PAUSE',
+        'STOP',
+        'RECONNECT',
+        'ISOLATE_ERROR',
+        'SET_PRIORITY',
+        'SET_COLLECTION',
+        'SET_PROFILE',
+      ]);
+      const action = String(req.body?.action ?? '').toUpperCase();
+      if (!allowedActions.has(action)) {
+        return res.status(400).json({
+          status: 'ERROR',
+          error: `Unsupported control action "${action}".`,
+        });
+      }
+      const source = vofiOrchestratorService.controlSource(sourceId, action as any, {
+        errorMessage: typeof req.body?.errorMessage === 'string' ? req.body.errorMessage : undefined,
+        priority: req.body?.priority !== undefined ? Number(req.body.priority) : undefined,
+        collectionName:
+          typeof req.body?.collectionName === 'string' ? req.body.collectionName : undefined,
+        preferredPlatformProfile:
+          typeof req.body?.preferredPlatformProfile === 'string'
+            ? (req.body.preferredPlatformProfile as any)
+            : undefined,
+      });
+      res.json({
+        status: 'SUCCESS',
+        source,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to apply source control action.',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/vofi/sources/:sourceId/player-state',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/player-state'),
+  (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.params.sourceId ?? '').trim();
+      const allowedStatus = new Set([
+        'UNLOADED',
+        'READY',
+        'PLAYING',
+        'PAUSED',
+        'BUFFERING',
+        'ENDED',
+        'ERROR',
+      ]);
+      const playerStatus = String(req.body?.playerStatus ?? 'READY').toUpperCase();
+      if (!allowedStatus.has(playerStatus)) {
+        return res.status(400).json({
+          status: 'ERROR',
+          error: `Invalid playerStatus "${playerStatus}".`,
+        });
+      }
+      const source = vofiOrchestratorService.updatePlayerState(sourceId, {
+        playerStatus: playerStatus as any,
+        playbackPositionSec:
+          req.body?.playbackPositionSec !== undefined ? Number(req.body.playbackPositionSec) : null,
+        lastPlayerError:
+          typeof req.body?.lastPlayerError === 'string' ? req.body.lastPlayerError : null,
+      });
+      res.json({
+        status: 'SUCCESS',
+        source,
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to update YouTube player state.',
+      });
+    }
+  },
+);
+
+app.delete(
+  '/api/vofi/sources/:sourceId',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId'),
+  (req: Request, res: Response) => {
+    const sourceId = String(req.params.sourceId ?? '').trim();
+    const deleted = vofiOrchestratorService.deleteSource(sourceId);
+    if (!deleted) {
+      return res.status(404).json({
+        status: 'NOT_FOUND',
+        error: `VOFI source "${sourceId}" not found.`,
+      });
+    }
+    res.json({
+      status: 'SUCCESS',
+      deletedSourceId: sourceId,
+      snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+    });
+  },
+);
+
+app.post(
+  '/api/vofi/frames/ingest',
+  requireOperatorMutationAuth('/api/vofi/frames/ingest'),
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body ?? {};
+      const result = await vofiOrchestratorService.ingestAuthorizedFrame({
+        sourceId: String(body.sourceId ?? ''),
+        sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
+        captureMethod: String(body.captureMethod ?? 'NONE_PLAYBACK_ONLY') as any,
+        capturedAtIso: typeof body.capturedAtIso === 'string' ? body.capturedAtIso : undefined,
+        videoPlaybackPositionSec:
+          body.videoPlaybackPositionSec !== undefined
+            ? Number(body.videoPlaybackPositionSec)
+            : null,
+        estimatedVideoDelaySec:
+          body.estimatedVideoDelaySec !== undefined ? Number(body.estimatedVideoDelaySec) : null,
+        enableVisionOcr: body.enableVisionOcr === true,
+        modelVersion: typeof body.modelVersion === 'string' ? body.modelVersion : undefined,
+        features: body.features ?? {},
+      });
+      res.status(201).json({
+        status: 'SUCCESS',
+        result,
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Authorized frame ingestion failed.',
+      });
+    }
+  },
+);
+
+app.get('/api/vofi/evidence/:storedFileName', (req: Request, res: Response) => {
+  const storedFileName = String(req.params.storedFileName ?? '');
+  const resolved = youtubeVisualAcquisitionEngine.resolveStoredEvidenceFile(storedFileName);
+  if (!resolved) {
+    return res.status(404).json({
+      status: 'NOT_FOUND',
+      error: 'Evidence artifact not found.',
+    });
+  }
+  res.setHeader('Content-Type', resolved.mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(resolved.absolutePath);
+});
+
+app.post(
+  '/api/vofi/historical/sessions',
+  requireOperatorMutationAuth('/api/vofi/historical/sessions'),
+  (req: Request, res: Response) => {
+    try {
+      const body = req.body ?? {};
+      const session = vofiOrchestratorService.createHistoricalSession({
+        sourceId: String(body.sourceId ?? ''),
+        title: typeof body.title === 'string' ? body.title : undefined,
+        captureMethod: typeof body.captureMethod === 'string' ? (body.captureMethod as any) : undefined,
+        durationSec: body.durationSec !== undefined ? Number(body.durationSec) : null,
+      });
+      res.status(201).json({
+        status: 'SUCCESS',
+        session,
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to create historical recording session.',
+      });
+    }
+  },
+);
+
+app.get('/api/vofi/historical/sessions/:sessionId', (req: Request, res: Response) => {
+  const sessionId = String(req.params.sessionId ?? '').trim();
+  const detail = vofiOrchestratorService.getHistoricalSession(sessionId);
+  if (!detail) {
+    return res.status(404).json({
+      status: 'NOT_FOUND',
+      error: `Historical session "${sessionId}" not found.`,
+    });
+  }
+  res.json({
+    status: 'SUCCESS',
+    ...detail,
+  });
+});
+
+app.post(
+  '/api/vofi/historical/sessions/:sessionId/reprocess',
+  requireOperatorMutationAuth('/api/vofi/historical/sessions/:sessionId/reprocess'),
+  async (req: Request, res: Response) => {
+    try {
+      const sessionId = String(req.params.sessionId ?? '').trim();
+      const targetModelVersion =
+        typeof req.body?.targetModelVersion === 'string' ? req.body.targetModelVersion : undefined;
+      const result = await vofiOrchestratorService.reprocessHistoricalSession(sessionId, {
+        targetModelVersion,
+      });
+      res.json({
+        status: 'SUCCESS',
+        result,
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to reprocess historical session.',
+      });
+    }
+  },
+);
+
+app.get('/api/vofi/scientific-research', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({
+    status: 'SUCCESS',
+    research: vofiOrchestratorService.buildScientificResearchSummary(),
+  });
+});
+
 // Strict API 404 JSON Guard: Never allow unknown /api/* routes to fall through to the HTML SPA catch-all
 app.all('/api/*', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.status(404).json({
     status: 'NOT_FOUND',
     error: `API endpoint not found: ${req.method} ${req.path}`,
     timestampIso: new Date().toISOString(),
+  });
+});
+
+// Global JSON Error Handler for /api/* so uncaught Express errors NEVER return HTML error pages
+app.use('/api', (err: any, req: Request, res: Response, _next: any) => {
+  const evt = recordUnifiedDiagnosticEvent({
+    subsystem: 'API_TRANSPORT',
+    severity: 'CRITICAL',
+    errorCode: 'UNHANDLED_API_EXCEPTION',
+    affectedComponent: `${req.method} ${req.originalUrl}`,
+    diagnosticDetails: err?.message || String(err),
+    recoveryStatus: 'OPEN',
+    httpStatus: 500,
+    contentType: 'application/json; charset=utf-8',
+  });
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.status(err?.status && Number.isInteger(err.status) ? err.status : 500).json({
+    status: 'ERROR',
+    errorCode: evt.errorCode,
+    correlationId: evt.correlationId,
+    error: err?.message || 'Internal server error while processing API request.',
+    timestampIso: evt.timestampIso,
   });
 });
 

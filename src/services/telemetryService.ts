@@ -19,6 +19,10 @@ import {
   buildHaltedParallelUniverseTelemetry,
   getIntelligenceCoreStateSnapshot,
 } from './intelligenceAwarenessCore.js';
+import {
+  markUnifiedDiagnosticsInitialized,
+  resolveAuthoritativeHealthState,
+} from './unifiedDiagnosticsService.js';
 
 /**
  * Validation & Telemetry Service (Layer 3)
@@ -274,9 +278,26 @@ export function computeDataReliability(
     gradeColor = '#f5d76e';
   }
 
+  const authoritativeHealthState = resolveAuthoritativeHealthState({
+    hasServerSnapshot: Boolean(waterfall.snapshotId || candles.length > 0 || waterfall.activeProvider),
+    systemState: waterfall.systemState,
+    activeProvider: waterfall.activeProvider,
+    instrumentIdentity: isHalted ? 'NONE' : 'PAXG_SPOT_TOKEN',
+    activeProvidersCount,
+    quorumRatio,
+    candleCount: candles.length,
+  });
+
+  markUnifiedDiagnosticsInitialized(
+    'CIRCUIT_BREAKER',
+    authoritativeHealthState !== 'HALTED_DEGRADED',
+    `Authoritative health=${authoritativeHealthState}, quorum=${quorumBadge}, activeProvider=${waterfall.activeProvider}`
+  );
+
   return {
     snapshotId: waterfall.snapshotId,
     snapshotTimestampIso: waterfall.snapshotTimestampIso,
+    authoritativeHealthState,
     integrityState,
     gradeLabel,
     gradeLabelFa,

@@ -96,6 +96,7 @@ import {
   syncArchitectureStoreToCloudSql,
 } from '../db/gdfRepository.js';
 import { evaluatePulseIntelligenceCore } from './pulseIntelligenceEngine.js';
+import { vofiOrchestratorService } from './vofi/vofiOrchestratorService.js';
 
 export enum FaultType {
   WRONG_DIRECTION = 'WRONG_DIRECTION',
@@ -4065,6 +4066,27 @@ export function evaluateParallelUniverseAndAwarenessCore(params: {
   } else {
     // Persist updated weights, fitted coefficients, residual log, episodic shock bank, and write-back state atomically
     persistCoreStoreToDisk(coreStore);
+  }
+
+  // GDF VOFI (YouTube Visual Market Intelligence) — strict OBSERVATION-ONLY read-only bridge
+  try {
+    const vofiSummary = vofiOrchestratorService.getAwarenessCoreReadOnlySummary();
+    if (vofiSummary.totalObservations > 0 || vofiSummary.activeVisualStreams > 0) {
+      findings.push({
+        id: `vofi-yt-obs-${Date.now()}`,
+        timestampIso: new Date().toISOString(),
+        category: 'REGIME_BLINDSPOT',
+        severity: 'INFO',
+        affectedModelId: 'VOFI_YOUTUBE_VISUAL_INTELLIGENCE',
+        regimeContext: `YouTube Observatory (OBSERVATION_ONLY · VisualActive=${vofiSummary.activeVisualStreams}, PlaybackOnly=${vofiSummary.playbackOnlyStreams})`,
+        summaryEn: `VOFI YouTube Observatory (Observation-Only): ${vofiSummary.totalObservations} visual observations archived (${vofiSummary.alignedWithGdfCount} aligned with GDF). ${vofiSummary.latestObservationSummaryEn ?? ''}`.trim(),
+        summaryFa: `رصدخانه بصری یوتیوب VOFI (صرفاً مشاهده‌ای): ${vofiSummary.totalObservations} مشاهده بصری ثبت شده (${vofiSummary.alignedWithGdfCount} هم‌راستا با GDF).`,
+        empiricalEvidence: `mode=OBSERVATION_ONLY | productionMathMutated=false | activeVisual=${vofiSummary.activeVisualStreams} | aligned=${vofiSummary.alignedWithGdfCount}`,
+        recommendedAction: 'OBSERVE_ONLY',
+      });
+    }
+  } catch {
+    // Non-fatal read-only bridge guard
   }
 
   const pulseIntelligence = evaluatePulseIntelligenceCore({

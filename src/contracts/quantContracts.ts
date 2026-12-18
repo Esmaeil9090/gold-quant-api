@@ -20,6 +20,7 @@ import {
   getModelSpecById,
   getModelSpecList,
 } from '../config/modelSpecRegistry.js';
+import type { AuthoritativeHealthState } from '../services/unifiedDiagnosticsService.js';
 
 export type {
   VerifiedCandle,
@@ -380,6 +381,7 @@ export interface FeedIntegrityMetric {
 export interface DataReliabilityTelemetry {
   snapshotId?: string;
   snapshotTimestampIso?: string;
+  authoritativeHealthState?: AuthoritativeHealthState;
   integrityState: 'QUORUM_VERIFIED' | 'PARTIAL_QUORUM' | 'SINGLE_SOURCE_DEGRADED' | 'HALTED_DEGRADED' | 'FIXTURE_REPLAY';
   gradeLabel: string;
   gradeLabelFa: string;
@@ -2352,3 +2354,345 @@ export interface PulseIntelligenceTelemetry {
   executiveBriefFa: string;
 }
 
+// ============================================================================
+// GDF-OWNED ORDER FLOW INTELLIGENCE CONTRACTS (INDEPENDENT OHLCV PROXY)
+// ============================================================================
+
+export type GdfOrderFlowOriginClass =
+  | 'EXCHANGE_OBSERVED'
+  | 'DERIVED'
+  | 'ESTIMATED'
+  | 'INFERRED';
+
+export interface OrderFlowIntelligenceTelemetry {
+  evaluatedAtIso: string;
+  instrumentIdentity: string;
+  symbol: string;
+  timeframe: string;
+  sampleBarsCount: number;
+  dataSourceMode: 'OHLCV_HEURISTIC_PROXY';
+  dataOriginClassification: GdfOrderFlowOriginClass;
+  currentBar: {
+    barTimeUtcIso: string;
+    totalVolume: number | null;
+    buyVolume: number | null;
+    sellVolume: number | null;
+    delta: number | null;
+    deltaIntensity: number;
+    deltaAcceleration: number;
+    cumulativeDeltaCvd: number;
+    stackedBuyImbalances: number;
+    stackedSellImbalances: number;
+    priceDeltaDivergenceZ: number;
+    pocPrice: number | null;
+    vahPrice: number | null;
+    valPrice: number | null;
+    pocMigrationUsd: number;
+    vahMigrationUsd: number;
+    valMigrationUsd: number;
+    volumeConcentrationRatio: number;
+    absorptionScore: number;
+    exhaustionScore: number;
+    dominantFlowState:
+      | 'BUY_ABSORPTION'
+      | 'SELL_ABSORPTION'
+      | 'BULLISH_INITIATION'
+      | 'BEARISH_INITIATION'
+      | 'EXHAUSTION_REVERSAL_RISK'
+      | 'BALANCED_AUCTION';
+  };
+  oosValidation: {
+    status: 'VALIDATED' | 'NO DEMONSTRATED DIRECTIONAL SKILL' | 'INSUFFICIENT_SAMPLE';
+    directionalGatePassed: boolean;
+    sampleSizeN: number;
+    minRequiredSampleN: number;
+    incrementalRankIc: number;
+    neweyWestTStat: number;
+    evaluationNoteEn: string;
+    evaluationNoteFa: string;
+  };
+}
+
+// ============================================================================
+// GDF DUAL GAMMA INTELLIGENCE CONTRACTS (STRICTLY SEGREGATED NAMESPACES)
+// Namespace A: GDF_MATHEMATICAL_GAMMA (γ_M dynamical state-space operator)
+// Namespace B: GDF_OPTIONS_GAMMA      (Options Greeks & Dealer GEX)
+// Controlled Interface: GDF_DUAL_GAMMA_INTERACTION_RESEARCH (H1–H6)
+// ============================================================================
+
+export type DualGammaAuditStatus = 'PASS' | 'FAIL' | 'NOT VERIFIED' | 'BLOCKED';
+
+export interface MathematicalGammaExistingInventoryItem {
+  symbol: string;
+  codeIdentifier: string;
+  fileLocation: string;
+  roleClassification:
+    | 'DYNAMICAL_STATE_SPACE_GAMMA'
+    | 'CONFORMAL_CALIBRATION_STEP_SIZE'
+    | 'STATISTICAL_AUTOCOVARIANCE_NOTATION'
+    | 'ATR_VISUALIZATION_PROXY_NOT_GAMMA';
+  belongsToMathematicalGamma: boolean;
+  belongsToOptionsGamma: boolean;
+  currentBaselineValueOrRange: string;
+  scientificNote: string;
+}
+
+export interface MathematicalGammaStateVector {
+  gammaMDriftRetention: number;
+  gammaMShockAmplification: number;
+  gammaMVolLiquidityCoupling: number;
+  gammaMResilienceModulation: number;
+}
+
+export interface MathematicalGammaPosteriorEstimate {
+  parameterName: keyof MathematicalGammaStateVector;
+  posteriorMean: number;
+  posteriorStd: number;
+  credibleInterval90: [number, number];
+  priorMean: number;
+  priorStd: number;
+  effectiveSampleSize: number;
+  identifiabilityStatus: 'IDENTIFIABLE' | 'WEAKLY_IDENTIFIABLE' | 'UNIDENTIFIABLE';
+}
+
+export interface MathematicalGammaUncertaintyBundle {
+  parameterPosteriorStd: number;
+  stateUncertaintyStd: number;
+  stabilitySpectralRadius: number;
+  stabilityMargin: number;
+  isLyapunovStable: boolean;
+  regimeEntropyNormalized: number;
+  modelExcessVarianceRatio: number;
+}
+
+export interface MathematicalGammaOosComparison {
+  windowBarsEvaluated: number;
+  minRequiredBars: number;
+  status: 'EVALUATED' | 'INSUFFICIENT_SAMPLE';
+  baselineConstantGammaRmseUsd: number | null;
+  candidateDynamicGammaRmseUsd: number | null;
+  rmseImprovementPct: number | null;
+  baselineMaeUsd: number | null;
+  candidateMaeUsd: number | null;
+  baselineLogScoreNll: number | null;
+  candidateLogScoreNll: number | null;
+  baselineTailCoverage90Pct: number | null;
+  candidateTailCoverage90Pct: number | null;
+  bicBaseline: number | null;
+  bicCandidate: number | null;
+  dieboldMarianoTStat: number | null;
+  promotionEligibility:
+    | 'EXPERIMENTAL_ONLY_HOLD'
+    | 'CANDIDATE_ELIGIBLE_FOR_DUAL_CONTROL_REVIEW'
+    | 'REJECTED_COMPLEXITY_OR_OOS';
+  verdictSummaryEn: string;
+}
+
+export interface GdfMathematicalGammaTelemetry {
+  namespace: 'GDF_MATHEMATICAL_GAMMA';
+  schemaVersion: string;
+  evaluatedAtIso: string;
+  timeframe: string;
+  instrumentIdentity: string;
+  experimentalOnly: true;
+  productionForecastUnmodified: true;
+  equationFormulationAscii: string;
+  existingGammaInventory: MathematicalGammaExistingInventoryItem[];
+  currentGammaMVector: MathematicalGammaStateVector;
+  posteriorEstimates: MathematicalGammaPosteriorEstimate[];
+  fisherConditionNumber: number;
+  uncertainty: MathematicalGammaUncertaintyBundle;
+  oosComparison: MathematicalGammaOosComparison;
+  auditStatus: DualGammaAuditStatus;
+}
+
+export type OptionsGammaEvidenceLevel =
+  | 'OBSERVED_OPTIONS_DATA'
+  | 'CALCULATED_GREEKS'
+  | 'ESTIMATED_DEALER_EXPOSURE'
+  | 'INFERRED_HEDGING_PRESSURE'
+  | 'ACTUALLY_OBSERVED_HEDGING_FLOW';
+
+export interface OptionsContractQuote {
+  contractSymbol: string;
+  optionType: 'CALL' | 'PUT';
+  strike: number;
+  expirationUnixSec: number;
+  expirationIso: string;
+  timeToExpiryYears: number;
+  openInterest: number;
+  volume: number;
+  impliedVolatility: number;
+  bid: number | null;
+  ask: number | null;
+  lastPrice: number | null;
+  multiplier: number;
+  ivQuality: 'OBSERVED_VALID' | 'DISTORTED_OR_FLOOR_CLAMPED';
+}
+
+export interface OptionsContractGreeks {
+  modelUsed: 'BLACK_76' | 'BLACK_SCHOLES';
+  theoreticalPrice: number;
+  delta: number;
+  gamma: number;
+  vegaPer1VolPt: number;
+  thetaPerDay: number;
+  unsignedGexPer1PctMoveUsd: number;
+  unsignedGexPer1DollarMoveUsd: number;
+}
+
+export interface OptionsDealerPositioningScenario {
+  scenarioId:
+    | 'DEALER_LONG_CALL_SHORT_PUT_CONVENTION'
+    | 'DEALER_SHORT_CALL_LONG_PUT_INVERTED'
+    | 'DEALER_NET_LONG_ALL_OI'
+    | 'DEALER_NET_SHORT_ALL_OI'
+    | 'UNSIGNED_GAMMA_MAGNITUDE_CONCENTRATION';
+  labelEn: string;
+  assumptionWarningEn: string;
+  netGexPer1PctMoveUsd: number;
+  callGexPer1PctMoveUsd: number;
+  putGexPer1PctMoveUsd: number;
+  gammaFlipPriceUnderlying: number | null;
+  gammaFlipPriceGoldEquiv: number | null;
+  regimeClassification: 'POSITIVE_GAMMA_STABILIZING' | 'NEGATIVE_GAMMA_AMPLIFYING' | 'UNSIGNED_MAGNITUDE_ONLY' | 'INDETERMINATE';
+}
+
+export interface OptionsGammaStrikeLevel {
+  strikeUnderlying: number;
+  strikeGoldEquiv: number;
+  callOpenInterest: number;
+  putOpenInterest: number;
+  unsignedGexPer1PctUsd: number;
+  signedConventionGexPer1PctUsd: number;
+  dominantPolarity: 'CALL_DOMINANT_WALL' | 'PUT_DOMINANT_WALL' | 'BALANCED_STRIKE';
+  sourceClassification: 'OPTIONS_DERIVED_GLD_ETF_PROXY' | 'OPTIONS_DERIVED_COMEX_GC';
+}
+
+export interface OptionsGammaSensitivityPoint {
+  shockLabel: string;
+  underlyingSpotShiftPct: number;
+  ivShiftVolPts: number;
+  netGexConventionPer1PctUsd: number;
+  netGexInvertedPer1PctUsd: number;
+  gammaFlipUnderlying: number | null;
+}
+
+export interface OptionsGammaUncertaintyBundle {
+  optionsDataUncertaintyNote: string;
+  validContractsCount: number;
+  filteredOrDistortedIvContractsCount: number;
+  ivMedianPct: number | null;
+  ivIqrPct: number | null;
+  positioningScenarioRangeUsd: [number, number] | null;
+  positioningSignUncertain: boolean;
+  aggregationCoverageNote: string;
+  hedgingInferenceUncertaintyNote: string;
+  marketTransmissionBasisNote: string;
+}
+
+export interface OptionsDataProvenanceReport {
+  comexGcOptionsAvailability: {
+    status: 'AVAILABLE' | 'UNAVAILABLE_REQUIRES_CME_LICENSE';
+    providerChecked: string;
+    httpStatus: number | null;
+    expirationsFound: number;
+    detail: string;
+  };
+  gldEtfOptionsProxyAvailability: {
+    status: 'LIVE_VERIFIED_PROXY' | 'UNAVAILABLE_BLOCKED';
+    providerChecked: string;
+    httpStatus: number | null;
+    fetchedAtIso: string;
+    underlyingSymbol: 'GLD';
+    instrumentIdentity: 'GLD_ETF_OPTIONS_PROXY';
+    gldSpotPriceUsd: number | null;
+    goldSpotReferenceUsd: number | null;
+    goldPerGldShareRatio: number | null;
+    expirationsAvailableCount: number;
+    expirationsIngestedCount: number;
+    contractsIngestedCount: number;
+    detail: string;
+  };
+}
+
+export interface GdfOptionsGammaTelemetry {
+  namespace: 'GDF_OPTIONS_GAMMA';
+  schemaVersion: string;
+  evaluatedAtIso: string;
+  dataAvailabilityStatus: 'LIVE_GLD_PROXY_VERIFIED' | 'DATA_UNAVAILABLE_BLOCKED';
+  instrumentIdentity: 'GLD_ETF_OPTIONS_PROXY' | 'COMEX_GC_OPTIONS' | 'NONE';
+  referenceSpotInstrumentIdentity: string;
+  strictSegregationDisclosureEn: string;
+  gexFormulaAndUnitsEn: string;
+  provenance: OptionsDataProvenanceReport;
+  evidenceLevels: Record<
+    OptionsGammaEvidenceLevel,
+    {
+      status: 'OBSERVED' | 'COMPUTED' | 'SCENARIO_ASSUMED' | 'THEORETICAL_INFERENCE' | 'UNOBSERVED_BLOCKED';
+      summaryEn: string;
+    }
+  >;
+  positioningScenarios: OptionsDealerPositioningScenario[];
+  gammaFlipSensitivityGrid: OptionsGammaSensitivityPoint[];
+  optionsDerivedGammaWalls: OptionsGammaStrikeLevel[];
+  legacyAtrVisualizationProxyWalls: {
+    classification: 'ATR_VISUALIZATION_PROXY';
+    isOptionsDerived: false;
+    noteEn: string;
+    levels: { price: number; polarity: string; amplitude: number; widthSigma: number }[];
+  };
+  theoreticalHedgingDemandPer1PctGoldMoveUsd: number | null;
+  observedDealerHedgingFlowStatus: 'UNOBSERVED_REQUIRES_DEALER_TRADE_FEED';
+  uncertainty: OptionsGammaUncertaintyBundle;
+  auditStatus: DualGammaAuditStatus;
+}
+
+export interface DualGammaHypothesisResult {
+  hypothesisId: 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6';
+  statementEn: string;
+  status: DualGammaAuditStatus;
+  evidenceSummaryEn: string;
+  blockingReasonOrLimitation: string | null;
+}
+
+export interface DualGammaAblationRow {
+  modelVariant: string;
+  usesMathematicalGamma: boolean;
+  usesOptionsGamma: boolean;
+  status: DualGammaAuditStatus;
+  oosRmseUsd: number | null;
+  oosMaeUsd: number | null;
+  bicScore: number | null;
+  noteEn: string;
+}
+
+export interface GdfDualGammaInteractionTelemetry {
+  namespace: 'GDF_DUAL_GAMMA_INTERACTION_RESEARCH';
+  schemaVersion: string;
+  evaluatedAtIso: string;
+  parametersStrictlyIsolated: true;
+  interfaceEnabledInProduction: false;
+  reversibleRollbackVerified: true;
+  hypotheses: DualGammaHypothesisResult[];
+  ablationTable: DualGammaAblationRow[];
+  confoundingCheck: {
+    realizedVolPct: number | null;
+    optionsAtmIvPct: number | null;
+    ivToRealizedVolRatio: number | null;
+    confoundingWarningEn: string;
+  };
+  auditStatus: DualGammaAuditStatus;
+}
+
+export interface GdfDualGammaIntelligenceBundle {
+  schemaVersion: string;
+  generatedAtIso: string;
+  parametersIsolated: true;
+  productionForecastUnmodified: true;
+  mathematicalGamma: GdfMathematicalGammaTelemetry;
+  optionsGamma: GdfOptionsGammaTelemetry;
+  interactionResearch: GdfDualGammaInteractionTelemetry;
+}
+
+export * from './vofiContracts.js';

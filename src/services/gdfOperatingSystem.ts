@@ -18,6 +18,10 @@ import {
   loadGdfOsRegistryFromCloudSql,
   syncGdfOsRegistryToCloudSql,
 } from '../db/gdfRepository.js';
+import {
+  markUnifiedDiagnosticsInitialized,
+  recordUnifiedDiagnosticEvent,
+} from './unifiedDiagnosticsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -257,6 +261,7 @@ export interface GdfPersistenceDiagnostics {
   isDurableAcrossCloudRunRedeploys: boolean;
   lastRecoveredFromBackupIso: string | null;
   lastRecoveryReason: string | null;
+  lastPersistenceError?: string | null;
 }
 
 export interface GdfOperatingSystemRegistry {
@@ -1581,6 +1586,8 @@ export function loadOrInitializeGdfOsRegistry(): GdfOperatingSystemRegistry {
   // Clean up any orphaned .tmp files left behind by interrupted writes
   cleanupOrphanedTempFiles(persistenceCfg.dataDir);
 
+  let primaryExistedAndFailed: string | null = null;
+
   // 1. Try reading primary registry file from disk so multi-process / CLI / server reads are always consistent
   if (fs.existsSync(persistenceCfg.registryFile)) {
     try {
@@ -1593,10 +1600,16 @@ export function loadOrInitializeGdfOsRegistry(): GdfOperatingSystemRegistry {
           tb.verifiedExistsOnDisk = fs.existsSync(absPath);
         }
         cachedRegistry = reg;
+        markUnifiedDiagnosticsInitialized(
+          'GDF_OS_PERSISTENCE',
+          true,
+          `Loaded GDF OS registry (${reg.playbooks.length} playbooks, ${reg.toolbox.length} toolbox entries, ${reg.proofReports.length} proof reports) from ${persistenceCfg.storageBackend}.`
+        );
         return reg;
       }
       throw new Error('Primary registry JSON missing required playbooks array');
     } catch (primaryErr: any) {
+      primaryExistedAndFailed = primaryErr?.message || 'parse error';
       // 2. Primary file corrupted or truncated — attempt atomic recovery from .bak backup
       if (fs.existsSync(persistenceCfg.backupFile)) {
         try {
@@ -1604,7 +1617,15 @@ export function loadOrInitializeGdfOsRegistry(): GdfOperatingSystemRegistry {
           const bakParsed = JSON.parse(bakRaw) as Partial<GdfOperatingSystemRegistry>;
           if (bakParsed && Array.isArray(bakParsed.playbooks) && bakParsed.playbooks.length >= 6) {
             lastRecoveredFromBackupIso = nowIso;
-            lastRecoveryReason = `Primary registry corrupted (${primaryErr?.message || 'parse error'}); restored from ${persistenceCfg.backupFile}.`;
+            lastRecoveryReason = `Primary registry corrupted (${primaryExistedAndFailed}); restored from ${persistenceCfg.backupFile}.`;
+            recordUnifiedDiagnosticEvent({
+              subsystem: 'GDF_OS_PERSISTENCE',
+              severity: 'WARNING',
+              errorCode: 'GDF_OS_PRIMARY_CORRUPT_RECOVERED',
+              affectedComponent: persistenceCfg.registryFile,
+              diagnosticDetails: lastRecoveryReason,
+              recoveryStatus: 'RECOVERED',
+            });
             cachedRegistry = normalizeAndPreserveRegistryRecords(bakParsed, nowIso);
             syncDiskMarkdownFromRegistry(cachedRegistry, { allowArrayReset: true });
             return cachedRegistry;
@@ -1622,6 +1643,14 @@ export function loadOrInitializeGdfOsRegistry(): GdfOperatingSystemRegistry {
       if (bakParsed && Array.isArray(bakParsed.playbooks) && bakParsed.playbooks.length >= 6) {
         lastRecoveredFromBackupIso = nowIso;
         lastRecoveryReason = `Primary registry missing; restored from ${persistenceCfg.backupFile}.`;
+        recordUnifiedDiagnosticEvent({
+          subsystem: 'GDF_OS_PERSISTENCE',
+          severity: 'WARNING',
+          errorCode: 'GDF_OS_PRIMARY_MISSING_RECOVERED',
+          affectedComponent: persistenceCfg.registryFile,
+          diagnosticDetails: lastRecoveryReason,
+          recoveryStatus: 'RECOVERED',
+        });
         cachedRegistry = normalizeAndPreserveRegistryRecords(bakParsed, nowIso);
         syncDiskMarkdownFromRegistry(cachedRegistry, { allowArrayReset: true });
         return cachedRegistry;
@@ -1631,9 +1660,41 @@ export function loadOrInitializeGdfOsRegistry(): GdfOperatingSystemRegistry {
     }
   }
 
+  // Safety Guard: If primary file existed on disk and both primary + backup failed, preserve a quarantine copy
+  // and NEVER silently overwrite existing data without recording an explicit CRITICAL persistence error.
+  if (primaryExistedAndFailed) {
+    const quarantinePath = `${persistenceCfg.registryFile}.corrupt.${Date.now()}`;
+    try {
+      fs.copyFileSync(persistenceCfg.registryFile, quarantinePath);
+    } catch {
+      // Best-effort quarantine copy
+    }
+    const errMsg = `Primary GDF OS registry unreadable (${primaryExistedAndFailed}) and backup recovery failed. Quarantined original to ${quarantinePath}; serving in-memory baseline without overwriting disk.`;
+    lastRecoveryReason = errMsg;
+    recordUnifiedDiagnosticEvent({
+      subsystem: 'GDF_OS_PERSISTENCE',
+      severity: 'CRITICAL',
+      errorCode: 'GDF_OS_REGISTRY_CORRUPT_PRESERVED',
+      affectedComponent: persistenceCfg.registryFile,
+      diagnosticDetails: errMsg,
+      recoveryStatus: 'OPEN',
+    });
+    const fallbackReg = normalizeAndPreserveRegistryRecords({}, nowIso);
+    if (fallbackReg.persistenceDiagnostics) {
+      fallbackReg.persistenceDiagnostics.lastPersistenceError = errMsg;
+    }
+    cachedRegistry = fallbackReg;
+    return fallbackReg;
+  }
+
   const registry = normalizeAndPreserveRegistryRecords({}, nowIso);
   cachedRegistry = registry;
   syncDiskMarkdownFromRegistry(registry, { allowArrayReset: true });
+  markUnifiedDiagnosticsInitialized(
+    'GDF_OS_PERSISTENCE',
+    true,
+    `Initialized GDF OS baseline registry (${registry.playbooks.length} playbooks, ${registry.toolbox.length} toolbox entries).`
+  );
   return registry;
 }
 

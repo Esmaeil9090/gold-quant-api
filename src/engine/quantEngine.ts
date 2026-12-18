@@ -1546,7 +1546,14 @@ export function evaluatePureQuantPipeline(
   } | null,
   intervalStepSeconds: number,
   observerInst: AdaptiveDPObserver,
-  systemState: 'LIVE_NOMINAL' | 'DEGRADED_FALLBACK' | 'HALTED_DEGRADED' | 'FIXTURE_REPLAY',
+  systemState:
+    | 'INITIALIZING'
+    | 'LIVE_NOMINAL'
+    | 'LIVE_DEGRADED'
+    | 'DEGRADED_FALLBACK'
+    | 'HALTED_DEGRADED'
+    | 'FIXTURE_REPLAY'
+    | 'UNKNOWN',
   activeTier: string,
   htfDailyCandles?: Candle[]
 ) {
