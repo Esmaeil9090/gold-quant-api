@@ -164,9 +164,9 @@ const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '10mb' }));
 
-// Self-Updating PWA Mechanism: ensure ServiceWorker, Manifest, HTML, Client Core JS, and Live APIs are never served stale
+// Self-Updating PWA Mechanism: ensure ServiceWorker, Manifest, HTML, Client Core JS, VOFI JS, and Live APIs are never served stale
 const APP_VERSION = AUTHORITATIVE_SERVER_VERSION;
 const BUILD_TIME = Date.now();
 
@@ -176,6 +176,7 @@ app.use((req, res, next) => {
     p === '/sw.js' ||
     p === '/index.html' ||
     p === '/js/gdfClientCore.js' ||
+    p === '/js/vofiYouTubeObservatory.js' ||
     p === '/' ||
     p.startsWith('/api/') ||
     p.endsWith('.webmanifest') ||
@@ -1914,6 +1915,7 @@ app.post(
       const body = req.body ?? {};
       const source = await vofiOrchestratorService.registerSource({
         input: String(body.input ?? ''),
+        customName: typeof body.customName === 'string' ? body.customName : null,
         sourceKindOverride:
           body.sourceKindOverride === 'USER_UPLOADED_VIDEO' ? 'USER_UPLOADED_VIDEO' : undefined,
         collectionName: typeof body.collectionName === 'string' ? body.collectionName : undefined,
@@ -1928,6 +1930,10 @@ app.post(
         userSuppliedTitle:
           typeof body.userSuppliedTitle === 'string' ? body.userSuppliedTitle : null,
         durationSec: body.durationSec !== undefined ? Number(body.durationSec) : null,
+        samplingIntervalMs:
+          body.samplingIntervalMs !== undefined ? Number(body.samplingIntervalMs) : undefined,
+        selectedForMonitoring:
+          typeof body.selectedForMonitoring === 'boolean' ? body.selectedForMonitoring : undefined,
         skipNetworkMetadata: body.skipNetworkMetadata === true,
       });
       res.status(201).json({
@@ -1939,6 +1945,74 @@ app.post(
       res.status(400).json({
         status: 'ERROR',
         error: err?.message || 'Failed to register YouTube source.',
+      });
+    }
+  },
+);
+
+app.patch(
+  '/api/vofi/sources/:sourceId',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId'),
+  (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.params.sourceId ?? '').trim();
+      const body = req.body ?? {};
+      const source = vofiOrchestratorService.updateSourceSettings(sourceId, {
+        customName: body.customName !== undefined ? (typeof body.customName === 'string' ? body.customName : null) : undefined,
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+        selectedForMonitoring:
+          typeof body.selectedForMonitoring === 'boolean' ? body.selectedForMonitoring : undefined,
+        declaredInstrument:
+          body.declaredInstrument !== undefined
+            ? typeof body.declaredInstrument === 'string'
+              ? body.declaredInstrument
+              : null
+            : undefined,
+        declaredVenue:
+          body.declaredVenue !== undefined
+            ? typeof body.declaredVenue === 'string'
+              ? body.declaredVenue
+              : null
+            : undefined,
+        preferredPlatformProfile:
+          typeof body.preferredPlatformProfile === 'string'
+            ? (body.preferredPlatformProfile as any)
+            : undefined,
+        samplingIntervalMs:
+          body.samplingIntervalMs !== undefined ? Number(body.samplingIntervalMs) : undefined,
+        priority: body.priority !== undefined ? Number(body.priority) : undefined,
+        collectionName: typeof body.collectionName === 'string' ? body.collectionName : undefined,
+      });
+      res.json({
+        status: 'SUCCESS',
+        source,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to update source settings.',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/vofi/sources/:sourceId/refresh-status',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/refresh-status'),
+  async (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.params.sourceId ?? '').trim();
+      const source = await vofiOrchestratorService.refreshSourceStatus(sourceId);
+      res.json({
+        status: 'SUCCESS',
+        source,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to refresh YouTube source live status.',
       });
     }
   },

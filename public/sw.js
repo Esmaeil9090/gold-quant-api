@@ -1,4 +1,4 @@
-const SW_RELEASE_VERSION = '2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar';
+const SW_RELEASE_VERSION = '2026.12.18-v81.0-VofiBookmapObservatory';
 let ACTIVE_CACHE_NAME = `gdf-quant-${SW_RELEASE_VERSION}`;
 
 const REQUIRED_STATIC_ASSETS = [
@@ -9,6 +9,7 @@ const REQUIRED_STATIC_ASSETS = [
 
 const OPTIONAL_STATIC_ASSETS = [
   '/manifest.webmanifest',
+  '/js/vofiYouTubeObservatory.js',
 ];
 
 async function isCacheVerifiedComplete(cacheName) {

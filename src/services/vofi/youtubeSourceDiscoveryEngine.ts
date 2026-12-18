@@ -14,6 +14,7 @@
  */
 
 import type {
+  VofiChannelVideoCandidate,
   VofiLiveBroadcastStatus,
   VofiMetadataProvenance,
   VofiSourceKind,
@@ -430,6 +431,33 @@ export class YouTubeSourceDiscoveryEngine {
             }>;
           };
           const item = payload.items?.[0];
+          if (!item?.snippet) {
+            const fallbackTitle = options?.userSuppliedTitle?.trim() || `Unavailable YouTube Video (${parsed.youtubeVideoId})`;
+            const kw = detectTitleKeywordTrap(fallbackTitle);
+            return {
+              inferredSourceKind: parsed.sourceKind,
+              metadata: {
+                title: fallbackTitle,
+                channelTitle: null,
+                channelId: parsed.channelId,
+                channelUrl: null,
+                thumbnailUrl: null,
+                publishedAtIso: null,
+                liveBroadcastStatus: 'OFFLINE_OR_UNAVAILABLE',
+                actualStartTimeIso: null,
+                scheduledStartTimeIso: null,
+                concurrentViewers: null,
+                liveChatId: null,
+                liveChatAvailable: false,
+                durationSec: null,
+                provenance: 'YOUTUBE_DATA_API_V3',
+                metadataFetchedAtIso: nowIso,
+                unavailableFields: ['videoNotFoundOrPrivate (YouTube Data API v3 returned 0 items)'],
+                titleKeywordMatchOnly: kw.titleKeywordMatchOnly,
+                trustWarningEn: 'YouTube Data API reported this video as unavailable, private, or offline.',
+              },
+            };
+          }
           if (item?.snippet) {
             const liveRaw = item.snippet.liveBroadcastContent;
             const liveDetails = item.liveStreamingDetails;
@@ -500,6 +528,37 @@ export class YouTubeSourceDiscoveryEngine {
         oembedUrl.searchParams.set('url', `https://www.youtube.com/watch?v=${parsed.youtubeVideoId}`);
         oembedUrl.searchParams.set('format', 'json');
         const resp = await fetchWithTimeout(oembedUrl.toString());
+        if (resp.status === 404 || resp.status === 401 || resp.status === 403) {
+          const fallbackTitle =
+            options?.userSuppliedTitle?.trim() || `Unavailable YouTube Video (${parsed.youtubeVideoId})`;
+          const kw = detectTitleKeywordTrap(fallbackTitle);
+          return {
+            inferredSourceKind: parsed.sourceKind,
+            metadata: {
+              title: fallbackTitle,
+              channelTitle: null,
+              channelId: parsed.channelId,
+              channelUrl: null,
+              thumbnailUrl: null,
+              publishedAtIso: null,
+              liveBroadcastStatus: 'OFFLINE_OR_UNAVAILABLE',
+              actualStartTimeIso: null,
+              scheduledStartTimeIso: null,
+              concurrentViewers: null,
+              liveChatId: null,
+              liveChatAvailable: false,
+              durationSec: null,
+              provenance: 'YOUTUBE_OEMBED_PUBLIC',
+              metadataFetchedAtIso: nowIso,
+              unavailableFields: [
+                `YouTube oEmbed returned HTTP ${resp.status} (video private, deleted, embedding disabled, or offline)`,
+              ],
+              titleKeywordMatchOnly: kw.titleKeywordMatchOnly,
+              trustWarningEn:
+                `YouTube oEmbed returned HTTP ${resp.status}. Video may be private, deleted, offline, or have embedding disabled by the uploader.`,
+            },
+          };
+        }
         if (resp.ok) {
           const data = (await resp.json()) as {
             title?: string;
@@ -529,7 +588,7 @@ export class YouTubeSourceDiscoveryEngine {
               provenance: 'YOUTUBE_OEMBED_PUBLIC',
               metadataFetchedAtIso: nowIso,
               unavailableFields: [
-                'liveBroadcastStatus (requires YOUTUBE_DATA_API_KEY)',
+                'liveBroadcastStatus (oEmbed confirms public embeddable video; exact LIVE vs RECORDING requires YOUTUBE_DATA_API_KEY)',
                 'concurrentViewers (requires YOUTUBE_DATA_API_KEY)',
                 'liveChatId (requires YOUTUBE_DATA_API_KEY)',
                 'publishedAtIso (requires YOUTUBE_DATA_API_KEY)',
@@ -612,6 +671,33 @@ export class YouTubeSourceDiscoveryEngine {
             const titleMatch = /<title>([^<]+)<\/title>/i.exec(xml);
             const channelTitle = titleMatch?.[1]?.trim() || parsed.channelId;
             const kw = detectTitleKeywordTrap(channelTitle);
+
+            // Extract up to 10 recent real videos from the channel's official public Atom feed
+            const recentChannelVideos: VofiChannelVideoCandidate[] = [];
+            const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
+            let em: RegExpExecArray | null;
+            while ((em = entryRegex.exec(xml)) !== null && recentChannelVideos.length < 10) {
+              const block = em[1];
+              const vidMatch = /<yt:videoId>([a-zA-Z0-9_-]{11})<\/yt:videoId>/i.exec(block);
+              const tMatch = /<title>([^<]+)<\/title>/i.exec(block);
+              const pubMatch = /<published>([^<]+)<\/published>/i.exec(block);
+              if (vidMatch?.[1]) {
+                const vid = vidMatch[1];
+                recentChannelVideos.push({
+                  youtubeVideoId: vid,
+                  title: (tMatch?.[1] || `Video ${vid}`)
+                    .replace(/&amp;/g, '&')
+                    .replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>')
+                    .replace(/&quot;/g, '"')
+                    .replace(/&#39;/g, "'"),
+                  publishedAtIso: pubMatch?.[1] ?? null,
+                  sourceUrl: `https://www.youtube.com/watch?v=${vid}`,
+                  thumbnailUrl: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                });
+              }
+            }
+
             return {
               inferredSourceKind: 'YOUTUBE_CHANNEL',
               metadata: {
@@ -619,8 +705,8 @@ export class YouTubeSourceDiscoveryEngine {
                 channelTitle,
                 channelId: parsed.channelId,
                 channelUrl: `https://www.youtube.com/channel/${parsed.channelId}`,
-                thumbnailUrl: null,
-                publishedAtIso: null,
+                thumbnailUrl: recentChannelVideos[0]?.thumbnailUrl ?? null,
+                publishedAtIso: recentChannelVideos[0]?.publishedAtIso ?? null,
                 liveBroadcastStatus: 'UNKNOWN',
                 actualStartTimeIso: null,
                 scheduledStartTimeIso: null,
@@ -633,6 +719,7 @@ export class YouTubeSourceDiscoveryEngine {
                 unavailableFields: ['liveBroadcastStatus (requires YOUTUBE_DATA_API_KEY)', 'concurrentViewers'],
                 titleKeywordMatchOnly: kw.titleKeywordMatchOnly,
                 trustWarningEn: kw.trustWarningEn,
+                recentChannelVideos,
               },
             };
           }

@@ -20,8 +20,11 @@ import type {
   VofiCaptureMethod,
   VofiEvidenceReference,
   VofiHistoricalSession,
+  VofiLatestFrameSnapshot,
   VofiNormalizedObservation,
   VofiObservatorySnapshot,
+  VofiOperationalStage,
+  VofiOperationalStageState,
   VofiPixelFeatureSummary,
   VofiPlatformProfileId,
   VofiPlatformRecognitionResult,
@@ -66,10 +69,12 @@ interface PersistedVofiStore {
   observations: VofiNormalizedObservation[];
   historicalSessions: VofiHistoricalSession[];
   evidenceArchive: VofiEvidenceReference[];
+  latestFrameBySource?: Record<string, VofiLatestFrameSnapshot>;
 }
 
 export interface RegisterSourceRequest {
   input: string;
+  customName?: string | null;
   sourceKindOverride?: 'USER_UPLOADED_VIDEO';
   collectionName?: string;
   priority?: number;
@@ -78,7 +83,21 @@ export interface RegisterSourceRequest {
   preferredPlatformProfile?: VofiPlatformProfileId | 'AUTO';
   userSuppliedTitle?: string | null;
   durationSec?: number | null;
+  samplingIntervalMs?: number;
+  selectedForMonitoring?: boolean;
   skipNetworkMetadata?: boolean;
+}
+
+export interface UpdateSourceSettingsRequest {
+  customName?: string | null;
+  enabled?: boolean;
+  selectedForMonitoring?: boolean;
+  declaredInstrument?: string | null;
+  declaredVenue?: string | null;
+  preferredPlatformProfile?: VofiPlatformProfileId | 'AUTO';
+  samplingIntervalMs?: number;
+  priority?: number;
+  collectionName?: string;
 }
 
 export interface IngestFrameRequest {
@@ -151,6 +170,7 @@ export class VofiOrchestratorService {
   private readonly observations: VofiNormalizedObservation[] = [];
   private readonly historicalSessions = new Map<string, VofiHistoricalSession>();
   private readonly evidenceArchive: VofiEvidenceReference[] = [];
+  private readonly latestFrameBySource = new Map<string, VofiLatestFrameSnapshot>();
   private readonly perSourceQueues = new Map<string, Promise<unknown>>();
   private readonly lastFrameIngestTsBySource = new Map<string, number>();
   private readonly limits: VofiSystemLimits = { ...DEFAULT_VOFI_LIMITS };
@@ -178,13 +198,6 @@ export class VofiOrchestratorService {
       if (!fs.existsSync(this.storeFilePath)) return;
       const raw = fs.readFileSync(this.storeFilePath, 'utf8');
       const parsed = JSON.parse(raw) as Partial<PersistedVofiStore>;
-      if (Array.isArray(parsed.sources)) {
-        for (const src of parsed.sources) {
-          if (src?.sourceId) {
-            this.sources.set(src.sourceId, src);
-          }
-        }
-      }
       if (Array.isArray(parsed.observations)) {
         this.observations.push(...parsed.observations.slice(-this.limits.maxStoredObservations));
       }
@@ -198,6 +211,28 @@ export class VofiOrchestratorService {
       if (Array.isArray(parsed.evidenceArchive)) {
         this.evidenceArchive.push(...parsed.evidenceArchive.slice(-this.limits.maxRetainedEvidenceFiles));
       }
+      if (parsed.latestFrameBySource && typeof parsed.latestFrameBySource === 'object') {
+        for (const [sid, snap] of Object.entries(parsed.latestFrameBySource)) {
+          if (sid && snap?.evidenceRef) {
+            this.latestFrameBySource.set(sid, snap);
+          }
+        }
+      }
+      if (Array.isArray(parsed.sources)) {
+        for (const src of parsed.sources) {
+          if (src?.sourceId) {
+            // Backward-compatible hydration for upgraded VOFI fields
+            if (src.customName === undefined) src.customName = null;
+            if (typeof src.enabled !== 'boolean') src.enabled = true;
+            if (typeof src.selectedForMonitoring !== 'boolean') src.selectedForMonitoring = Boolean(src.embedUrl);
+            if (!Number.isFinite(src.samplingIntervalMs) || src.samplingIntervalMs < 1000) {
+              src.samplingIntervalMs = 3000;
+            }
+            this.recomputeSourceVisibility(src);
+            this.sources.set(src.sourceId, src);
+          }
+        }
+      }
     } catch {
       // Non-fatal: start fresh if store file was empty or malformed
     }
@@ -206,6 +241,12 @@ export class VofiOrchestratorService {
   private saveToDisk(): void {
     if (!this.persistEnabled) return;
     try {
+      const latestFramesObj: Record<string, VofiLatestFrameSnapshot> = {};
+      for (const [k, v] of this.latestFrameBySource.entries()) {
+        if (this.sources.has(k)) {
+          latestFramesObj[k] = v;
+        }
+      }
       const payload: PersistedVofiStore = {
         schemaVersion: 'VOFI-1.0.0',
         updatedAtIso: new Date().toISOString(),
@@ -213,6 +254,7 @@ export class VofiOrchestratorService {
         observations: this.observations.slice(-this.limits.maxStoredObservations),
         historicalSessions: Array.from(this.historicalSessions.values()),
         evidenceArchive: this.evidenceArchive.slice(-this.limits.maxRetainedEvidenceFiles),
+        latestFrameBySource: latestFramesObj,
       };
       const tmpPath = `${this.storeFilePath}.tmp_${process.pid}_${Date.now()}`;
       fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');
@@ -258,6 +300,81 @@ export class VofiOrchestratorService {
     return next;
   }
 
+  /**
+   * Computes the strict 5-stage operational status ladder for a source.
+   * NEVER claims a higher stage than is genuinely verified by telemetry and ingested frames.
+   */
+  public computeOperationalStage(src: VofiYouTubeSource): VofiOperationalStageState {
+    const playerEmbedded =
+      Boolean(src.playbackAvailable) &&
+      (src.sourceKind === 'USER_UPLOADED_VIDEO' ||
+        ['READY', 'PLAYING', 'PAUSED', 'BUFFERING', 'ENDED'].includes(src.playerState?.playerStatus));
+    const videoPlaying = src.playerState?.playerStatus === 'PLAYING';
+    const visualAcquisitionActive =
+      AUTHORIZED_VISUAL_CAPTURE_METHODS.has(src.captureMethod) &&
+      (src.runState === 'RUNNING' || src.diagnostics.framesIngested > 0);
+    const frameProcessingSuccessful =
+      visualAcquisitionActive &&
+      src.diagnostics.framesIngested > 0 &&
+      !src.diagnostics.isolatedFailureActive;
+    const observationsValidated =
+      frameProcessingSuccessful &&
+      this.observations.some(
+        (o) =>
+          o.sourceId === src.sourceId &&
+          (o.validationStatus === 'ALIGNED_WITH_GDF' || o.validationStatus === 'DIVERGENT_FROM_GDF'),
+      );
+
+    let currentStage: VofiOperationalStage = 'REGISTERED_IDLE';
+    let stageNumber: 0 | 1 | 2 | 3 | 4 | 5 = 0;
+    let stageLimitationNote =
+      'Source registered. Approve and open in Livestream Observatory to mount official YouTube player.';
+
+    if (observationsValidated) {
+      currentStage = 'OBSERVATIONS_VALIDATED';
+      stageNumber = 5;
+      stageLimitationNote =
+        'Real visual frames processed and extracted prices cross-checked against independent GDF market data (observation-only).';
+    } else if (frameProcessingSuccessful) {
+      currentStage = 'FRAME_PROCESSING_SUCCESSFUL';
+      stageNumber = 4;
+      stageLimitationNote =
+        'Authorized visual frames processed successfully. Calibrate or OCR price axis (and sync GDF market data) to achieve Stage 5 numerical validation.';
+    } else if (visualAcquisitionActive) {
+      currentStage = 'VISUAL_ACQUISITION_ACTIVE';
+      stageNumber = 3;
+      stageLimitationNote =
+        'Authorized visual acquisition active; awaiting first processed frame.';
+    } else if (videoPlaying) {
+      currentStage = 'VIDEO_PLAYING';
+      stageNumber = 2;
+      stageLimitationNote =
+        'Official YouTube player is playing, but visual frame acquisition is NOT active. Cross-origin YouTube iframes block direct pixel access — start Authorized Screen Capture (Desktop) or Upload Authorized Frames / Recording (Mobile & Desktop).';
+    } else if (playerEmbedded) {
+      currentStage = 'PLAYER_EMBEDDED';
+      stageNumber = 1;
+      stageLimitationNote =
+        'Official YouTube player embedded. Press Play and authorize a supported visual capture method to extract market observations.';
+    } else if (!src.enabled) {
+      stageLimitationNote = 'Source is currently disabled by operator.';
+    } else if (src.metadata?.liveBroadcastStatus === 'OFFLINE_OR_UNAVAILABLE') {
+      stageLimitationNote = 'YouTube reported this stream/video as offline, private, or unavailable.';
+    }
+
+    return {
+      currentStage,
+      stageNumber,
+      stages: {
+        playerEmbedded,
+        videoPlaying,
+        visualAcquisitionActive,
+        frameProcessingSuccessful,
+        observationsValidated,
+      },
+      stageLimitationNote,
+    };
+  }
+
   private recomputeSourceVisibility(src: VofiYouTubeSource): void {
     const hasSession = Array.from(this.historicalSessions.values()).some(
       (s) => s.sourceId === src.sourceId,
@@ -273,6 +390,7 @@ export class VofiOrchestratorService {
     src.playbackAvailable = resolved.playbackAvailable;
     src.visualAnalysisAvailable = resolved.visualAnalysisAvailable;
     src.acquisitionLimitationReason = resolved.acquisitionLimitationReason;
+    src.operationalStage = this.computeOperationalStage(src);
   }
 
   private getActiveVisualStreamCount(excludeSourceId?: string): number {
@@ -295,14 +413,28 @@ export class VofiOrchestratorService {
     const collectionName = String(req.collectionName || 'Gold & Macro Order Flow').trim().slice(0, 64) || 'Default';
     const priority = Math.max(1, Math.min(5, Math.round(Number(req.priority ?? 3)) || 3));
     const preferredPlatformProfile: VofiPlatformProfileId | 'AUTO' = req.preferredPlatformProfile ?? 'AUTO';
+    const customName =
+      typeof req.customName === 'string' && req.customName.trim().length > 0
+        ? req.customName.trim().slice(0, 80)
+        : null;
+    const samplingIntervalMs = Math.max(
+      1000,
+      Math.min(30_000, Math.round(Number(req.samplingIntervalMs ?? 3000)) || 3000),
+    );
 
     // Branch A: User-uploaded local/authorized historical recording
     if (req.sourceKindOverride === 'USER_UPLOADED_VIDEO') {
-      const cleanTitle = String(req.userSuppliedTitle || req.input || 'User Uploaded Recording').trim().slice(0, 140);
+      const cleanTitle = String(req.userSuppliedTitle || customName || req.input || 'User Uploaded Recording')
+        .trim()
+        .slice(0, 140);
       const kw = detectTitleKeywordTrap(cleanTitle);
       const sourceId = makeId('vofi_rec');
       const src: VofiYouTubeSource = {
         sourceId,
+        customName,
+        enabled: true,
+        selectedForMonitoring: req.selectedForMonitoring !== false,
+        samplingIntervalMs,
         sourceKind: 'USER_UPLOADED_VIDEO',
         youtubeVideoId: null,
         channelId: null,
@@ -318,6 +450,18 @@ export class VofiOrchestratorService {
         preferredPlatformProfile,
         runState: 'STOPPED',
         visibilityState: 'HISTORICAL_RECORDING_READY',
+        operationalStage: {
+          currentStage: 'REGISTERED_IDLE',
+          stageNumber: 0,
+          stages: {
+            playerEmbedded: false,
+            videoPlaying: false,
+            visualAcquisitionActive: false,
+            frameProcessingSuccessful: false,
+            observationsValidated: false,
+          },
+          stageLimitationNote: '',
+        },
         captureMethod: 'USER_UPLOADED_RECORDING',
         playbackAvailable: true,
         visualAnalysisAvailable: false,
@@ -386,11 +530,15 @@ export class VofiOrchestratorService {
         (!parsed.youtubeVideoId && parsed.channelId && existing.channelId === parsed.channelId) ||
         (!parsed.youtubeVideoId && !parsed.channelId && existing.sourceUrl === parsed.canonicalSourceUrl)
       ) {
+        if (customName !== null) existing.customName = customName;
         existing.collectionName = collectionName;
         existing.priority = priority;
+        existing.samplingIntervalMs = samplingIntervalMs;
         if (req.declaredInstrument !== undefined) existing.declaredInstrument = req.declaredInstrument;
         if (req.declaredVenue !== undefined) existing.declaredVenue = req.declaredVenue;
+        if (req.preferredPlatformProfile) existing.preferredPlatformProfile = req.preferredPlatformProfile;
         existing.updatedAtIso = nowIso;
+        this.recomputeSourceVisibility(existing);
         this.saveToDisk();
         return existing;
       }
@@ -399,7 +547,7 @@ export class VofiOrchestratorService {
     const { metadata, inferredSourceKind } =
       await youtubeSourceDiscoveryEngine.fetchMetadataForParsedSource(parsed, {
         skipNetwork: req.skipNetworkMetadata,
-        userSuppliedTitle: req.userSuppliedTitle,
+        userSuppliedTitle: req.userSuppliedTitle ?? customName,
       });
 
     const sourceId = makeId('vofi_yt');
@@ -407,6 +555,10 @@ export class VofiOrchestratorService {
 
     const src: VofiYouTubeSource = {
       sourceId,
+      customName,
+      enabled: true,
+      selectedForMonitoring: req.selectedForMonitoring ?? Boolean(parsed.embedUrl),
+      samplingIntervalMs,
       sourceKind,
       youtubeVideoId: parsed.youtubeVideoId,
       channelId: metadata.channelId ?? parsed.channelId,
@@ -423,6 +575,18 @@ export class VofiOrchestratorService {
       preferredPlatformProfile,
       runState: 'STOPPED',
       visibilityState: parsed.embedUrl ? 'EMBEDDED_PLAYBACK_ONLY' : 'METADATA_ONLY',
+      operationalStage: {
+        currentStage: 'REGISTERED_IDLE',
+        stageNumber: 0,
+        stages: {
+          playerEmbedded: false,
+          videoPlaying: false,
+          visualAcquisitionActive: false,
+          frameProcessingSuccessful: false,
+          observationsValidated: false,
+        },
+        stageLimitationNote: '',
+      },
       captureMethod: 'NONE_PLAYBACK_ONLY',
       playbackAvailable: Boolean(parsed.embedUrl),
       visualAnalysisAvailable: false,
@@ -452,6 +616,75 @@ export class VofiOrchestratorService {
 
     this.recomputeSourceVisibility(src);
     this.sources.set(src.sourceId, src);
+    this.saveToDisk();
+    return src;
+  }
+
+  public updateSourceSettings(sourceId: string, patch: UpdateSourceSettingsRequest): VofiYouTubeSource {
+    const src = this.sources.get(sourceId);
+    if (!src) throw new Error(`VOFI source "${sourceId}" not found.`);
+    const nowIso = new Date().toISOString();
+
+    if (patch.customName !== undefined) {
+      src.customName =
+        typeof patch.customName === 'string' && patch.customName.trim().length > 0
+          ? patch.customName.trim().slice(0, 80)
+          : null;
+    }
+    if (typeof patch.enabled === 'boolean') {
+      src.enabled = patch.enabled;
+      if (!patch.enabled) {
+        src.runState = 'STOPPED';
+        src.selectedForMonitoring = false;
+      }
+    }
+    if (typeof patch.selectedForMonitoring === 'boolean') {
+      src.selectedForMonitoring = patch.selectedForMonitoring && src.enabled;
+    }
+    if (patch.declaredInstrument !== undefined) {
+      src.declaredInstrument = patch.declaredInstrument?.trim().slice(0, 32) || null;
+    }
+    if (patch.declaredVenue !== undefined) {
+      src.declaredVenue = patch.declaredVenue?.trim().slice(0, 32) || null;
+    }
+    if (patch.preferredPlatformProfile) {
+      src.preferredPlatformProfile = patch.preferredPlatformProfile;
+    }
+    if (patch.samplingIntervalMs !== undefined && Number.isFinite(patch.samplingIntervalMs)) {
+      src.samplingIntervalMs = Math.max(1000, Math.min(30_000, Math.round(patch.samplingIntervalMs)));
+    }
+    if (patch.priority !== undefined && Number.isFinite(patch.priority)) {
+      src.priority = Math.max(1, Math.min(5, Math.round(patch.priority)));
+    }
+    if (typeof patch.collectionName === 'string' && patch.collectionName.trim()) {
+      src.collectionName = patch.collectionName.trim().slice(0, 64);
+    }
+
+    this.recomputeSourceVisibility(src);
+    src.updatedAtIso = nowIso;
+    this.saveToDisk();
+    return src;
+  }
+
+  public async refreshSourceStatus(sourceId: string): Promise<VofiYouTubeSource> {
+    const src = this.sources.get(sourceId);
+    if (!src) throw new Error(`VOFI source "${sourceId}" not found.`);
+    if (src.sourceKind === 'USER_UPLOADED_VIDEO') {
+      return src;
+    }
+    const parsed = parseYouTubeSourceInput(src.sourceUrl);
+    if (!parsed.valid) {
+      return src;
+    }
+    const { metadata, inferredSourceKind } =
+      await youtubeSourceDiscoveryEngine.fetchMetadataForParsedSource(parsed, {
+        userSuppliedTitle: src.customName || src.metadata.title,
+      });
+    src.metadata = metadata;
+    src.sourceKind = inferredSourceKind;
+    if (metadata.channelId) src.channelId = metadata.channelId;
+    this.recomputeSourceVisibility(src);
+    src.updatedAtIso = new Date().toISOString();
     this.saveToDisk();
     return src;
   }
@@ -601,6 +834,7 @@ export class VofiOrchestratorService {
       visualEventReconstructionEngine.resetSourceState(`src:${sourceId}`);
       this.perSourceQueues.delete(sourceId);
       this.lastFrameIngestTsBySource.delete(sourceId);
+      this.latestFrameBySource.delete(sourceId);
       this.saveToDisk();
     }
     return existed;
@@ -909,6 +1143,15 @@ export class VofiOrchestratorService {
         }
         src.diagnostics.isolatedFailureActive = false;
         src.diagnostics.lastError = null;
+        this.latestFrameBySource.set(src.sourceId, {
+          sourceId: src.sourceId,
+          capturedAtIso,
+          captureMethod: req.captureMethod,
+          processingLatencyMs: latencyMs,
+          evidenceRef,
+          recognition,
+          emittedObservationIds: observations.map((o) => o.observationId),
+        });
         this.recomputeSourceVisibility(src);
         src.updatedAtIso = new Date().toISOString();
         this.lastFrameIngestTsBySource.set(src.sourceId, Date.now());
@@ -1216,6 +1459,13 @@ export class VofiOrchestratorService {
     const recentObservations = this.observations.slice(-120).reverse();
     const recentEvidence = this.evidenceArchive.slice(-80).reverse();
 
+    const latestFrameObj: Record<string, VofiLatestFrameSnapshot> = {};
+    for (const src of sources) {
+      src.operationalStage = this.computeOperationalStage(src);
+      const lf = this.latestFrameBySource.get(src.sourceId);
+      if (lf) latestFrameObj[src.sourceId] = lf;
+    }
+
     return {
       schemaVersion: 'VOFI-1.0.0',
       generatedAtIso: new Date().toISOString(),
@@ -1227,6 +1477,7 @@ export class VofiOrchestratorService {
         embeddedIframeFrameAccessSupported: false,
         supportedAcquisitionPaths: [
           'AUTHORIZED_BROWSER_SCREEN_CAPTURE',
+          'AUTHORIZED_IMAGE_FRAME_UPLOAD',
           'USER_AUTHORIZED_LOCAL_CAPTURE',
           'CREATOR_AUTHORIZED_VISUAL_FEED',
           'USER_UPLOADED_RECORDING',
@@ -1239,6 +1490,9 @@ export class VofiOrchestratorService {
         geminiVisionOcrAvailable: platformRecognitionEngine.isGeminiVisionConfigured(),
         browserScreenCaptureSupportedPath: true,
         localVideoUploadSupportedPath: true,
+        authorizedImageFrameUploadSupportedPath: true,
+        mobileBrowserScreenCaptureLimitationNote:
+          'Mobile browsers (Android Chrome / iOS Safari) do not expose getDisplayMedia() tab/screen capture. On mobile devices, use Authorized Screenshot/Frame Upload or Phone Screen-Recording Video Sampling; on Desktop Chrome/Edge/Firefox, live Authorized Browser Screen Capture (getDisplayMedia) is supported.',
       },
       resourceUsage: {
         totalSources: sources.length,
@@ -1260,6 +1514,7 @@ export class VofiOrchestratorService {
         limits: { ...this.limits },
       },
       sources,
+      latestFrameBySource: latestFrameObj,
       recentObservations,
       historicalSessions: historicalSummaries,
       evidenceArchive: recentEvidence,

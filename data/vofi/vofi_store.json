@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "VOFI-1.0.0",
+  "updatedAtIso": "2026-12-18T14:00:49.076Z",
+  "sources": [],
+  "observations": [
+    {
+      "observationId": "vofi_obs_mxt232qt_766a97b7",
+      "sourceId": "vofi_yt_mxt20p9v_1323a89a",
+      "sessionId": null,
+      "youtubeVideoId": "M7lc1UVf-VE",
+      "channelId": null,
+      "sourceUrl": "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+      "captureMethod": "AUTHORIZED_IMAGE_FRAME_UPLOAD",
+      "platformRecognition": "UNKNOWN",
+      "instrumentIdentity": "XAUUSD / GC",
+      "venueIdentity": null,
+      "captureTimestampIso": "2026-12-18T13:58:58.353Z",
+      "estimatedMarketTimestampIso": null,
+      "estimatedVideoDelaySec": null,
+      "videoPlaybackPositionSec": 10,
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "epistemicKind": "DIRECT_VISUAL_OBSERVATION",
+      "visualMeasurements": {
+        "liquidityBandsCount": 0,
+        "strongestBandNormalizedY": null,
+        "strongestBandIntensity": null,
+        "tradeClustersCount": 0,
+        "buyClustersCount": 0,
+        "sellClustersCount": 0,
+        "bandPersistenceFrames": null,
+        "bandDisplacementNormalizedY": null,
+        "visualDeltaBias": null,
+        "footprintImbalanceRatio": null
+      },
+      "numericalExtraction": {
+        "estimatedPriceUsd": null,
+        "strongestLiquidityPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "extractedAxisTicksUsd": [],
+        "estimatedVolumeProxy": null,
+        "estimatedDeltaProxy": null
+      },
+      "ocrConfidence": 0,
+      "recognitionConfidence": 0.85,
+      "calibrationConfidence": 0,
+      "interpretationConfidence": 0.68,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
+      },
+      "originalEvidenceRef": {
+        "evidenceId": "ev_mxt20pbm_9eaaa30375",
+        "frameId": "vofi_frm_mxt20pbl_65a12e96",
+        "sha256Digest": "056129e50d3b499e3a6b2056bd73adcc97fe3f8365e34e91175ddc6ccf4314ac",
+        "storedFilePath": "ev_mxt20pbm_9eaaa30375.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 22712,
+        "capturedAtIso": "2026-12-18T13:58:58.353Z",
+        "captureMethod": "AUTHORIZED_IMAGE_FRAME_UPLOAD",
+        "width": 480,
+        "height": 360
+      },
+      "summaryEn": "Baseline visual frame captured via AUTHORIZED_IMAGE_FRAME_UPLOAD; recognized profile UNKNOWN (85%).",
+      "recognitionModelVersion": "VOFI-CV-1.0.0"
+    }
+  ],
+  "historicalSessions": [],
+  "evidenceArchive": [
+    {
+      "evidenceId": "ev_mxt20pbm_9eaaa30375",
+      "frameId": "vofi_frm_mxt20pbl_65a12e96",
+      "sha256Digest": "056129e50d3b499e3a6b2056bd73adcc97fe3f8365e34e91175ddc6ccf4314ac",
+      "storedFilePath": "ev_mxt20pbm_9eaaa30375.jpg",
+      "mimeType": "image/jpeg",
+      "byteLength": 22712,
+      "capturedAtIso": "2026-12-18T13:58:58.353Z",
+      "captureMethod": "AUTHORIZED_IMAGE_FRAME_UPLOAD",
+      "width": 480,
+      "height": 360
+    }
+  ],
+  "latestFrameBySource": {}
+}

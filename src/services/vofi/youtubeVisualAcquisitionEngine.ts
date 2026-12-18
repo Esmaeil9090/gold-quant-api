@@ -23,7 +23,7 @@ import type {
   VofiVisibilityAndAcquisitionState,
 } from '../../contracts/vofiContracts.js';
 
-export const VOFI_MAX_EVIDENCE_BYTES_PER_FRAME = 2_000_000; // 2 MB hard cap
+export const VOFI_MAX_EVIDENCE_BYTES_PER_FRAME = 4_000_000; // 4 MB hard cap
 
 const ALLOWED_IMAGE_MIMES: Record<string, string> = {
   'image/png': 'png',
@@ -37,6 +37,7 @@ export const AUTHORIZED_VISUAL_CAPTURE_METHODS = new Set<VofiCaptureMethod>([
   'CREATOR_AUTHORIZED_VISUAL_FEED',
   'USER_UPLOADED_RECORDING',
   'AUTHORIZED_VIDEO_PROCESSING_INPUT',
+  'AUTHORIZED_IMAGE_FRAME_UPLOAD',
 ]);
 
 export interface VisibilityResolutionInput {
@@ -223,6 +224,33 @@ function inspectPngDimensions(buffer: Buffer): { width: number; height: number }
   return { width, height };
 }
 
+function inspectJpegDimensions(buffer: Buffer): { width: number; height: number } | null {
+  if (buffer.length < 12 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 9 < buffer.length) {
+    if (buffer[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    const marker = buffer[offset + 1];
+    // SOF0..SOF3 (baseline / progressive / lossless)
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2 || marker === 0xc3) {
+      const height = buffer.readUInt16BE(offset + 5);
+      const width = buffer.readUInt16BE(offset + 7);
+      if (width > 0 && height > 0 && width <= 16384 && height <= 16384) {
+        return { width, height };
+      }
+      return null;
+    }
+    if (marker === 0xd9 || marker === 0xda) break;
+    if (offset + 4 >= buffer.length) break;
+    const segLen = buffer.readUInt16BE(offset + 2);
+    if (segLen < 2) break;
+    offset += 2 + segLen;
+  }
+  return null;
+}
+
 export class YouTubeVisualAcquisitionEngine {
   /**
    * Validates capture method authorization and persists visual evidence with SHA-256 digest
@@ -279,6 +307,12 @@ export class YouTubeVisualAcquisitionEngine {
 
       if (detectedMime === 'image/png') {
         const dims = inspectPngDimensions(imageBuffer);
+        if (dims) {
+          width = dims.width;
+          height = dims.height;
+        }
+      } else if (detectedMime === 'image/jpeg') {
+        const dims = inspectJpegDimensions(imageBuffer);
         if (dims) {
           width = dims.width;
           height = dims.height;

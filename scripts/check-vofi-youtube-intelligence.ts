@@ -574,8 +574,98 @@ async function run(): Promise<void> {
 
     const jsResp = await fetch('http://localhost:3000/js/vofiYouTubeObservatory.js');
     assert.equal(jsResp.status, 200);
+    const jsText = await jsResp.text();
+    assert.ok(jsText.includes('ensureGdfOperatorSessionHeaders'), 'UI must attach operator auth headers on mutations');
+    assert.ok(jsText.includes('buildApiUrl'), 'UI must resolve API URLs via buildApiUrl with fallback');
+    assert.ok(jsText.includes('AUTHORIZED_IMAGE_FRAME_UPLOAD'), 'UI must support mobile/desktop real image frame upload');
 
-    return 'GET /api/vofi/snapshot, /api/vofi/scientific-research, /api/vofi/search, / (Panel 14), and /js/vofiYouTubeObservatory.js all returned 200 OK.';
+    return 'GET /api/vofi/snapshot, /api/vofi/scientific-research, /api/vofi/search, / (Panel 14), and upgraded /js/vofiYouTubeObservatory.js all verified.';
+  });
+
+  // 10. Explicit 5-Stage Operational Ladder, Custom Names, Enable/Disable & Non-Execution Honesty
+  await check('10. 5-Stage Operational Ladder, customName/enable/monitor settings & disappearance non-execution honesty', async () => {
+    const baseTsSec = Math.floor(Date.now() / 1000) - 180;
+    const refCandles = makeReferenceGoldCandles(baseTsSec);
+
+    const src = await svc.registerSource({
+      input: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+      customName: 'Gold Bookmap Primary Desk',
+      declaredInstrument: 'XAUUSD / GC',
+      preferredPlatformProfile: 'BOOKMAP',
+      samplingIntervalMs: 3000,
+      skipNetworkMetadata: true,
+    });
+    assert.equal(src.customName, 'Gold Bookmap Primary Desk');
+    assert.equal(src.enabled, true);
+    assert.equal(src.operationalStage.stageNumber, 0);
+    assert.equal(src.operationalStage.currentStage, 'REGISTERED_IDLE');
+
+    svc.approveSource(src.sourceId, 'APPROVED', 'test_auditor');
+
+    // Stage 1: PLAYER_EMBEDDED
+    const s1 = svc.updatePlayerState(src.sourceId, { playerStatus: 'READY', playbackPositionSec: 0 });
+    assert.equal(s1.operationalStage.stageNumber, 1);
+    assert.equal(s1.operationalStage.currentStage, 'PLAYER_EMBEDDED');
+
+    // Stage 2: VIDEO_PLAYING (MUST NOT jump to Stage 3+ without authorized capture)
+    const s2 = svc.updatePlayerState(src.sourceId, { playerStatus: 'PLAYING', playbackPositionSec: 12 });
+    assert.equal(s2.operationalStage.stageNumber, 2);
+    assert.equal(s2.operationalStage.currentStage, 'VIDEO_PLAYING');
+    assert.equal(s2.operationalStage.stages.visualAcquisitionActive, false);
+
+    // Stage 4: FRAME_PROCESSING_SUCCESSFUL (uncalibrated real image upload -> Stage 4, NOT Stage 5)
+    const rUncalib = await svc.ingestAuthorizedFrame({
+      sourceId: src.sourceId,
+      captureMethod: 'AUTHORIZED_IMAGE_FRAME_UPLOAD',
+      features: {
+        width: 1280,
+        height: 720,
+        darkBackgroundRatio: 0.85,
+        rightAxisDensity: 0.72,
+        rowHeatmapIntensity: [0.1, 0.1, 0.85, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+        rowHorizontalContinuity: [0.1, 0.1, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+      },
+    });
+    assert.equal(rUncalib.source.operationalStage.stageNumber, 4);
+    assert.equal(rUncalib.source.operationalStage.currentStage, 'FRAME_PROCESSING_SUCCESSFUL');
+
+    // Stage 5: OBSERVATIONS_VALIDATED (calibrated frame cross-checked vs GDF candles + disappearance honesty check)
+    const rCalib = await svc.ingestAuthorizedFrame({
+      sourceId: src.sourceId,
+      captureMethod: 'AUTHORIZED_IMAGE_FRAME_UPLOAD',
+      capturedAtIso: new Date((baseTsSec + 60) * 1000).toISOString(),
+      referenceGdfCandles: refCandles,
+      features: {
+        width: 1280,
+        height: 720,
+        darkBackgroundRatio: 0.85,
+        rightAxisDensity: 0.72,
+        rowHeatmapIntensity: Array(12).fill(0.1),
+        rowHorizontalContinuity: Array(12).fill(0.1),
+        detectedBubbles: [
+          { normalizedX: 0.65, normalizedY: 0.5, radiusNorm: 0.04, side: 'BUY', colorIntensity: 0.85 },
+        ],
+        calibratedPriceTop: 3035,
+        calibratedPriceBottom: 3015,
+      },
+    });
+    assert.equal(rCalib.source.operationalStage.stageNumber, 5);
+    assert.equal(rCalib.source.operationalStage.currentStage, 'OBSERVATIONS_VALIDATED');
+    const disapp = rCalib.observations.find((o) => o.eventType === 'LIQUIDITY_DISAPPEARANCE');
+    assert.ok(disapp && /execution is NOT assumed/i.test(disapp.summaryEn), 'Disappearance must disclaim execution');
+
+    // Update settings (rename + disable)
+    const updated = svc.updateSourceSettings(src.sourceId, {
+      customName: 'Renamed Bookmap Desk',
+      enabled: false,
+      samplingIntervalMs: 5000,
+    });
+    assert.equal(updated.customName, 'Renamed Bookmap Desk');
+    assert.equal(updated.enabled, false);
+    assert.equal(updated.selectedForMonitoring, false);
+    assert.equal(updated.samplingIntervalMs, 5000);
+
+    return '5-stage ladder (0→1→2→4→5) strictly monotonic, customName/enable/disable/interval verified, disappearance non-execution disclaimer enforced.';
   });
 
   // Cleanup temp directory

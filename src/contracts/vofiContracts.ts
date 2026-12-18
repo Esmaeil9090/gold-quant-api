@@ -9,9 +9,13 @@
  * 3. Playback availability (embedded YouTube iframe) is strictly separated from visual frame acquisition.
  *    An embedded YouTube video MUST NEVER be marked as visually monitored unless an authorized frame
  *    capture path is actively delivering frames.
- * 4. Unavailable numerical extractions MUST remain `null` (never fabricated or coerced to 0).
- * 5. Direct visual observations are strictly distinguished from reconstructed interpretations.
- * 6. Operates strictly in OBSERVATION-ONLY scientific mode — never mutates production GDF math.
+ * 4. Explicit 5-stage operational state ladder:
+ *    1) PLAYER_EMBEDDED -> 2) VIDEO_PLAYING -> 3) VISUAL_ACQUISITION_ACTIVE ->
+ *    4) FRAME_PROCESSING_SUCCESSFUL -> 5) OBSERVATIONS_VALIDATED.
+ *    Higher stages MUST NEVER be claimed unless lower conditions are verified.
+ * 5. Unavailable numerical extractions MUST remain `null` (never fabricated or coerced to 0).
+ * 6. Direct visual observations are strictly distinguished from reconstructed interpretations.
+ * 7. Operates strictly in OBSERVATION-ONLY scientific mode — never mutates production GDF math.
  */
 
 export type VofiAuditStatus = 'PASS' | 'FAIL' | 'NOT VERIFIED' | 'BLOCKED';
@@ -22,13 +26,35 @@ export type VofiVisibilityAndAcquisitionState =
   | 'METADATA_ONLY'
   | 'HISTORICAL_RECORDING_READY';
 
+export type VofiOperationalStage =
+  | 'REGISTERED_IDLE'
+  | 'PLAYER_EMBEDDED'
+  | 'VIDEO_PLAYING'
+  | 'VISUAL_ACQUISITION_ACTIVE'
+  | 'FRAME_PROCESSING_SUCCESSFUL'
+  | 'OBSERVATIONS_VALIDATED';
+
+export interface VofiOperationalStageState {
+  currentStage: VofiOperationalStage;
+  stageNumber: 0 | 1 | 2 | 3 | 4 | 5;
+  stages: {
+    playerEmbedded: boolean;
+    videoPlaying: boolean;
+    visualAcquisitionActive: boolean;
+    frameProcessingSuccessful: boolean;
+    observationsValidated: boolean;
+  };
+  stageLimitationNote: string;
+}
+
 export type VofiCaptureMethod =
   | 'NONE_PLAYBACK_ONLY'
   | 'AUTHORIZED_BROWSER_SCREEN_CAPTURE'
   | 'USER_AUTHORIZED_LOCAL_CAPTURE'
   | 'CREATOR_AUTHORIZED_VISUAL_FEED'
   | 'USER_UPLOADED_RECORDING'
-  | 'AUTHORIZED_VIDEO_PROCESSING_INPUT';
+  | 'AUTHORIZED_VIDEO_PROCESSING_INPUT'
+  | 'AUTHORIZED_IMAGE_FRAME_UPLOAD';
 
 export type VofiPlatformProfileId =
   | 'BOOKMAP'
@@ -42,7 +68,12 @@ export type VofiPlatformProfileId =
 
 export type VofiSourceKind = 'YOUTUBE_LIVESTREAM' | 'YOUTUBE_RECORDING' | 'YOUTUBE_CHANNEL' | 'USER_UPLOADED_VIDEO';
 
-export type VofiLiveBroadcastStatus = 'LIVE' | 'UPCOMING' | 'COMPLETED_RECORDING' | 'UNKNOWN';
+export type VofiLiveBroadcastStatus =
+  | 'LIVE'
+  | 'UPCOMING'
+  | 'COMPLETED_RECORDING'
+  | 'OFFLINE_OR_UNAVAILABLE'
+  | 'UNKNOWN';
 
 export type VofiApprovalStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 
@@ -62,7 +93,10 @@ export type VofiEventType =
   | 'LIQUIDITY_PERSISTENCE'
   | 'LIQUIDITY_DISAPPEARANCE'
   | 'EXECUTED_TRADE_CLUSTER'
+  | 'PRICE_APPROACHING_LIQUIDITY'
+  | 'PRICE_INTERACTING_WITH_LIQUIDITY'
   | 'ABSORPTION_CANDIDATE'
+  | 'LIQUIDITY_SWEEP_CANDIDATE'
   | 'PRICE_REACTION'
   | 'FRAME_OBSERVATION_BASELINE';
 
@@ -70,12 +104,32 @@ export type VofiEpistemicObservationKind =
   | 'DIRECT_VISUAL_OBSERVATION'
   | 'RECONSTRUCTED_INTERPRETATION';
 
+export type VofiExtractionSourceClass =
+  | 'DIRECTLY_VISIBLE_TEXT'
+  | 'CV_EXTRACTED'
+  | 'MODEL_INFERRED';
+
 export type VofiValidationStatus =
   | 'PENDING_VALIDATION'
   | 'ALIGNED_WITH_GDF'
   | 'DIVERGENT_FROM_GDF'
   | 'UNVERIFIABLE_NO_PRICE_OCR'
   | 'PLAYBACK_ONLY_NO_FRAMES';
+
+export interface VofiNormalizedRegionBox {
+  x: number; // 0..1 left
+  y: number; // 0..1 top
+  w: number; // 0..1 width
+  h: number; // 0..1 height
+}
+
+export interface VofiChannelVideoCandidate {
+  youtubeVideoId: string;
+  title: string;
+  publishedAtIso: string | null;
+  sourceUrl: string;
+  thumbnailUrl: string;
+}
 
 export interface VofiSourceMetadata {
   title: string;
@@ -96,10 +150,15 @@ export interface VofiSourceMetadata {
   unavailableFields: string[];
   titleKeywordMatchOnly: boolean;
   trustWarningEn: string;
+  recentChannelVideos?: VofiChannelVideoCandidate[];
 }
 
 export interface VofiYouTubeSource {
   sourceId: string;
+  customName: string | null;
+  enabled: boolean;
+  selectedForMonitoring: boolean;
+  samplingIntervalMs: number;
   sourceKind: VofiSourceKind;
   youtubeVideoId: string | null;
   channelId: string | null;
@@ -115,6 +174,7 @@ export interface VofiYouTubeSource {
   preferredPlatformProfile: VofiPlatformProfileId | 'AUTO';
   runState: VofiStreamRunState;
   visibilityState: VofiVisibilityAndAcquisitionState;
+  operationalStage: VofiOperationalStageState;
   captureMethod: VofiCaptureMethod;
   playbackAvailable: boolean;
   visualAnalysisAvailable: boolean;
@@ -187,6 +247,9 @@ export interface VofiDetectedLiquidityBand {
   horizontalContinuity: number; // 0..1
   relativeThickness: number; // 0..1
   polarityGuess: 'BID_SUPPORT' | 'ASK_RESISTANCE' | 'UNCLASSIFIED';
+  visibleSizeLabel?: string | null;
+  extractionSource?: VofiExtractionSourceClass;
+  confidence?: number;
 }
 
 export interface VofiDetectedTradeCluster {
@@ -197,6 +260,8 @@ export interface VofiDetectedTradeCluster {
   side: 'BUY' | 'SELL' | 'UNKNOWN';
   relativeSize: number; // 0..1
   colorIntensity: number; // 0..1
+  visibleSizeLabel?: string | null;
+  extractionSource?: VofiExtractionSourceClass;
 }
 
 export interface VofiPlatformRecognitionResult {
@@ -214,16 +279,32 @@ export interface VofiPlatformRecognitionResult {
     volumeDeltaStripDetected: boolean;
     largeExecutionMarkersCount: number;
   };
+  detectedRegions?: {
+    chartArea: VofiNormalizedRegionBox | null;
+    priceAxisArea: VofiNormalizedRegionBox | null;
+    timeAxisArea: VofiNormalizedRegionBox | null;
+    domColumnArea: VofiNormalizedRegionBox | null;
+  };
+  detectedInstrumentText?: string | null;
+  observedCurrentPriceUsd?: number | null;
   extractedPriceAxisTicks: number[];
   calibratedPriceTop: number | null;
   calibratedPriceBottom: number | null;
   calibrationConfidence: number; // 0..1
   ocrConfidence: number; // 0..1
   ocrMethod: 'GEMINI_VISION_STRUCTURED' | 'AXIS_REGEX_PARSER' | 'OPERATOR_AXIS_CALIBRATION' | 'UNAVAILABLE';
+  visionModelUsed?: string | null;
   liquidityBands: VofiDetectedLiquidityBand[];
   tradeClusters: VofiDetectedTradeCluster[];
   footprintImbalanceRatio: number | null;
   estimatedVisualDeltaBias: number | null; // -1..+1 purely visual, null if undetectable
+  epistemicBreakdown?: {
+    directlyVisibleItems: string[];
+    cvExtractedItems: string[];
+    modelInferredItems: string[];
+    indeterminableItems: string[];
+  };
+  extractionLimitations?: string[];
   notes: string[];
 }
 
@@ -238,6 +319,16 @@ export interface VofiEvidenceReference {
   captureMethod: VofiCaptureMethod;
   width: number;
   height: number;
+}
+
+export interface VofiLatestFrameSnapshot {
+  sourceId: string;
+  capturedAtIso: string;
+  captureMethod: VofiCaptureMethod;
+  processingLatencyMs: number;
+  evidenceRef: VofiEvidenceReference;
+  recognition: VofiPlatformRecognitionResult;
+  emittedObservationIds: string[];
 }
 
 export interface VofiNormalizedObservation {
@@ -379,6 +470,8 @@ export interface VofiObservatorySnapshot {
     geminiVisionOcrAvailable: boolean;
     browserScreenCaptureSupportedPath: true;
     localVideoUploadSupportedPath: true;
+    authorizedImageFrameUploadSupportedPath: true;
+    mobileBrowserScreenCaptureLimitationNote: string;
   };
   resourceUsage: {
     totalSources: number;
@@ -393,6 +486,7 @@ export interface VofiObservatorySnapshot {
     limits: VofiSystemLimits;
   };
   sources: VofiYouTubeSource[];
+  latestFrameBySource: Record<string, VofiLatestFrameSnapshot>;
   recentObservations: VofiNormalizedObservation[];
   historicalSessions: Array<Omit<VofiHistoricalSession, 'frameIndex'> & { frameIndexSummaryCount: number }>;
   evidenceArchive: VofiEvidenceReference[];
