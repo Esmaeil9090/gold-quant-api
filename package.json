@@ -29,6 +29,7 @@
   "dependencies": {
     "@google/genai": "^2.32.0",
     "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
     "archiver": "^8.0.0",
     "cors": "^2.8.5",
     "dotenv": "^18.0.9",
@@ -39,7 +40,8 @@
     "firebase-admin": "^14.5.0",
     "pg": "^8.23.1",
     "three": "^0.186.1",
-    "tsx": "^4.19.2"
+    "tsx": "^4.19.2",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@types/archiver": "^8.0.0",

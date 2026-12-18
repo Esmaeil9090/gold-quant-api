@@ -47,6 +47,131 @@ export interface VofiOperationalStageState {
   stageLimitationNote: string;
 }
 
+export interface VofiEightStageStatuses {
+  playerReady: boolean;
+  screenCaptureAuthorized: boolean;
+  frameAcquisitionActive: boolean;
+  geminiSessionConnected: boolean;
+  frameAnalysisSuccessful: boolean;
+  observationReceived: boolean;
+  researchApproved: boolean;
+  validationPassed: boolean;
+}
+
+export interface VofiResearchApprovalAuditEntry {
+  auditId: string;
+  timestampIso: string;
+  actor: string;
+  previousApproved: boolean;
+  newApproved: boolean;
+  reason: string;
+}
+
+export type VofiGeminiLiveConnectionState =
+  | 'DISCONNECTED'
+  | 'CONNECTING'
+  | 'CONNECTED'
+  | 'RECONNECTING'
+  | 'ERROR';
+
+export interface VofiGeminiLiveStructuredObservation {
+  observationId: string;
+  sourceId: string;
+  sourceUrl: string;
+  youtubeVideoId: string | null;
+  instrumentIdentity: string | null;
+  instrumentConfidence: number; // 0..1
+  observationTimestampIso: string;
+  frameAcquisitionTimestampIso: string;
+  recognizedPlatform: VofiPlatformProfileId;
+  eventType: VofiEventType;
+  observedPriceInfo: {
+    currentPriceUsd: number | null;
+    priceAxisTopUsd: number | null;
+    priceAxisBottomUsd: number | null;
+    visiblePriceLevelsUsd: number[];
+    priceReadable: boolean;
+  };
+  visibleLiquidityInfo: {
+    bidZones: Array<{
+      priceUsd: number | null;
+      relativeStrength: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME';
+      estimatedVisualSizeNote: string | null;
+      persistenceNote: string | null;
+    }>;
+    askZones: Array<{
+      priceUsd: number | null;
+      relativeStrength: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME';
+      estimatedVisualSizeNote: string | null;
+      persistenceNote: string | null;
+    }>;
+    restingLiquidityChange:
+      | 'NONE_OBSERVED'
+      | 'APPEARED'
+      | 'GREW'
+      | 'MOVED'
+      | 'PERSISTED'
+      | 'THINNED_OR_DISAPPEARED_EXECUTION_UNVERIFIED';
+  };
+  estimatedQuantities: {
+    isExactExchangeDepth: false;
+    visualEstimateNote: string | null;
+    disappearingLiquidityNonExecutionDisclaimer: string;
+  };
+  eventDescription: string;
+  epistemicSeparation: {
+    directlyObservedVisual: string[];
+    ocrOrCvExtracted: string[];
+    inferredMarketInterpretation: string[];
+    indeterminableAndLimitations: string[];
+  };
+  confidence: number; // 0..1
+  uncertainty: string;
+  limitations: string[];
+  evidenceRef: VofiEvidenceReference;
+  schemaValidated: true;
+  modelUsed: string;
+  liveTranscriptSnippet: string | null;
+  researchApprovedAtIngestion: boolean;
+  contributedToExternalLayer: boolean;
+  validationStatus: VofiValidationStatus;
+  validationDetails: VofiNormalizedObservation['validationDetails'];
+}
+
+export interface VofiQuarantinedObservation {
+  quarantineId: string;
+  sourceId: string;
+  receivedAtIso: string;
+  modelUsed: string;
+  rejectionReasons: string[];
+  rawSnippet: string;
+}
+
+export interface VofiExternalVisualObservationLayerSnapshot {
+  layerName: 'EXTERNAL_VISUAL_OBSERVATION_LAYER';
+  experimentalOnly: true;
+  mergedIntoRealDataWaterfall: false;
+  productionMathMutated: false;
+  approvedSourceIds: string[];
+  totalApprovedContributions: number;
+  excludedUnapprovedCount: number;
+  quarantinedCount: number;
+  researchTracks: {
+    liquidityStructureChangesCount: number;
+    priceLiquidityInteractionsCount: number;
+    absorptionCandidatesCount: number;
+    persistenceEventsCount: number;
+    divergencesFromGdfCount: number;
+    alignedWithGdfCount: number;
+    incrementalInformationStatus:
+      | 'NO_APPROVED_SOURCES'
+      | 'INSUFFICIENT_APPROVED_SAMPLE'
+      | 'EVALUATING_EXPERIMENTAL_LAYER';
+    incrementalInformationNoteEn: string;
+  };
+  contributedObservations: VofiGeminiLiveStructuredObservation[];
+}
+
 export type VofiCaptureMethod =
   | 'NONE_PLAYBACK_ONLY'
   | 'AUTHORIZED_BROWSER_SCREEN_CAPTURE'
@@ -169,12 +294,17 @@ export interface VofiYouTubeSource {
   approvalStatus: VofiApprovalStatus;
   approvedAtIso: string | null;
   approvedBy: string | null;
+  /** Separate explicit user approval for GDF mathematical research — ALWAYS defaults to false (OFF). */
+  researchApproved: boolean;
+  researchApprovedAtIso: string | null;
+  researchApprovalHistory: VofiResearchApprovalAuditEntry[];
   declaredInstrument: string | null;
   declaredVenue: string | null;
   preferredPlatformProfile: VofiPlatformProfileId | 'AUTO';
   runState: VofiStreamRunState;
   visibilityState: VofiVisibilityAndAcquisitionState;
   operationalStage: VofiOperationalStageState;
+  eightStageStatuses: VofiEightStageStatuses;
   captureMethod: VofiCaptureMethod;
   playbackAvailable: boolean;
   visualAnalysisAvailable: boolean;
@@ -191,6 +321,12 @@ export interface VofiYouTubeSource {
     lastError: string | null;
     isolatedFailureActive: boolean;
     queueDepth: number;
+    geminiLiveState?: VofiGeminiLiveConnectionState;
+    geminiLiveFramesSent?: number;
+    geminiLiveFramesDropped?: number;
+    geminiLiveObservationsAccepted?: number;
+    geminiLiveObservationsQuarantined?: number;
+    geminiLiveLastObservationAtIso?: string | null;
   };
   playerState: {
     playerStatus: 'UNLOADED' | 'READY' | 'PLAYING' | 'PAUSED' | 'BUFFERING' | 'ENDED' | 'ERROR';
@@ -468,6 +604,8 @@ export interface VofiObservatorySnapshot {
     youtubeDataApiConfigured: boolean;
     youtubeOembedAvailable: boolean;
     geminiVisionOcrAvailable: boolean;
+    geminiLiveApiConfigured: boolean;
+    geminiLiveModel: string;
     browserScreenCaptureSupportedPath: true;
     localVideoUploadSupportedPath: true;
     authorizedImageFrameUploadSupportedPath: true;
@@ -476,11 +614,14 @@ export interface VofiObservatorySnapshot {
   resourceUsage: {
     totalSources: number;
     approvedSources: number;
+    researchApprovedSources: number;
     runningSources: number;
     activeVisualStreams: number;
     playbackOnlyStreams: number;
     isolatedFailedSources: number;
     totalObservationsStored: number;
+    totalGeminiLiveObservations: number;
+    totalQuarantinedObservations: number;
     totalEvidenceFiles: number;
     estimatedMemoryBytes: number;
     limits: VofiSystemLimits;
@@ -488,6 +629,9 @@ export interface VofiObservatorySnapshot {
   sources: VofiYouTubeSource[];
   latestFrameBySource: Record<string, VofiLatestFrameSnapshot>;
   recentObservations: VofiNormalizedObservation[];
+  recentGeminiLiveObservations: VofiGeminiLiveStructuredObservation[];
+  quarantinedObservations: VofiQuarantinedObservation[];
+  externalVisualObservationLayer: VofiExternalVisualObservationLayerSnapshot;
   historicalSessions: Array<Omit<VofiHistoricalSession, 'frameIndex'> & { frameIndexSummaryCount: number }>;
   evidenceArchive: VofiEvidenceReference[];
   scientificResearch: VofiScientificResearchSummary;

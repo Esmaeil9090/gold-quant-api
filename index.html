@@ -3608,6 +3608,133 @@ input:checked + .toggle-slider:before {
       </div>
     </div>
 
+    <!-- 5. Docked YouTube Livestream & Gemini Live Visual Intelligence Window (Immediately Below Candlestick Chart) -->
+    <section id="gdfYouTubeLiveDockSection" aria-label="YouTube Livestream and Gemini Live Visual Intelligence Dock" style="margin: 10px 0 12px 0; background: linear-gradient(180deg, rgba(11,17,31,0.96) 0%, rgba(8,13,24,0.98) 100%); border: 1px solid rgba(56,189,248,0.32); border-radius: 10px; padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(51,65,85,0.65);">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12px;font-weight:800;letter-spacing:0.6px;color:#f8fafc;text-transform:uppercase;">▶ YouTube Livestream &amp; Gemini Live Visual Intelligence</span>
+          <span class="epistemic-badge" style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-size:9.5px;padding:2px 6px;border-radius:4px;">[OBSERVATION-ONLY · LIVE API]</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="gdfLiveDockBtnOpenPanel14" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;border-radius:5px;padding:4px 9px;font-size:10.5px;font-weight:700;cursor:pointer;">⚙ Source Manager (Panel 14)</button>
+          <button type="button" id="gdfLiveDockBtnRefresh" style="background:rgba(255,255,255,0.06);border:1px solid rgba(100,116,139,0.5);color:#cbd5e1;border-radius:5px;padding:4px 8px;font-size:10.5px;cursor:pointer;">↻ Sync</button>
+          <button type="button" id="gdfLiveDockToggleCollapse" style="background:rgba(255,255,255,0.06);border:1px solid rgba(100,116,139,0.5);color:#cbd5e1;border-radius:5px;padding:4px 8px;font-size:10.5px;cursor:pointer;">▴ Collapse Dock</button>
+        </div>
+      </div>
+
+      <div id="gdfLiveDockBody" style="margin-top:10px;">
+        <!-- Quick Source Selector & Registration Bar (Synced with VOFI Panel 14) -->
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+          <select id="gdfLiveDockSourceSelect" aria-label="Select Registered YouTube Livestream" style="flex:1 1 220px;min-width:190px;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:5px;padding:6px 8px;font-size:11px;">
+            <option value="">Loading VOFI YouTube sources...</option>
+          </select>
+          <input id="gdfLiveDockUrlInput" type="text" placeholder="Paste YouTube livestream URL or video ID..." style="flex:1.4 1 220px;min-width:190px;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:5px;padding:6px 8px;font-size:11px;" />
+          <input id="gdfLiveDockNameInput" type="text" placeholder="Custom name (e.g. GC Bookmap Live)" style="flex:0.9 1 150px;min-width:130px;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:5px;padding:6px 8px;font-size:11px;" />
+          <button type="button" id="gdfLiveDockBtnRegister" style="background:rgba(245,215,110,0.16);border:1px solid rgba(245,215,110,0.55);color:#f5d76e;border-radius:5px;padding:6px 11px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">+ Register &amp; Load</button>
+        </div>
+
+        <!-- 8 Separate Independent Status Indicators (Never Collapsed Into One READY Badge) -->
+        <div id="gdfLiveDockEightStatuses" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;"></div>
+
+        <!-- Inline Status / Error Notice -->
+        <div id="gdfLiveDockNotice" style="display:none;margin-bottom:8px;padding:7px 10px;border-radius:5px;border:1px solid rgba(56,189,248,0.45);background:rgba(15,23,42,0.85);font-size:11px;line-height:1.4;"></div>
+
+        <!-- Main Dock Grid: Dedicated YouTube Player Window (Left) + Gemini Live Visual Intelligence Console (Right) -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start;">
+          <!-- Left: Embedded Official YouTube Livestream Window -->
+          <div>
+            <div id="gdfLiveDockPlayerSlot" style="width:100%;aspect-ratio:16 / 9;background:#020617;border:1px solid rgba(56,189,248,0.4);border-radius:8px;overflow:hidden;position:relative;"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:10px;color:#94a3b8;">
+              <span>Official YouTube Embed · Visual analysis uses authorized screen capture cropped to this player box</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <label style="display:inline-flex;align-items:center;gap:4px;">
+                  <span>Rate:</span>
+                  <select id="gdfLiveDockIntervalSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
+                    <option value="1000">1s (1 FPS Max)</option>
+                    <option value="2000" selected>2s (0.5 FPS)</option>
+                    <option value="3000">3s</option>
+                    <option value="5000">5s</option>
+                    <option value="10000">10s</option>
+                  </select>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:4px;">
+                  <span>Crop:</span>
+                  <select id="gdfLiveDockCropSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
+                    <option value="AUTO_PLAYER" selected>Auto Player Window</option>
+                    <option value="FULL_CAPTURE">Full Shared Region</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Real-Time Gemini Live Controls, Telemetry & Research Approval -->
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <!-- Primary Action Buttons -->
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" id="gdfLiveDockBtnStart" style="flex:1 1 200px;background:linear-gradient(135deg,#059669,#0284c7);border:1px solid rgba(56,189,248,0.65);color:#ffffff;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;letter-spacing:0.4px;cursor:pointer;">● START GDF VISUAL INTELLIGENCE</button>
+              <button type="button" id="gdfLiveDockBtnStop" disabled style="flex:0 1 140px;background:rgba(225,29,72,0.18);border:1px solid rgba(244,63,94,0.55);color:#fda4af;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;cursor:pointer;opacity:0.45;">■ STOP ANALYSIS</button>
+            </div>
+
+            <!-- Live Telemetry Strip -->
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;font-family:monospace;">
+              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
+                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">GEMINI CONNECTION STATUS</div>
+                <div id="gdfLiveDockGeminiStatus" style="font-size:11px;font-weight:700;color:#94a3b8;margin-top:2px;">DISCONNECTED (gemini-4-live)</div>
+              </div>
+              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
+                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">SCREEN CAPTURE STATUS</div>
+                <div id="gdfLiveDockCaptureStatus" style="font-size:11px;font-weight:700;color:#94a3b8;margin-top:2px;">INACTIVE</div>
+              </div>
+              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
+                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">LAST FRAME RECEIVED</div>
+                <div id="gdfLiveDockLastFrame" style="font-size:10.5px;color:#e2e8f0;margin-top:2px;">None received</div>
+              </div>
+              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
+                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">FRAMES PROCESSED</div>
+                <div id="gdfLiveDockFramesProcessed" style="font-size:10.5px;color:#e2e8f0;margin-top:2px;">0 sent · 0 obs · 0 dropped · 0 quar</div>
+              </div>
+            </div>
+
+            <!-- Last Gemini Observation -->
+            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:6px;padding:8px;">
+              <div style="font-size:9.5px;font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;">LAST GEMINI OBSERVATION</div>
+              <div id="gdfLiveDockLastObservationBox"></div>
+            </div>
+
+            <!-- Explicit User-Controlled Mathematical Research Approval Toggle (Default OFF) -->
+            <div style="background:rgba(15,23,42,0.92);border:1px solid rgba(245,158,11,0.4);border-radius:6px;padding:8px 10px;">
+              <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="gdfLiveDockResearchApproveCheckbox" style="margin-top:2px;width:15px;height:15px;accent-color:#10b981;cursor:pointer;" />
+                <div style="flex:1;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="font-size:11px;font-weight:800;color:#fde68a;letter-spacing:0.3px;">APPROVE THIS SOURCE FOR GDF MATHEMATICAL RESEARCH</span>
+                    <span id="gdfLiveDockResearchApproveTag" style="font-family:monospace;font-size:9.5px;font-weight:700;color:#94a3b8;">OFF (DEFAULT)</span>
+                  </div>
+                  <div style="font-size:10px;color:#94a3b8;margin-top:2px;line-height:1.35;">
+                    Default OFF. When enabled, validated observations from this source enter ONLY the separate experimental External Visual Observation Layer — never merged into GDF's real-data waterfall or production equations.
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            <!-- Observation & Audit Controls -->
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" id="gdfLiveDockBtnViewObs" style="flex:1 1 120px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);color:#7dd3fc;border-radius:5px;padding:6px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">VIEW OBSERVATIONS</button>
+              <button type="button" id="gdfLiveDockBtnHistory" style="flex:1 1 130px;background:rgba(245,215,110,0.12);border:1px solid rgba(245,215,110,0.38);color:#f5d76e;border-radius:5px;padding:6px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">OBSERVATION HISTORY</button>
+              <button type="button" id="gdfLiveDockBtnResearchLayer" style="flex:1 1 150px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);color:#6ee7b7;border-radius:5px;padding:6px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">RESEARCH LAYER &amp; AUDIT</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline Expandable Drawer (Observations / History + Quarantine / Research Layer + Audit) -->
+        <div id="gdfLiveDockDrawerHost"></div>
+
+        <!-- Honest Technical & Legal/Policy Disclosure -->
+        <div id="gdfLiveDockDeviceDisclosure" style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(51,65,85,0.45);font-size:10px;color:#64748b;line-height:1.4;"></div>
+      </div>
+    </section>
+
     <!-- Tier 2 Core Filtered State Estimates (with ±1σ / ±2σ Uncertainty) & Main Validation Badge -->
     <div class="tier2-core-summary-strip" id="tier2CoreSummaryStrip">
       <div class="tier2-core-card" data-model-spec="OU_EQUILIBRIUM_ANCHOR" style="cursor:pointer;" title="Click to inspect 40-Bar OU Rolling Equilibrium Spec">
@@ -20285,6 +20412,7 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 <script src="/js/vofiYouTubeObservatory.js"></script>
+<script src="/js/vofiGeminiLiveDock.js"></script>
 
 </body>
 </html>

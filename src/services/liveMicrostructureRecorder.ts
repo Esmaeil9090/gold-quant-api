@@ -449,7 +449,7 @@ export class PersistentLiveMicrostructureRecorder {
     if (typeof WebSocket !== 'undefined') {
       try {
         const wsUrl =
-          'wss://data-stream.binance.vision/stream?streams=paxgusdt@depth20@100ms/paxgusdt@trade/btcusdt@depth20@100ms/btcusdt@trade';
+          'wss://data-stream.binance.vision/stream?streams=paxgusdt@depth20@1000ms/paxgusdt@trade/btcusdt@depth20@1000ms/btcusdt@trade';
         const ws = new WebSocket(wsUrl);
         this.binanceWs = ws;
 
@@ -468,7 +468,7 @@ export class PersistentLiveMicrostructureRecorder {
             const d = msg.data;
             if (!d) return;
 
-            if (stream.endsWith('@depth20@100ms')) {
+            if (stream.endsWith('@depth20@1000ms') || stream.endsWith('@depth20@100ms')) {
               const sym: 'PAXGUSDT' | 'BTCUSDT' = stream.startsWith('paxgusdt')
                 ? 'PAXGUSDT'
                 : 'BTCUSDT';

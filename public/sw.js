@@ -1,4 +1,4 @@
-const SW_RELEASE_VERSION = '2026.12.18-v81.0-VofiBookmapObservatory';
+const SW_RELEASE_VERSION = '2026.12.18-v82.0-GeminiLiveVisualIntelligence';
 let ACTIVE_CACHE_NAME = `gdf-quant-${SW_RELEASE_VERSION}`;
 
 const REQUIRED_STATIC_ASSETS = [
@@ -10,6 +10,7 @@ const REQUIRED_STATIC_ASSETS = [
 const OPTIONAL_STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/js/vofiYouTubeObservatory.js',
+  '/js/vofiGeminiLiveDock.js',
 ];
 
 async function isCacheVerifiedComplete(cacheName) {

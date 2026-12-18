@@ -1026,6 +1026,9 @@
         setStatus('', false);
       }
       render();
+      if (!silent && typeof window.gdfVofiRefreshLiveDock === 'function') {
+        window.gdfVofiRefreshLiveDock();
+      }
     } catch (err) {
       setStatus(`Failed to load VOFI snapshot: ${err.message}`, true, Boolean(err.isNonJsonTransport));
     }

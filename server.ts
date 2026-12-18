@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from 'express';
+import http from 'node:http';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
@@ -159,6 +160,12 @@ const {
 const {
   youtubeVisualAcquisitionEngine,
 } = await import('./src/services/vofi/youtubeVisualAcquisitionEngine.js');
+const {
+  attachGeminiLiveWebSocketServer,
+  GEMINI_LIVE_MODEL,
+  isGeminiLiveConfigured,
+  issueLiveSessionTicket,
+} = await import('./src/services/vofi/geminiLiveVisualBroker.js');
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -177,6 +184,7 @@ app.use((req, res, next) => {
     p === '/index.html' ||
     p === '/js/gdfClientCore.js' ||
     p === '/js/vofiYouTubeObservatory.js' ||
+    p === '/js/vofiGeminiLiveDock.js' ||
     p === '/' ||
     p.startsWith('/api/') ||
     p.endsWith('.webmanifest') ||
@@ -2276,6 +2284,95 @@ app.get('/api/vofi/scientific-research', (_req: Request, res: Response) => {
   });
 });
 
+app.get('/api/vofi/external-research-layer', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const snap = vofiOrchestratorService.getObservatorySnapshot();
+  res.json({
+    status: 'SUCCESS',
+    externalVisualObservationLayer: snap.externalVisualObservationLayer,
+    quarantinedObservations: snap.quarantinedObservations,
+  });
+});
+
+app.post(
+  '/api/vofi/live/session-token',
+  requireOperatorMutationAuth('/api/vofi/live/session-token'),
+  (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.body?.sourceId ?? '').trim();
+      const source = vofiOrchestratorService.getSource(sourceId);
+      if (!source) {
+        return res.status(404).json({
+          status: 'NOT_FOUND',
+          error: `VOFI source "${sourceId}" not found.`,
+        });
+      }
+      if (!isGeminiLiveConfigured()) {
+        return res.status(503).json({
+          status: 'ERROR',
+          error: 'GEMINI_API_KEY is not configured on the backend server.',
+        });
+      }
+      const actor = String((req as any).gdfOperatorIdentity || 'gdf_operator');
+      const minted = issueLiveSessionTicket({ sourceId: source.sourceId, actor });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        status: 'SUCCESS',
+        ticket: minted.ticket,
+        sourceId: minted.sourceId,
+        wsPath: '/ws/vofi-live',
+        model: GEMINI_LIVE_MODEL,
+        issuedAtIso: minted.issuedAtIso,
+        expiresAtMs: minted.expiresAtMs,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to mint Gemini Live session ticket.',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/vofi/sources/:sourceId/research-approval',
+  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/research-approval'),
+  (req: Request, res: Response) => {
+    try {
+      const sourceId = String(req.params.sourceId ?? '').trim();
+      if (typeof req.body?.approved !== 'boolean') {
+        return res.status(400).json({
+          status: 'ERROR',
+          error: 'Field "approved" (boolean) is required.',
+        });
+      }
+      const actor = String(
+        req.body?.actor || (req as any).gdfOperatorIdentity || 'gdf_operator',
+      );
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+      const updated = vofiOrchestratorService.setSourceResearchApproval(
+        sourceId,
+        req.body.approved,
+        actor,
+        reason,
+      );
+      return res.json({
+        status: 'SUCCESS',
+        source: updated,
+        externalVisualObservationLayer:
+          vofiOrchestratorService.buildExternalVisualObservationLayerSnapshot(),
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to update source research approval.',
+      });
+    }
+  },
+);
+
 // Strict API 404 JSON Guard: Never allow unknown /api/* routes to fall through to the HTML SPA catch-all
 app.all('/api/*', (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -2315,9 +2412,48 @@ app.get('*', (req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+process.on('unhandledRejection', (reason: unknown) => {
+  console.error('[GDF Process Guard] Unhandled promise rejection (kept alive):', reason);
+});
+
+process.on('uncaughtException', (err: Error) => {
+  console.error('[GDF Process Guard] Uncaught exception (kept alive):', err?.stack || err?.message || err);
+});
+
+const httpServer = http.createServer(app);
+// Keep Node's upstream keep-alive longer than nginx/Cloud Run idle timeout to prevent 502 Bad Gateway races
+httpServer.keepAliveTimeout = 65_000;
+httpServer.headersTimeout = 66_000;
+httpServer.requestTimeout = 120_000;
+
+httpServer.on('error', (err: Error) => {
+  console.error('[GDF HTTP Server Error]:', err?.message || err);
+});
+
+httpServer.on('clientError', (_err: Error, socket) => {
+  try {
+    if (socket.writable && !socket.destroyed) {
+      socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    }
+  } catch {
+    // Ignore client socket close errors
+  }
+});
+
+attachGeminiLiveWebSocketServer(httpServer, {
+  getSource: (sourceId) => vofiOrchestratorService.getSource(sourceId),
+  updateLiveDiagnostics: (sourceId, patch) =>
+    vofiOrchestratorService.updateLiveDiagnostics(sourceId, patch),
+  ingestGeminiLiveObservation: (params) =>
+    vofiOrchestratorService.ingestGeminiLiveObservation(params),
+  quarantineMalformedObservation: (params) =>
+    vofiOrchestratorService.quarantineMalformedObservation(params),
+});
+
+httpServer.listen(PORT, '0.0.0.0', () => {
   const ph = getArchitecturePersistenceHealth();
   console.log(`GDF Quant Terminal (Phase 2 Modularized Architecture) running on http://0.0.0.0:${PORT}`);
+  console.log(`[GDF Gemini Live WS] Real-time visual bridge ready on /ws/vofi-live (model=${GEMINI_LIVE_MODEL})`);
   console.log(`[GDF Persistence] ${ph.humanReadableStatusEn}`);
   if (ph.warningEn) {
     console.warn(`[GDF Persistence] ${ph.warningEn}`);
