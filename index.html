@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#06090f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2843,6 +2844,28 @@ input:checked + .toggle-slider:before {
 .three-math-mapping-modal.hidden {
   display: none !important;
 }
+/* Desktop Wide-Screen Responsive Layout Enhancement (Chrome / Edge / Firefox) */
+@media (min-width: 1180px) {
+  .app-container {
+    max-width: 1580px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+.gdf-standalone-desktop-banner {
+  display: none;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.22), rgba(15, 23, 42, 0.92));
+  color: #e0f2fe;
+  font-size: 11.5px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 </style>
 </head>
 <body>
@@ -2850,6 +2873,37 @@ input:checked + .toggle-slider:before {
 <div class="ambient-glow"></div>
 
 <div class="app-container">
+  <!-- Standalone Desktop Access Banner (Visible ONLY when rendered inside an embedded iframe) -->
+  <div id="gdfStandaloneDesktopBanner" class="gdf-standalone-desktop-banner" role="region" aria-label="Standalone Desktop Browser Access">
+    <div>
+      <strong style="color:#7dd3fc;">Desktop Web Mode:</strong>
+      Embedded preview iframes may restrict native browser screen capture (<code>getDisplayMedia</code>). Open GDF directly in a top-level Desktop Chrome, Microsoft Edge, or Firefox HTTPS tab for unrestricted live screen intelligence.
+    </div>
+    <a id="gdfStandaloneDesktopLink" href="#" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;background:rgba(56,189,248,0.22);border:1px solid rgba(56,189,248,0.65);color:#ffffff;font-weight:800;font-size:11px;text-decoration:none;white-space:nowrap;">Open Standalone Desktop Tab ↗</a>
+  </div>
+  <script>
+    (function initStandaloneDesktopBanner() {
+      try {
+        if (window.self !== window.top) {
+          var banner = document.getElementById('gdfStandaloneDesktopBanner');
+          var link = document.getElementById('gdfStandaloneDesktopLink');
+          if (banner && link) {
+            link.href = window.location.href;
+            banner.style.display = 'flex';
+          }
+        }
+      } catch (_err) {
+        // Cross-origin frame access error also indicates embedded iframe
+        var bannerFallback = document.getElementById('gdfStandaloneDesktopBanner');
+        var linkFallback = document.getElementById('gdfStandaloneDesktopLink');
+        if (bannerFallback && linkFallback) {
+          linkFallback.href = window.location.href;
+          bannerFallback.style.display = 'flex';
+        }
+      }
+    })();
+  </script>
+
   <!-- =========================================================================
        TIER 1: TOP PRIMARY RIBBON (Always Visible Operational & Regime Status)
        ========================================================================= -->
@@ -3645,8 +3699,18 @@ input:checked + .toggle-slider:before {
           <div>
             <div id="gdfLiveDockPlayerSlot" style="width:100%;aspect-ratio:16 / 9;background:#020617;border:1px solid rgba(56,189,248,0.4);border-radius:8px;overflow:hidden;position:relative;"></div>
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:10px;color:#94a3b8;">
-              <span>Official YouTube Embed · Visual analysis uses authorized screen capture cropped to this player box</span>
-              <div style="display:flex;align-items:center;gap:6px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <label style="display:inline-flex;align-items:center;gap:4px;">
+                  <span>Player:</span>
+                  <select id="gdfLiveDockEmbedModeSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
+                    <option value="standard">Standard (youtube.com)</option>
+                    <option value="nocookie">Privacy (nocookie)</option>
+                  </select>
+                </label>
+                <button type="button" id="gdfLiveDockBtnOpenYouTubeExternal" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">Open on YouTube ↗</button>
+                <button type="button" id="gdfLiveDockBtnEmbedDiag" style="background:rgba(245,215,110,0.12);border:1px solid rgba(245,215,110,0.45);color:#fde68a;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">A/B Embed Test ↗</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <label style="display:inline-flex;align-items:center;gap:4px;">
                   <span>Rate:</span>
                   <select id="gdfLiveDockIntervalSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
@@ -3672,8 +3736,9 @@ input:checked + .toggle-slider:before {
           <div style="display:flex;flex-direction:column;gap:8px;">
             <!-- Primary Action Buttons -->
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <button type="button" id="gdfLiveDockBtnStart" style="flex:1 1 200px;background:linear-gradient(135deg,#059669,#0284c7);border:1px solid rgba(56,189,248,0.65);color:#ffffff;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;letter-spacing:0.4px;cursor:pointer;">● START GDF VISUAL INTELLIGENCE</button>
-              <button type="button" id="gdfLiveDockBtnStop" disabled style="flex:0 1 140px;background:rgba(225,29,72,0.18);border:1px solid rgba(244,63,94,0.55);color:#fda4af;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;cursor:pointer;opacity:0.45;">■ STOP ANALYSIS</button>
+              <button type="button" id="gdfLiveDockBtnStart" style="flex:1 1 180px;background:linear-gradient(135deg,#059669,#0284c7);border:1px solid rgba(56,189,248,0.65);color:#ffffff;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;letter-spacing:0.4px;cursor:pointer;">● START GDF VISUAL INTELLIGENCE</button>
+              <button type="button" id="gdfLiveDockBtnPause" disabled style="flex:0 1 120px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.55);color:#fde68a;border-radius:6px;padding:9px 10px;font-size:11.5px;font-weight:800;cursor:pointer;opacity:0.45;">⏸ PAUSE</button>
+              <button type="button" id="gdfLiveDockBtnStop" disabled style="flex:0 1 130px;background:rgba(225,29,72,0.18);border:1px solid rgba(244,63,94,0.55);color:#fda4af;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;cursor:pointer;opacity:0.45;">■ STOP ANALYSIS</button>
             </div>
 
             <!-- Live Telemetry Strip -->
@@ -4844,12 +4909,12 @@ input:checked + .toggle-slider:before {
       <div class="panel-accordion-header" data-panel="panelVofiYouTubeObservatory">
         <div class="accordion-title-left">
           <span class="accordion-icon">▶</span>
-          <span class="accordion-title">Visual Market Intelligence · YouTube Observatory (VOFI)</span>
+          <span class="accordion-title">Visual Market Intelligence · Live Screen Capture &amp; YouTube Observatory (VOFI)</span>
           <span class="epistemic-badge epistemic-proxy" data-epistemic="VISUAL_OBSERVATION_ONLY">[OBSERVATION-ONLY]</span>
-          <button type="button" class="spec-badge-btn spec-proxy" data-model-spec="VOFI_YOUTUBE_VISUAL_INTELLIGENCE" title="QUALIFIED_PROXY: Inspect VOFI YouTube Visual Market Intelligence Spec">VOFI · Spec ⓘ</button>
+          <button type="button" class="spec-badge-btn spec-proxy" data-model-spec="VOFI_YOUTUBE_VISUAL_INTELLIGENCE" title="QUALIFIED_PROXY: Inspect VOFI Visual Market Intelligence Spec">VOFI · Spec ⓘ</button>
         </div>
         <div class="accordion-header-right">
-          <span class="accordion-status-pill" id="vofiHeaderStatusPill" style="color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45);">YOUTUBE-ONLY · OBSERVATION-ONLY</span>
+          <span class="accordion-status-pill" id="vofiHeaderStatusPill" style="color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45);">LIVE SCREEN · YOUTUBE · OBSERVATION-ONLY</span>
           <span class="accordion-arrow">▼</span>
         </div>
       </div>
@@ -4857,8 +4922,8 @@ input:checked + .toggle-slider:before {
         <div class="recharts-card" style="margin-bottom: 0; border-color: rgba(56, 189, 248, 0.38);">
           <div class="recharts-header" style="margin-bottom: 10px;">
             <div class="recharts-title-box">
-              <span class="recharts-badge" style="color: #7dd3fc;">GDF → Visual Market Intelligence → YouTube Observatory · YouTube-Only Sources · Bookmap / Sierra Chart / ATAS Visual Recognition</span>
-              <h3 class="recharts-title">YouTube-First Livestream Monitoring &amp; Historical Video Intelligence (VOFI)</h3>
+              <span class="recharts-badge" style="color: #7dd3fc;">GDF → Panel 14 → Desktop Live Screen Capture (getDisplayMedia) · Gemini Live · YouTube Observatory · Pending Review &amp; GDF Ingestion Gateway</span>
+              <h3 class="recharts-title">Desktop Live Screen Intelligence, YouTube Monitoring &amp; Visual Observation Gateway (VOFI)</h3>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn" id="btnVofiRefresh" style="border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; font-size: 11px; padding: 6px 11px;">↻ Sync Observatory</button>
@@ -6790,7 +6855,7 @@ async function verifyPostReloadUpdateCompletion() {
   } catch (_) {}
 }
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !(window.gdfDesktop && window.gdfDesktop.isElectronDesktop)) {
   const registerSW = () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
@@ -16570,29 +16635,83 @@ if (btnQuickOpenMmiPanel) {
 
 (function initGdfOperatorSessionClient() {
   let csrfTokenInMemory = '';
+  let sessionExpiresAtMs = 0;
+  let lastSessionError = '';
   let sessionBootstrapPromise = null;
 
-  async function refreshOperatorSession() {
-    if (sessionBootstrapPromise) return sessionBootstrapPromise;
-    sessionBootstrapPromise = (async () => {
+  function resolveSessionUrl() {
+    if (typeof buildApiUrl === 'function') {
       try {
-        const data = await window.gdfSafeFetchJsonApi(
-          '/api/auth/operator-session',
-          {
-            method: 'GET',
-            credentials: 'same-origin',
-            headers: {
-              'Accept': 'application/json',
-              'Cache-Control': 'no-store',
-            },
-          },
-          { timeoutMs: 6000, silentOnError: true }
-        );
-        if (data && typeof data.csrfToken === 'string') {
-          csrfTokenInMemory = data.csrfToken;
+        return buildApiUrl('/api/auth/operator-session');
+      } catch (_) {}
+    }
+    return '/api/auth/operator-session';
+  }
+
+  async function tryGetFreshFirebaseIdToken(forceRefresh = false) {
+    try {
+      const fbUser =
+        window.gdfFirebaseAuth?.currentUser ||
+        (typeof window.firebase?.auth === 'function' ? window.firebase.auth()?.currentUser : null);
+      if (fbUser && typeof fbUser.getIdToken === 'function') {
+        const token = await fbUser.getIdToken(Boolean(forceRefresh));
+        if (typeof token === 'string' && token.split('.').length === 3) {
+          return token;
         }
-      } catch (_) {
-        // Ignore offline/harness environments where session endpoint is not mounted
+      }
+    } catch (_) {
+      // No signed-in Firebase user available
+    }
+    return '';
+  }
+
+  function isSessionFresh() {
+    if (!csrfTokenInMemory) return false;
+    if (!sessionExpiresAtMs) return true;
+    return Date.now() < sessionExpiresAtMs - 60_000;
+  }
+
+  async function refreshOperatorSession(forceRefresh = false) {
+    if (!forceRefresh && isSessionFresh()) return csrfTokenInMemory;
+    if (sessionBootstrapPromise) return sessionBootstrapPromise;
+
+    sessionBootstrapPromise = (async () => {
+      lastSessionError = '';
+      try {
+        const fbIdToken = await tryGetFreshFirebaseIdToken(forceRefresh);
+        const reqHeaders = {
+          Accept: 'application/json',
+          'Cache-Control': 'no-store',
+        };
+        if (fbIdToken) {
+          reqHeaders['Authorization'] = `Bearer ${fbIdToken}`;
+        }
+        const targetUrl = resolveSessionUrl();
+        const isCrossOrigin =
+          /^https?:\/\//i.test(targetUrl) && !targetUrl.startsWith(window.location.origin);
+        const resp = await fetch(targetUrl, {
+          method: 'POST',
+          credentials: isCrossOrigin ? 'include' : 'same-origin',
+          cache: 'no-store',
+          headers: reqHeaders,
+        });
+        const text = await resp.text();
+        let data = null;
+        try {
+          data = JSON.parse(text);
+        } catch (_) {
+          throw new Error(`Operator session endpoint returned non-JSON response (HTTP ${resp.status}).`);
+        }
+        if (!resp.ok || data?.status === 'ERROR' || typeof data?.csrfToken !== 'string' || !data.csrfToken) {
+          throw new Error(data?.error || `Operator session establishment failed (HTTP ${resp.status}).`);
+        }
+        csrfTokenInMemory = data.csrfToken;
+        const parsedExp = data.expiresAtIso ? Date.parse(data.expiresAtIso) : NaN;
+        sessionExpiresAtMs = Number.isFinite(parsedExp) ? parsedExp : Date.now() + 7 * 60 * 60 * 1000;
+      } catch (err) {
+        csrfTokenInMemory = '';
+        sessionExpiresAtMs = 0;
+        lastSessionError = err?.message || 'Unable to establish authenticated operator session.';
       } finally {
         sessionBootstrapPromise = null;
       }
@@ -16601,10 +16720,24 @@ if (btnQuickOpenMmiPanel) {
     return sessionBootstrapPromise;
   }
 
+  window.clearGdfOperatorSession = function () {
+    csrfTokenInMemory = '';
+    sessionExpiresAtMs = 0;
+  };
+
+  window.reauthenticateGdfOperatorSession = async function () {
+    window.clearGdfOperatorSession();
+    const token = await refreshOperatorSession(true);
+    if (!token) {
+      throw new Error(lastSessionError || 'Re-authentication failed: server did not issue an operator session.');
+    }
+    return window.getGdfOperatorSessionHeadersSync();
+  };
+
   window.getGdfOperatorSessionHeadersSync = function () {
     const hdrs = {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
+      Accept: 'application/json',
       'Cache-Control': 'no-store',
       'X-GDF-Actor-Role': 'OPERATOR_MMI',
     };
@@ -16614,11 +16747,29 @@ if (btnQuickOpenMmiPanel) {
     return hdrs;
   };
 
-  window.ensureGdfOperatorSessionHeaders = async function () {
-    if (!csrfTokenInMemory) {
-      await refreshOperatorSession();
+  window.ensureGdfOperatorSessionHeaders = async function (opts) {
+    const forceRefresh = Boolean(opts && opts.forceRefresh);
+    const requireAuth = Boolean(opts && opts.requireAuth);
+    const fbIdToken = await tryGetFreshFirebaseIdToken(forceRefresh);
+
+    if (forceRefresh || !isSessionFresh()) {
+      await refreshOperatorSession(forceRefresh);
     }
-    return window.getGdfOperatorSessionHeadersSync();
+
+    const hdrs = window.getGdfOperatorSessionHeadersSync();
+    if (fbIdToken) {
+      hdrs['Authorization'] = `Bearer ${fbIdToken}`;
+    }
+
+    if (requireAuth && !hdrs['X-GDF-CSRF-Token'] && !hdrs['Authorization']) {
+      const authErr = new Error(
+        lastSessionError ||
+          'Authentication required: no valid operator session + CSRF token or Firebase ID token is available.',
+      );
+      authErr.requiresReauth = true;
+      throw authErr;
+    }
+    return hdrs;
   };
 })();
 
@@ -20411,6 +20562,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 })();
 </script>
+<script src="/js/gdfDesktopBridge.js"></script>
 <script src="/js/vofiYouTubeObservatory.js"></script>
 <script src="/js/vofiGeminiLiveDock.js"></script>
 

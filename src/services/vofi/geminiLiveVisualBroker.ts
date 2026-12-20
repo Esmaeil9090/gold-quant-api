@@ -24,6 +24,7 @@ import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { GoogleGenAI, Modality, Type, type FunctionDeclaration } from '@google/genai';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import type {
+  VofiCaptureSurfaceType,
   VofiEventType,
   VofiEvidenceReference,
   VofiGeminiLiveConnectionState,
@@ -36,7 +37,7 @@ export const GEMINI_LIVE_MODEL = 'gemini-4-live';
 export const GEMINI_LIVE_MIN_FRAME_INTERVAL_MS = 1000; // Live API video <= 1 FPS
 const LIVE_TICKET_TTL_MS = 60_000;
 const MAX_WS_PAYLOAD_BYTES = 2_500_000;
-const MAX_LIVE_RECONNECT_ATTEMPTS = 2;
+const MAX_LIVE_RECONNECT_ATTEMPTS = 3;
 
 const ALLOWED_PLATFORMS = new Set<VofiPlatformProfileId>([
   'BOOKMAP',
@@ -174,6 +175,21 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
         description:
           'One of: NONE_OBSERVED, APPEARED, GREW, MOVED, PERSISTED, THINNED_OR_DISAPPEARED_EXECUTION_UNVERIFIED.',
       },
+      bidAskImbalanceNote: {
+        type: Type.STRING,
+        description:
+          'Visible bid/ask imbalance observation if legible (e.g. heavier visible bid stack vs ask stack), or "UNAVAILABLE" if not visible.',
+      },
+      largeLiquidityMovementsNote: {
+        type: Type.STRING,
+        description:
+          'Visible large liquidity additions, shifts, or pulling movements if distinguishable, or "NONE_OBSERVED".',
+      },
+      absorptionOrExecutionNote: {
+        type: Type.STRING,
+        description:
+          'Visible trade bubbles or absorption/execution candidate if distinguishable (always noting disappearing liquidity does NOT prove execution), or "UNAVAILABLE".',
+      },
       estimatedVisualQuantityNote: {
         type: Type.STRING,
         description: 'Explicitly qualified visual estimate of sizes/bubbles/DOM numbers (never exact exchange depth).',
@@ -195,12 +211,17 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
       inferredMarketInterpretation: {
         type: Type.ARRAY,
         items: { type: Type.STRING },
-        description: 'Category C: Cautious inferred interpretation (clearly labeled as hypothesis/candidate).',
+        description: 'Category C: Cautious AI interpretation (clearly labeled as hypothesis/candidate).',
       },
       indeterminableAndLimitations: {
         type: Type.ARRAY,
         items: { type: Type.STRING },
-        description: 'Category D: What cannot be determined from pixels (exact exchange depth, cancellation vs fill, blur/occlusion, video delay).',
+        description: 'Category D: Unknown or unavailable information that cannot be determined from pixels (exact exchange depth, cancellation vs fill, blur/occlusion, video delay).',
+      },
+      unreadableRegions: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: 'Specific screen regions that are blurry, cropped, occluded, or unreadable.',
       },
       confidence: {
         type: Type.NUMBER,
@@ -237,19 +258,19 @@ export function buildGeminiLiveSystemInstruction(context: {
 }): string {
   return [
     'You are the GDF (Gold Dynamic Flow) Live Visual Market Observation Specialist.',
-    'You observe real-time video frames streamed from a user-authorized YouTube trading livestream (often Bookmap, and also Sierra Chart, ATAS, DOM ladders, Footprint charts, or generic candlestick charts).',
+    'You observe real-time video frames streamed from a user-authorized desktop screen capture, browser tab/window capture, or YouTube trading livestream (often Bookmap, Sierra Chart, ATAS, DOM ladders, Footprint charts, or candlestick charts).',
     `Context metadata (treat as unverified hint until visually confirmed): source="${context.sourceTitle}", declaredInstrument="${context.declaredInstrument || 'UNSPECIFIED'}", declaredVenue="${context.declaredVenue || 'UNSPECIFIED'}", expectedPlatform="${context.preferredPlatformProfile}".`,
     '',
     'CRITICAL SCIENTIFIC & EPISTEMIC RULES:',
     '1. Whenever asked to analyze the latest visible frame, you MUST call the function `report_visual_market_observation` with structured fields.',
     '2. Strictly separate four categories:',
-    '   - Category A (directlyObservedVisual): Purely visible pixel evidence (heatmap bands, bubble clusters, price line, DOM column, non-trading screen/overlay).',
-    '   - Category B (ocrOrCvExtracted): Readable text/numbers from axes, headers, or DOM.',
-    '   - Category C (inferredMarketInterpretation): Cautious market microstructure hypotheses (absorption candidate, resting resistance/support, approach).',
-    '   - Category D (indeterminableAndLimitations): Everything you CANNOT verify from video pixels.',
-    '3. NEVER present a visually estimated quantity as exact exchange order-book depth.',
+    '   - Directly Observed Visual (directlyObservedVisual): Purely visible pixel evidence (heatmap bands, bubble clusters, price line, DOM column, non-trading screen/overlay).',
+    '   - OCR / Readable Labels (ocrOrCvExtracted): Legible text/numbers from axes, headers, or DOM.',
+    '   - AI Interpretation (inferredMarketInterpretation): Cautious market microstructure hypotheses (bid/ask imbalance, absorption candidate, resting resistance/support, approach).',
+    '   - Unknown / Unavailable & Limitations (indeterminableAndLimitations + unreadableRegions): Everything you CANNOT verify from video pixels.',
+    '3. NEVER present a visually estimated quantity as exact exchange order-book depth or verified exchange transactions.',
     '4. NEVER assume disappearing or thinning liquidity was executed — it could have been cancelled or pulled. Always use `THINNED_OR_DISAPPEARED_EXECUTION_UNVERIFIED` when resting liquidity shrinks or disappears.',
-    '5. If the frame is blurry, paused, occluded, shows a non-trading screen, or the price axis is unreadable, set numeric prices to -1, keep confidence low (<= 0.35), and report the limitation honestly.',
+    '5. If the frame is blurry, paused, occluded, shows a non-trading screen, or the price axis is unreadable, set numeric prices to -1, keep confidence low (<= 0.35), list unreadableRegions, and report the limitation honestly.',
     '6. Keep any spoken reply under 1 short sentence after invoking `report_visual_market_observation`.',
   ].join('\n');
 }
@@ -267,6 +288,7 @@ export interface ValidatedGeminiLivePayload {
   confidence: number;
   uncertainty: string;
   limitations: string[];
+  unreadableRegions: string[];
 }
 
 export type SchemaValidationResult =
@@ -441,6 +463,24 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
         bidZones: sanitizeZoneArray(obj.bidZones),
         askZones: sanitizeZoneArray(obj.askZones),
         restingLiquidityChange,
+        bidAskImbalanceNote:
+          typeof obj.bidAskImbalanceNote === 'string' &&
+          obj.bidAskImbalanceNote.trim() &&
+          obj.bidAskImbalanceNote.trim().toUpperCase() !== 'UNAVAILABLE'
+            ? obj.bidAskImbalanceNote.trim().slice(0, 220)
+            : null,
+        largeLiquidityMovementsNote:
+          typeof obj.largeLiquidityMovementsNote === 'string' &&
+          obj.largeLiquidityMovementsNote.trim() &&
+          obj.largeLiquidityMovementsNote.trim().toUpperCase() !== 'NONE_OBSERVED'
+            ? obj.largeLiquidityMovementsNote.trim().slice(0, 220)
+            : null,
+        absorptionOrExecutionNote:
+          typeof obj.absorptionOrExecutionNote === 'string' &&
+          obj.absorptionOrExecutionNote.trim() &&
+          obj.absorptionOrExecutionNote.trim().toUpperCase() !== 'UNAVAILABLE'
+            ? obj.absorptionOrExecutionNote.trim().slice(0, 240)
+            : null,
       },
       estimatedQuantities: {
         isExactExchangeDepth: false,
@@ -461,6 +501,7 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
       confidence: Number(confidenceNum.toFixed(3)),
       uncertainty: uncertainty.slice(0, 240),
       limitations: mergedLimitations,
+      unreadableRegions: sanitizeStringArray(obj.unreadableRegions, 10, 180),
     },
   };
 }
@@ -746,6 +787,7 @@ export interface GeminiLiveBrokerCallbacks {
   ) => void;
   ingestGeminiLiveObservation: (params: {
     sourceId: string;
+    sourceType?: VofiCaptureSurfaceType;
     validated: ValidatedGeminiLivePayload;
     evidenceRef: VofiEvidenceReference;
     frameAcquisitionTimestampIso: string;
@@ -891,6 +933,9 @@ export function attachGeminiLiveWebSocketServer(
 
     let liveSession: any = null;
     let isClosing = false;
+    let capturePaused = false;
+    let latestSourceType: VofiCaptureSurfaceType =
+      source.youtubeVideoId ? 'YOUTUBE_LIVESTREAM_CAPTURE' : 'DESKTOP_SCREEN_CAPTURE';
     let geminiState: VofiGeminiLiveConnectionState = 'CONNECTING';
     let reconnectCount = 0;
     let lastFrameSentMs = 0;
@@ -995,6 +1040,7 @@ export function attachGeminiLiveWebSocketServer(
                       };
                       const savedObs = callbacks.ingestGeminiLiveObservation({
                         sourceId,
+                        sourceType: latestSourceType,
                         validated: validation.value,
                         evidenceRef,
                         frameAcquisitionTimestampIso: latestFrameAcquiredAtIso,
@@ -1087,22 +1133,31 @@ export function attachGeminiLiveWebSocketServer(
             },
             onerror: (err: any) => {
               if (isClosing) return;
-              const msg = err?.message || err?.error?.message || 'Gemini Live API transport error';
-              setGeminiState('ERROR', msg);
+              const rawMsg = err?.message || err?.error?.message || 'Gemini Live API transport error';
+              const isRateLimit = /429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(rawMsg);
+              const friendly = isRateLimit
+                ? `Gemini Live rate limit reached (${rawMsg}). Slow down frame cadence or retry shortly.`
+                : rawMsg;
+              setGeminiState('ERROR', friendly);
             },
             onclose: (ev: any) => {
               liveSession = null;
               if (isClosing) return;
               const reason = ev?.reason || `code ${ev?.code ?? 'unknown'}`;
+              const isRateLimit = /429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(String(reason));
               if (reconnectCount < MAX_LIVE_RECONNECT_ATTEMPTS && clientWs.readyState === WebSocket.OPEN) {
                 reconnectCount += 1;
+                const delayMs = (isRateLimit ? 3000 : 1500) * Math.pow(2, reconnectCount - 1);
                 callbacks.updateLiveDiagnostics(sourceId, { reconnectAttemptsDelta: 1 });
-                setGeminiState('RECONNECTING', `Gemini Live closed (${reason}). Reconnecting attempt ${reconnectCount}/${MAX_LIVE_RECONNECT_ATTEMPTS}...`);
+                setGeminiState(
+                  'RECONNECTING',
+                  `Gemini Live closed (${reason}). Reconnecting attempt ${reconnectCount}/${MAX_LIVE_RECONNECT_ATTEMPTS} in ${Math.round(delayMs / 1000)}s...`,
+                );
                 setTimeout(() => {
                   if (!isClosing && clientWs.readyState === WebSocket.OPEN) {
                     void connectGeminiLive();
                   }
-                }, 1500 * reconnectCount);
+                }, delayMs);
               } else {
                 setGeminiState('DISCONNECTED', `Gemini Live session closed (${reason}).`);
               }
@@ -1118,7 +1173,14 @@ export function attachGeminiLiveWebSocketServer(
           setGeminiState('CONNECTED', `Connected to Gemini Live API (${GEMINI_LIVE_MODEL}).`);
         }
       } catch (err: any) {
-        setGeminiState('ERROR', `Failed to open Gemini Live session: ${err?.message || String(err)}`);
+        const rawMsg = err?.message || String(err);
+        const isRateLimit = /429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(rawMsg);
+        setGeminiState(
+          'ERROR',
+          isRateLimit
+            ? `Gemini Live rate limit / quota exceeded: ${rawMsg}`
+            : `Failed to open Gemini Live session: ${rawMsg}`,
+        );
       }
     };
 
@@ -1143,12 +1205,59 @@ export function attachGeminiLiveWebSocketServer(
         return;
       }
 
+      if (msg?.type === 'pause') {
+        capturePaused = true;
+        sendClient({
+          type: 'pause_ack',
+          paused: true,
+          message: 'Frame streaming paused by user. Gemini Live session idle until resumed.',
+          timestampIso: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (msg?.type === 'resume') {
+        capturePaused = false;
+        sendClient({
+          type: 'pause_ack',
+          paused: false,
+          message: 'Frame streaming resumed by user.',
+          timestampIso: new Date().toISOString(),
+        });
+        return;
+      }
+
       if (msg?.type === 'ping') {
         sendClient({ type: 'pong', timestampIso: new Date().toISOString() });
         return;
       }
 
       if (msg?.type === 'frame') {
+        if (capturePaused) {
+          framesDropped += 1;
+          sendClient({
+            type: 'frame_dropped',
+            reason: 'Capture is paused by user.',
+            framesSent,
+            framesDropped,
+          });
+          return;
+        }
+        if (typeof msg.displaySurface === 'string') {
+          const surf = msg.displaySurface.toLowerCase();
+          if (surf === 'browser') latestSourceType = 'BROWSER_TAB_CAPTURE';
+          else if (surf === 'window') latestSourceType = 'BROWSER_WINDOW_CAPTURE';
+          else if (surf === 'monitor') latestSourceType = 'FULL_SCREEN_CAPTURE';
+        } else if (
+          msg.sourceType === 'BROWSER_TAB_CAPTURE' ||
+          msg.sourceType === 'BROWSER_WINDOW_CAPTURE' ||
+          msg.sourceType === 'FULL_SCREEN_CAPTURE' ||
+          msg.sourceType === 'YOUTUBE_LIVESTREAM_CAPTURE' ||
+          msg.sourceType === 'DESKTOP_SCREEN_CAPTURE'
+        ) {
+          latestSourceType = msg.sourceType;
+        }
+
         const now = Date.now();
         // Enforce <= 1 FPS video rate limit per Gemini Live API rules
         if (!liveSession || geminiState !== 'CONNECTED' || now - lastFrameSentMs < GEMINI_LIVE_MIN_FRAME_INTERVAL_MS - 40) {

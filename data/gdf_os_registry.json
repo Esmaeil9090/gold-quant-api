@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2026.11.03-v2.1-GDF-OS",
-  "revision": 442,
-  "contentSha256": "7cef0f3066b0cd4aff821b367aecdd8b78c52bd7652241360061219fde13e4b8",
+  "revision": 577,
+  "contentSha256": "8a4196f5fc2606d192280245203e9682a6afe8cf1836ca1813a8e00a4e4287bc",
   "organizationHierarchy": [
     "1. Chief Scientist",
     "2. Head of Quantitative Engineering",
@@ -28,7 +28,7 @@
     "requireVerifiedProofForAutoPromotion": true,
     "requireVerifiedProofForManualMmiPromotion": true,
     "maxProofAgeMs": 900000,
-    "lastPromotionGateCheckIso": "2026-12-18T11:04:28.156Z",
+    "lastPromotionGateCheckIso": "2026-12-18T11:03:52.310Z",
     "lastPromotionGateStatus": "PASS"
   },
   "interviews": [
@@ -476,502 +476,502 @@
   ],
   "proofReports": [
     {
-      "proofId": "PRF-1797591831393-6403",
-      "timestampIso": "2026-12-18T11:03:51.191Z",
-      "runnerVersion": "v2.0.0-executable-proof-runner",
-      "requestedBy": "MMI_BUTTONS_SUITE_SETUP",
-      "totalDurationMs": 202.3,
-      "whatWasRequested": "Execute GDF Step 4 Functional Proof Verification across PB-001..PB-006, Toolbox Store TB-001..TB-012, and Live Engine Modules.",
-      "whatWasExecuted": "Executed 7/7 registered functional verification suites (37/37 assertions in 202.3ms). Static file metadata kept separate and never counted as functional proof.",
-      "whatOutputWasProduced": "7/7 executable checks PASSED (Overall Status: PASS). Persisted atomically to data/gdf_os_registry.json.",
-      "howItWasVerified": "In-process execution of evaluateScientificCorePipeline, evaluateMarketAwarenessState, evaluateGoldSessionAndCalendar, evaluateLevel5MetaCognitionOnRealSnapshot, assertVerifiedProvenance, evaluateProviderQuorum, and evaluateDualControlPromotionGate.",
-      "whatFailedOrRemainsUnverified": "None — all 7 executable verification suites PASSED with concrete empirical assertions.",
-      "whatWasUpdatedInPlaybookOrToolbox": "All 6 Playbooks (PB-001..PB-006) and 12 Toolbox entries (TB-001..TB-012) verified and synchronized on disk.",
-      "overallStatus": "PASS",
       "checks": [
         {
-          "checkId": "CHK-STEP1-INTERVIEW",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 1 — INTERVIEW: Confirmed interview record with explicit scope, constraints, and acceptance criteria exists before execution.",
-          "procedureExecuted": "Executed 5 structural assertions on registry.interviews[0] (confirmation flag, ISO timestamp, >=5 Q&A turns, non-empty resolved constraints, and PB-001..PB-006 linkage).",
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-STEP1-INTERVIEW",
           "evidence": "Interview INT-001 confirmed at 2026-11-02T19:09:51.374Z with 5 verified turns and 6 linked playbooks.",
+          "durationMs": 0.22,
+          "requirement": "STEP 1 — INTERVIEW: Confirmed interview record with explicit scope, constraints, and acceptance criteria exists before execution.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
-          "durationMs": 0.22,
-          "assertionsPassed": 5,
           "assertionsTotal": 5,
-          "error": null
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 5,
+          "procedureExecuted": "Executed 5 structural assertions on registry.interviews[0] (confirmation flag, ISO timestamp, >=5 Q&A turns, non-empty resolved constraints, and PB-001..PB-006 linkage)."
         },
         {
-          "checkId": "CHK-STEP2-PLAYBOOKS",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 2 — PLAYBOOK: All 6 core GDF Playbooks (PB-001..PB-006) exist on disk, match SHA-256 digests, and satisfy the 9-field SOP template.",
-          "procedureExecuted": "Parsed /playbooks/PB-001.md..PB-006.md on disk, verified cryptographic SHA-256 parity with registry, and validated all 9 SOP sections.",
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-STEP2-PLAYBOOKS",
           "evidence": "All 6 playbooks verified and hash-matched on disk (PB-001@v1.0[sha:96585e26], PB-002@v1.0[sha:5a148ebb], PB-003@v1.0[sha:a7a590c7], PB-004@v1.0[sha:505c812e], PB-005@v1.0[sha:4b363ef8], PB-006@v1.9[sha:94ee9f6d]).",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 1.41,
-          "assertionsPassed": 6,
-          "assertionsTotal": 6,
-          "error": null
-        },
-        {
-          "checkId": "CHK-STEP3-TOOLBOX",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 3 — TOOLBOX STORE: All 12 registered GDF engines, services, and verification suites exist on disk with non-zero byte size and are indexed in /toolbox/TOOLBOX_INDEX.md.",
-          "procedureExecuted": "Executed fs.statSync size/file checks across all 12 Toolbox assets (TB-001..TB-012) and verified /toolbox/TOOLBOX_INDEX.md synchronization.",
-          "status": "PASS",
-          "evidence": "Verified 12/12 Toolbox assets on disk (total 988.5 KB) and indexed in /toolbox/TOOLBOX_INDEX.md.",
+          "requirement": "STEP 2 — PLAYBOOK: All 6 core GDF Playbooks (PB-001..PB-006) exist on disk, match SHA-256 digests, and satisfy the 9-field SOP template.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
+          "assertionsTotal": 6,
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 6,
+          "procedureExecuted": "Parsed /playbooks/PB-001.md..PB-006.md on disk, verified cryptographic SHA-256 parity with registry, and validated all 9 SOP sections."
+        },
+        {
+          "error": null,
+          "status": "PASS",
+          "checkId": "CHK-STEP3-TOOLBOX",
+          "evidence": "Verified 12/12 Toolbox assets on disk (total 988.5 KB) and indexed in /toolbox/TOOLBOX_INDEX.md.",
           "durationMs": 1.1,
-          "assertionsPassed": 12,
-          "assertionsTotal": 12,
-          "error": null
-        },
-        {
-          "checkId": "CHK-PB001-SCIENTIFIC-CORE",
-          "relatedPlaybook": "PB-001",
-          "requirement": "PB-001 — Scientific Core: Execute 6D latent filter on verified PAXG candles, verify finite state bounds, post-shock drift response (Rule 5), 24-step plume monotonicity, and honest CALIBRATING scoreboard gate (Rule 1).",
-          "procedureExecuted": "Executed evaluateScientificCorePipeline across 3 scenarios (nominal 120-bar PAXG fixture, -30 USD shock-perturbed bar with SHOCK_RESET, and under-sampled calibration window).",
-          "status": "PASS",
-          "evidence": "6D FairPrice=$4045.04, 24-step plume finite, Shock policy=SHOCK_RESET (innovation=-2.78σ), small-sample status=CALIBRATING.",
+          "requirement": "STEP 3 — TOOLBOX STORE: All 12 registered GDF engines, services, and verification suites exist on disk with non-zero byte size and are indexed in /toolbox/TOOLBOX_INDEX.md.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
+          "assertionsTotal": 12,
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 12,
+          "procedureExecuted": "Executed fs.statSync size/file checks across all 12 Toolbox assets (TB-001..TB-012) and verified /toolbox/TOOLBOX_INDEX.md synchronization."
+        },
+        {
+          "error": null,
+          "status": "PASS",
+          "checkId": "CHK-PB001-SCIENTIFIC-CORE",
+          "evidence": "6D FairPrice=$4045.04, 24-step plume finite, Shock policy=SHOCK_RESET (innovation=-2.78σ), small-sample status=CALIBRATING.",
           "durationMs": 163.72,
-          "assertionsPassed": 4,
-          "assertionsTotal": 4,
-          "error": null
-        },
-        {
-          "checkId": "CHK-PB002-AWARENESS-RISK",
-          "relatedPlaybook": "PB-002",
-          "requirement": "PB-002 — Awareness & Risk: Execute FaultClassifier on directional/shock/news divergence, verify weekend session damping (Rule 6), and execute Level-5 Bayesian Meta-Learning.",
-          "procedureExecuted": "Executed pure FaultClassifier.classifyFromMetrics (-27 USD shock vs upward slope), evaluateGoldSessionAndCalendar (Saturday UTC), and Level-5 BOCPD/Regime Bayesian Meta-Learner.",
-          "status": "PASS",
-          "evidence": "Triggered faults=[WRONG_DIRECTION, OVERCONFIDENT_TREND] -> policy=SHOCK_RESET/WIDEN; Weekend session=WEEKEND_CLOSED_THIN (WEEKEND_THIN); Level-5 BOCPD P(CP)=5.4%, RegimeSum=1.0000.",
+          "requirement": "PB-001 — Scientific Core: Execute 6D latent filter on verified PAXG candles, verify finite state bounds, post-shock drift response (Rule 5), 24-step plume monotonicity, and honest CALIBRATING scoreboard gate (Rule 1).",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
+          "assertionsTotal": 4,
+          "relatedPlaybook": "PB-001",
+          "assertionsPassed": 4,
+          "procedureExecuted": "Executed evaluateScientificCorePipeline across 3 scenarios (nominal 120-bar PAXG fixture, -30 USD shock-perturbed bar with SHOCK_RESET, and under-sampled calibration window)."
+        },
+        {
+          "error": null,
+          "status": "PASS",
+          "checkId": "CHK-PB002-AWARENESS-RISK",
+          "evidence": "Triggered faults=[WRONG_DIRECTION, OVERCONFIDENT_TREND] -> policy=SHOCK_RESET/WIDEN; Weekend session=WEEKEND_CLOSED_THIN (WEEKEND_THIN); Level-5 BOCPD P(CP)=5.4%, RegimeSum=1.0000.",
           "durationMs": 32.54,
-          "assertionsPassed": 3,
-          "assertionsTotal": 3,
-          "error": null
-        },
-        {
-          "checkId": "CHK-PB003-PB004-WATERFALL-NEWS",
-          "relatedPlaybook": "PB-003",
-          "requirement": "PB-003 & PB-004 — Data & News Integrity: Execute provenance validation, synthetic bar rejection, correlated Binance host deduplication, and PAXG vs COMEX GC=F identity separation (Rule 11).",
-          "procedureExecuted": "Executed assertVerifiedProvenance (valid + truncated rejection) and evaluateProviderQuorum (correlated host deduplication + PAXG vs COMEX GC=F identity separation).",
-          "status": "PASS",
-          "evidence": "Provenance guard rejected <20-bar payload; 2 Binance hosts deduplicated to independentVenuesActive=1; COMEX GC=F separated from sameInstrumentPaxgVenuesActive=1 (independentVenuesActive=2).",
+          "requirement": "PB-002 — Awareness & Risk: Execute FaultClassifier on directional/shock/news divergence, verify weekend session damping (Rule 6), and execute Level-5 Bayesian Meta-Learning.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
+          "assertionsTotal": 3,
+          "relatedPlaybook": "PB-002",
+          "assertionsPassed": 3,
+          "procedureExecuted": "Executed pure FaultClassifier.classifyFromMetrics (-27 USD shock vs upward slope), evaluateGoldSessionAndCalendar (Saturday UTC), and Level-5 BOCPD/Regime Bayesian Meta-Learner."
+        },
+        {
+          "error": null,
+          "status": "PASS",
+          "checkId": "CHK-PB003-PB004-WATERFALL-NEWS",
+          "evidence": "Provenance guard rejected <20-bar payload; 2 Binance hosts deduplicated to independentVenuesActive=1; COMEX GC=F separated from sameInstrumentPaxgVenuesActive=1 (independentVenuesActive=2).",
           "durationMs": 0.58,
-          "assertionsPassed": 3,
+          "requirement": "PB-003 & PB-004 — Data & News Integrity: Execute provenance validation, synthetic bar rejection, correlated Binance host deduplication, and PAXG vs COMEX GC=F identity separation (Rule 11).",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 3,
-          "error": null
+          "relatedPlaybook": "PB-003",
+          "assertionsPassed": 3,
+          "procedureExecuted": "Executed assertVerifiedProvenance (valid + truncated rejection) and evaluateProviderQuorum (correlated host deduplication + PAXG vs COMEX GC=F identity separation)."
         },
         {
-          "checkId": "CHK-PB005-PARALLEL-PROMOTION",
-          "relatedPlaybook": "PB-005",
-          "requirement": "PB-005 — Parallel Universe & Dual-Control Promotion Gate: Verify Live (Yellow) vs Candidate (Magenta) isolation and verify that missing, failed, or stale proof blocks BOTH MANUAL_MMI and AUTOMATIC_VERIFIED promotions.",
-          "procedureExecuted": "Verified Live vs Candidate architecture isolation and executed dry-run Dual-Control Promotion Gate assertions across MISSING, FAIL (MANUAL_MMI + AUTOMATIC_VERIFIED), and STALE proof states.",
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-PB005-PARALLEL-PROMOTION",
           "evidence": "Isolated Live (v64.0-LivePromoted (MMI)) vs Candidate (v65.0-ParallelCandidate-G64); Gate blocked MISSING (MISSING), FAIL (Manual=false, Auto=false), and STALE (STALE).",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 1.32,
-          "assertionsPassed": 4,
-          "assertionsTotal": 4,
-          "error": null
-        }
-      ],
-      "staticSourceInspection": [
-        {
-          "fileInspected": "/src/engine/scientificCore.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 156604,
-          "sha256Prefix": "4925efb6e3513b12",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        },
-        {
-          "fileInspected": "/src/engine/quantEngine.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 70641,
-          "sha256Prefix": "8f4e7731638840ad",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        },
-        {
-          "fileInspected": "/src/services/intelligenceAwarenessCore.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 282354,
-          "sha256Prefix": "1a0ad80f92a73e9b",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        },
-        {
-          "fileInspected": "/src/services/realDataWaterfall.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 97393,
-          "sha256Prefix": "ffb1118d1912fe48",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        },
-        {
-          "fileInspected": "/src/services/sessionCalendar.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 9212,
-          "sha256Prefix": "60a1f1da87cbd114",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        },
-        {
-          "fileInspected": "/src/services/scientificDiscoveryCycleService.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 131503,
-          "sha256Prefix": "d1e78580585ba16a",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        },
-        {
-          "fileInspected": "/src/services/gdfOperatingSystem.ts",
-          "existsOnDisk": true,
-          "sizeBytes": 148051,
-          "sha256Prefix": "5033aa3a26d43955",
-          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
-        }
-      ],
-      "integritySignature": "eeb863b3ec12ca61f1da0a687ea77f5d5dddff0a8ba5ec1baa8dc467d5aa89e0"
-    },
-    {
-      "proofId": "PRF-1797591798889-8315",
-      "timestampIso": "2026-12-18T11:03:18.696Z",
-      "runnerVersion": "v2.0.0-executable-proof-runner",
-      "requestedBy": "SCIENTIFIC_CORE_TEST_SUITE",
-      "totalDurationMs": 192.49,
-      "whatWasRequested": "Execute GDF Step 4 Functional Proof Verification across PB-001..PB-006, Toolbox Store TB-001..TB-012, and Live Engine Modules.",
-      "whatWasExecuted": "Executed 7/7 registered functional verification suites (37/37 assertions in 192.49ms). Static file metadata kept separate and never counted as functional proof.",
-      "whatOutputWasProduced": "7/7 executable checks PASSED (Overall Status: PASS). Persisted atomically to data/gdf_os_registry.json.",
-      "howItWasVerified": "In-process execution of evaluateScientificCorePipeline, evaluateMarketAwarenessState, evaluateGoldSessionAndCalendar, evaluateLevel5MetaCognitionOnRealSnapshot, assertVerifiedProvenance, evaluateProviderQuorum, and evaluateDualControlPromotionGate.",
-      "whatFailedOrRemainsUnverified": "None — all 7 executable verification suites PASSED with concrete empirical assertions.",
-      "whatWasUpdatedInPlaybookOrToolbox": "All 6 Playbooks (PB-001..PB-006) and 12 Toolbox entries (TB-001..TB-012) verified and synchronized on disk.",
-      "overallStatus": "PASS",
-      "checks": [
-        {
-          "checkId": "CHK-STEP1-INTERVIEW",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 1 — INTERVIEW: Confirmed interview record with explicit scope, constraints, and acceptance criteria exists before execution.",
-          "procedureExecuted": "Executed 5 structural assertions on registry.interviews[0] (confirmation flag, ISO timestamp, >=5 Q&A turns, non-empty resolved constraints, and PB-001..PB-006 linkage).",
-          "status": "PASS",
-          "evidence": "Interview INT-001 confirmed at 2026-11-02T19:09:51.374Z with 5 verified turns and 6 linked playbooks.",
+          "requirement": "PB-005 — Parallel Universe & Dual-Control Promotion Gate: Verify Live (Yellow) vs Candidate (Magenta) isolation and verify that missing, failed, or stale proof blocks BOTH MANUAL_MMI and AUTOMATIC_VERIFIED promotions.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
+          "assertionsTotal": 4,
+          "relatedPlaybook": "PB-005",
+          "assertionsPassed": 4,
+          "procedureExecuted": "Verified Live vs Candidate architecture isolation and executed dry-run Dual-Control Promotion Gate assertions across MISSING, FAIL (MANUAL_MMI + AUTOMATIC_VERIFIED), and STALE proof states."
+        }
+      ],
+      "proofId": "PRF-1797591831393-6403",
+      "requestedBy": "MMI_BUTTONS_SUITE_SETUP",
+      "timestampIso": "2026-12-18T11:03:51.191Z",
+      "overallStatus": "PASS",
+      "runnerVersion": "v2.0.0-executable-proof-runner",
+      "totalDurationMs": 202.3,
+      "whatWasExecuted": "Executed 7/7 registered functional verification suites (37/37 assertions in 202.3ms). Static file metadata kept separate and never counted as functional proof.",
+      "howItWasVerified": "In-process execution of evaluateScientificCorePipeline, evaluateMarketAwarenessState, evaluateGoldSessionAndCalendar, evaluateLevel5MetaCognitionOnRealSnapshot, assertVerifiedProvenance, evaluateProviderQuorum, and evaluateDualControlPromotionGate.",
+      "whatWasRequested": "Execute GDF Step 4 Functional Proof Verification across PB-001..PB-006, Toolbox Store TB-001..TB-012, and Live Engine Modules.",
+      "integritySignature": "eeb863b3ec12ca61f1da0a687ea77f5d5dddff0a8ba5ec1baa8dc467d5aa89e0",
+      "whatOutputWasProduced": "7/7 executable checks PASSED (Overall Status: PASS). Persisted atomically to data/gdf_os_registry.json.",
+      "staticSourceInspection": [
+        {
+          "sizeBytes": 156604,
+          "existsOnDisk": true,
+          "sha256Prefix": "4925efb6e3513b12",
+          "fileInspected": "/src/engine/scientificCore.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        },
+        {
+          "sizeBytes": 70641,
+          "existsOnDisk": true,
+          "sha256Prefix": "8f4e7731638840ad",
+          "fileInspected": "/src/engine/quantEngine.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        },
+        {
+          "sizeBytes": 282354,
+          "existsOnDisk": true,
+          "sha256Prefix": "1a0ad80f92a73e9b",
+          "fileInspected": "/src/services/intelligenceAwarenessCore.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        },
+        {
+          "sizeBytes": 97393,
+          "existsOnDisk": true,
+          "sha256Prefix": "ffb1118d1912fe48",
+          "fileInspected": "/src/services/realDataWaterfall.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        },
+        {
+          "sizeBytes": 9212,
+          "existsOnDisk": true,
+          "sha256Prefix": "60a1f1da87cbd114",
+          "fileInspected": "/src/services/sessionCalendar.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        },
+        {
+          "sizeBytes": 131503,
+          "existsOnDisk": true,
+          "sha256Prefix": "d1e78580585ba16a",
+          "fileInspected": "/src/services/scientificDiscoveryCycleService.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        },
+        {
+          "sizeBytes": 148051,
+          "existsOnDisk": true,
+          "sha256Prefix": "5033aa3a26d43955",
+          "fileInspected": "/src/services/gdfOperatingSystem.ts",
+          "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
+        }
+      ],
+      "whatFailedOrRemainsUnverified": "None — all 7 executable verification suites PASSED with concrete empirical assertions.",
+      "whatWasUpdatedInPlaybookOrToolbox": "All 6 Playbooks (PB-001..PB-006) and 12 Toolbox entries (TB-001..TB-012) verified and synchronized on disk."
+    },
+    {
+      "checks": [
+        {
+          "error": null,
+          "status": "PASS",
+          "checkId": "CHK-STEP1-INTERVIEW",
+          "evidence": "Interview INT-001 confirmed at 2026-11-02T19:09:51.374Z with 5 verified turns and 6 linked playbooks.",
           "durationMs": 0.19,
-          "assertionsPassed": 5,
+          "requirement": "STEP 1 — INTERVIEW: Confirmed interview record with explicit scope, constraints, and acceptance criteria exists before execution.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 5,
-          "error": null
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 5,
+          "procedureExecuted": "Executed 5 structural assertions on registry.interviews[0] (confirmation flag, ISO timestamp, >=5 Q&A turns, non-empty resolved constraints, and PB-001..PB-006 linkage)."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-STEP2-PLAYBOOKS",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 2 — PLAYBOOK: All 6 core GDF Playbooks (PB-001..PB-006) exist on disk, match SHA-256 digests, and satisfy the 9-field SOP template.",
-          "procedureExecuted": "Parsed /playbooks/PB-001.md..PB-006.md on disk, verified cryptographic SHA-256 parity with registry, and validated all 9 SOP sections.",
-          "status": "PASS",
           "evidence": "All 6 playbooks verified and hash-matched on disk (PB-001@v1.0[sha:96585e26], PB-002@v1.0[sha:5a148ebb], PB-003@v1.0[sha:a7a590c7], PB-004@v1.0[sha:505c812e], PB-005@v1.0[sha:4b363ef8], PB-006@v1.9[sha:94ee9f6d]).",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 1.13,
-          "assertionsPassed": 6,
+          "requirement": "STEP 2 — PLAYBOOK: All 6 core GDF Playbooks (PB-001..PB-006) exist on disk, match SHA-256 digests, and satisfy the 9-field SOP template.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 6,
-          "error": null
-        },
-        {
-          "checkId": "CHK-STEP3-TOOLBOX",
           "relatedPlaybook": "PB-006",
-          "requirement": "STEP 3 — TOOLBOX STORE: All 12 registered GDF engines, services, and verification suites exist on disk with non-zero byte size and are indexed in /toolbox/TOOLBOX_INDEX.md.",
-          "procedureExecuted": "Executed fs.statSync size/file checks across all 12 Toolbox assets (TB-001..TB-012) and verified /toolbox/TOOLBOX_INDEX.md synchronization.",
+          "assertionsPassed": 6,
+          "procedureExecuted": "Parsed /playbooks/PB-001.md..PB-006.md on disk, verified cryptographic SHA-256 parity with registry, and validated all 9 SOP sections."
+        },
+        {
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-STEP3-TOOLBOX",
           "evidence": "Verified 12/12 Toolbox assets on disk (total 988.5 KB) and indexed in /toolbox/TOOLBOX_INDEX.md.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 0.91,
-          "assertionsPassed": 12,
+          "requirement": "STEP 3 — TOOLBOX STORE: All 12 registered GDF engines, services, and verification suites exist on disk with non-zero byte size and are indexed in /toolbox/TOOLBOX_INDEX.md.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 12,
-          "error": null
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 12,
+          "procedureExecuted": "Executed fs.statSync size/file checks across all 12 Toolbox assets (TB-001..TB-012) and verified /toolbox/TOOLBOX_INDEX.md synchronization."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-PB001-SCIENTIFIC-CORE",
-          "relatedPlaybook": "PB-001",
-          "requirement": "PB-001 — Scientific Core: Execute 6D latent filter on verified PAXG candles, verify finite state bounds, post-shock drift response (Rule 5), 24-step plume monotonicity, and honest CALIBRATING scoreboard gate (Rule 1).",
-          "procedureExecuted": "Executed evaluateScientificCorePipeline across 3 scenarios (nominal 120-bar PAXG fixture, -30 USD shock-perturbed bar with SHOCK_RESET, and under-sampled calibration window).",
-          "status": "PASS",
           "evidence": "6D FairPrice=$4045.04, 24-step plume finite, Shock policy=SHOCK_RESET (innovation=-2.78σ), small-sample status=CALIBRATING.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 150.72,
-          "assertionsPassed": 4,
+          "requirement": "PB-001 — Scientific Core: Execute 6D latent filter on verified PAXG candles, verify finite state bounds, post-shock drift response (Rule 5), 24-step plume monotonicity, and honest CALIBRATING scoreboard gate (Rule 1).",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 4,
-          "error": null
+          "relatedPlaybook": "PB-001",
+          "assertionsPassed": 4,
+          "procedureExecuted": "Executed evaluateScientificCorePipeline across 3 scenarios (nominal 120-bar PAXG fixture, -30 USD shock-perturbed bar with SHOCK_RESET, and under-sampled calibration window)."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-PB002-AWARENESS-RISK",
-          "relatedPlaybook": "PB-002",
-          "requirement": "PB-002 — Awareness & Risk: Execute FaultClassifier on directional/shock/news divergence, verify weekend session damping (Rule 6), and execute Level-5 Bayesian Meta-Learning.",
-          "procedureExecuted": "Executed pure FaultClassifier.classifyFromMetrics (-27 USD shock vs upward slope), evaluateGoldSessionAndCalendar (Saturday UTC), and Level-5 BOCPD/Regime Bayesian Meta-Learner.",
-          "status": "PASS",
           "evidence": "Triggered faults=[WRONG_DIRECTION, OVERCONFIDENT_TREND] -> policy=SHOCK_RESET/WIDEN; Weekend session=WEEKEND_CLOSED_THIN (WEEKEND_THIN); Level-5 BOCPD P(CP)=5.4%, RegimeSum=1.0000.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 37.22,
-          "assertionsPassed": 3,
+          "requirement": "PB-002 — Awareness & Risk: Execute FaultClassifier on directional/shock/news divergence, verify weekend session damping (Rule 6), and execute Level-5 Bayesian Meta-Learning.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 3,
-          "error": null
+          "relatedPlaybook": "PB-002",
+          "assertionsPassed": 3,
+          "procedureExecuted": "Executed pure FaultClassifier.classifyFromMetrics (-27 USD shock vs upward slope), evaluateGoldSessionAndCalendar (Saturday UTC), and Level-5 BOCPD/Regime Bayesian Meta-Learner."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-PB003-PB004-WATERFALL-NEWS",
-          "relatedPlaybook": "PB-003",
-          "requirement": "PB-003 & PB-004 — Data & News Integrity: Execute provenance validation, synthetic bar rejection, correlated Binance host deduplication, and PAXG vs COMEX GC=F identity separation (Rule 11).",
-          "procedureExecuted": "Executed assertVerifiedProvenance (valid + truncated rejection) and evaluateProviderQuorum (correlated host deduplication + PAXG vs COMEX GC=F identity separation).",
-          "status": "PASS",
           "evidence": "Provenance guard rejected <20-bar payload; 2 Binance hosts deduplicated to independentVenuesActive=1; COMEX GC=F separated from sameInstrumentPaxgVenuesActive=1 (independentVenuesActive=2).",
+          "durationMs": 0.62,
+          "requirement": "PB-003 & PB-004 — Data & News Integrity: Execute provenance validation, synthetic bar rejection, correlated Binance host deduplication, and PAXG vs COMEX GC=F identity separation (Rule 11).",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
-          "durationMs": 0.62,
-          "assertionsPassed": 3,
           "assertionsTotal": 3,
-          "error": null
+          "relatedPlaybook": "PB-003",
+          "assertionsPassed": 3,
+          "procedureExecuted": "Executed assertVerifiedProvenance (valid + truncated rejection) and evaluateProviderQuorum (correlated host deduplication + PAXG vs COMEX GC=F identity separation)."
         },
         {
-          "checkId": "CHK-PB005-PARALLEL-PROMOTION",
-          "relatedPlaybook": "PB-005",
-          "requirement": "PB-005 — Parallel Universe & Dual-Control Promotion Gate: Verify Live (Yellow) vs Candidate (Magenta) isolation and verify that missing, failed, or stale proof blocks BOTH MANUAL_MMI and AUTOMATIC_VERIFIED promotions.",
-          "procedureExecuted": "Verified Live vs Candidate architecture isolation and executed dry-run Dual-Control Promotion Gate assertions across MISSING, FAIL (MANUAL_MMI + AUTOMATIC_VERIFIED), and STALE proof states.",
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-PB005-PARALLEL-PROMOTION",
           "evidence": "Isolated Live (v63.0-LivePromoted (MMI)) vs Candidate (v64.0-ParallelCandidate-G63); Gate blocked MISSING (MISSING), FAIL (Manual=false, Auto=false), and STALE (STALE).",
+          "durationMs": 0.55,
+          "requirement": "PB-005 — Parallel Universe & Dual-Control Promotion Gate: Verify Live (Yellow) vs Candidate (Magenta) isolation and verify that missing, failed, or stale proof blocks BOTH MANUAL_MMI and AUTOMATIC_VERIFIED promotions.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
-          "durationMs": 0.55,
-          "assertionsPassed": 4,
           "assertionsTotal": 4,
-          "error": null
+          "relatedPlaybook": "PB-005",
+          "assertionsPassed": 4,
+          "procedureExecuted": "Verified Live vs Candidate architecture isolation and executed dry-run Dual-Control Promotion Gate assertions across MISSING, FAIL (MANUAL_MMI + AUTOMATIC_VERIFIED), and STALE proof states."
         }
       ],
+      "proofId": "PRF-1797591798889-8315",
+      "requestedBy": "SCIENTIFIC_CORE_TEST_SUITE",
+      "timestampIso": "2026-12-18T11:03:18.696Z",
+      "overallStatus": "PASS",
+      "runnerVersion": "v2.0.0-executable-proof-runner",
+      "totalDurationMs": 192.49,
+      "whatWasExecuted": "Executed 7/7 registered functional verification suites (37/37 assertions in 192.49ms). Static file metadata kept separate and never counted as functional proof.",
+      "howItWasVerified": "In-process execution of evaluateScientificCorePipeline, evaluateMarketAwarenessState, evaluateGoldSessionAndCalendar, evaluateLevel5MetaCognitionOnRealSnapshot, assertVerifiedProvenance, evaluateProviderQuorum, and evaluateDualControlPromotionGate.",
+      "whatWasRequested": "Execute GDF Step 4 Functional Proof Verification across PB-001..PB-006, Toolbox Store TB-001..TB-012, and Live Engine Modules.",
+      "integritySignature": "5c4e3a466c8d34a11177e4d9eb5ccf6d1ddc55a191895c2404a8455b248df669",
+      "whatOutputWasProduced": "7/7 executable checks PASSED (Overall Status: PASS). Persisted atomically to data/gdf_os_registry.json.",
       "staticSourceInspection": [
         {
-          "fileInspected": "/src/engine/scientificCore.ts",
-          "existsOnDisk": true,
           "sizeBytes": 156604,
+          "existsOnDisk": true,
           "sha256Prefix": "4925efb6e3513b12",
+          "fileInspected": "/src/engine/scientificCore.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/engine/quantEngine.ts",
-          "existsOnDisk": true,
           "sizeBytes": 70641,
+          "existsOnDisk": true,
           "sha256Prefix": "8f4e7731638840ad",
+          "fileInspected": "/src/engine/quantEngine.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/intelligenceAwarenessCore.ts",
-          "existsOnDisk": true,
           "sizeBytes": 282354,
+          "existsOnDisk": true,
           "sha256Prefix": "1a0ad80f92a73e9b",
+          "fileInspected": "/src/services/intelligenceAwarenessCore.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/realDataWaterfall.ts",
-          "existsOnDisk": true,
           "sizeBytes": 97393,
+          "existsOnDisk": true,
           "sha256Prefix": "ffb1118d1912fe48",
+          "fileInspected": "/src/services/realDataWaterfall.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/sessionCalendar.ts",
-          "existsOnDisk": true,
           "sizeBytes": 9212,
+          "existsOnDisk": true,
           "sha256Prefix": "60a1f1da87cbd114",
+          "fileInspected": "/src/services/sessionCalendar.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/scientificDiscoveryCycleService.ts",
-          "existsOnDisk": true,
           "sizeBytes": 131503,
+          "existsOnDisk": true,
           "sha256Prefix": "d1e78580585ba16a",
+          "fileInspected": "/src/services/scientificDiscoveryCycleService.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/gdfOperatingSystem.ts",
-          "existsOnDisk": true,
           "sizeBytes": 148051,
+          "existsOnDisk": true,
           "sha256Prefix": "5033aa3a26d43955",
+          "fileInspected": "/src/services/gdfOperatingSystem.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         }
       ],
-      "integritySignature": "5c4e3a466c8d34a11177e4d9eb5ccf6d1ddc55a191895c2404a8455b248df669"
+      "whatFailedOrRemainsUnverified": "None — all 7 executable verification suites PASSED with concrete empirical assertions.",
+      "whatWasUpdatedInPlaybookOrToolbox": "All 6 Playbooks (PB-001..PB-006) and 12 Toolbox entries (TB-001..TB-012) verified and synchronized on disk."
     },
     {
-      "proofId": "PRF-1797591763990-3206",
-      "timestampIso": "2026-12-18T11:02:43.757Z",
-      "runnerVersion": "v2.0.0-executable-proof-runner",
-      "requestedBy": "PARALLEL_UNIVERSE_TEST_SUITE",
-      "totalDurationMs": 232.66,
-      "whatWasRequested": "Execute GDF Step 4 Functional Proof Verification across PB-001..PB-006, Toolbox Store TB-001..TB-012, and Live Engine Modules.",
-      "whatWasExecuted": "Executed 7/7 registered functional verification suites (37/37 assertions in 232.66ms). Static file metadata kept separate and never counted as functional proof.",
-      "whatOutputWasProduced": "7/7 executable checks PASSED (Overall Status: PASS). Persisted atomically to data/gdf_os_registry.json.",
-      "howItWasVerified": "In-process execution of evaluateScientificCorePipeline, evaluateMarketAwarenessState, evaluateGoldSessionAndCalendar, evaluateLevel5MetaCognitionOnRealSnapshot, assertVerifiedProvenance, evaluateProviderQuorum, and evaluateDualControlPromotionGate.",
-      "whatFailedOrRemainsUnverified": "None — all 7 executable verification suites PASSED with concrete empirical assertions.",
-      "whatWasUpdatedInPlaybookOrToolbox": "All 6 Playbooks (PB-001..PB-006) and 12 Toolbox entries (TB-001..TB-012) verified and synchronized on disk.",
-      "overallStatus": "PASS",
       "checks": [
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-STEP1-INTERVIEW",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 1 — INTERVIEW: Confirmed interview record with explicit scope, constraints, and acceptance criteria exists before execution.",
-          "procedureExecuted": "Executed 5 structural assertions on registry.interviews[0] (confirmation flag, ISO timestamp, >=5 Q&A turns, non-empty resolved constraints, and PB-001..PB-006 linkage).",
-          "status": "PASS",
           "evidence": "Interview INT-001 confirmed at 2026-11-02T19:09:51.374Z with 5 verified turns and 6 linked playbooks.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 0.22,
-          "assertionsPassed": 5,
+          "requirement": "STEP 1 — INTERVIEW: Confirmed interview record with explicit scope, constraints, and acceptance criteria exists before execution.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 5,
-          "error": null
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 5,
+          "procedureExecuted": "Executed 5 structural assertions on registry.interviews[0] (confirmation flag, ISO timestamp, >=5 Q&A turns, non-empty resolved constraints, and PB-001..PB-006 linkage)."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-STEP2-PLAYBOOKS",
-          "relatedPlaybook": "PB-006",
-          "requirement": "STEP 2 — PLAYBOOK: All 6 core GDF Playbooks (PB-001..PB-006) exist on disk, match SHA-256 digests, and satisfy the 9-field SOP template.",
-          "procedureExecuted": "Parsed /playbooks/PB-001.md..PB-006.md on disk, verified cryptographic SHA-256 parity with registry, and validated all 9 SOP sections.",
-          "status": "PASS",
           "evidence": "All 6 playbooks verified and hash-matched on disk (PB-001@v1.0[sha:96585e26], PB-002@v1.0[sha:5a148ebb], PB-003@v1.0[sha:a7a590c7], PB-004@v1.0[sha:505c812e], PB-005@v1.0[sha:4b363ef8], PB-006@v1.9[sha:94ee9f6d]).",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 1.49,
-          "assertionsPassed": 6,
+          "requirement": "STEP 2 — PLAYBOOK: All 6 core GDF Playbooks (PB-001..PB-006) exist on disk, match SHA-256 digests, and satisfy the 9-field SOP template.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 6,
-          "error": null
-        },
-        {
-          "checkId": "CHK-STEP3-TOOLBOX",
           "relatedPlaybook": "PB-006",
-          "requirement": "STEP 3 — TOOLBOX STORE: All 12 registered GDF engines, services, and verification suites exist on disk with non-zero byte size and are indexed in /toolbox/TOOLBOX_INDEX.md.",
-          "procedureExecuted": "Executed fs.statSync size/file checks across all 12 Toolbox assets (TB-001..TB-012) and verified /toolbox/TOOLBOX_INDEX.md synchronization.",
+          "assertionsPassed": 6,
+          "procedureExecuted": "Parsed /playbooks/PB-001.md..PB-006.md on disk, verified cryptographic SHA-256 parity with registry, and validated all 9 SOP sections."
+        },
+        {
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-STEP3-TOOLBOX",
           "evidence": "Verified 12/12 Toolbox assets on disk (total 988.5 KB) and indexed in /toolbox/TOOLBOX_INDEX.md.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 0.98,
-          "assertionsPassed": 12,
+          "requirement": "STEP 3 — TOOLBOX STORE: All 12 registered GDF engines, services, and verification suites exist on disk with non-zero byte size and are indexed in /toolbox/TOOLBOX_INDEX.md.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 12,
-          "error": null
+          "relatedPlaybook": "PB-006",
+          "assertionsPassed": 12,
+          "procedureExecuted": "Executed fs.statSync size/file checks across all 12 Toolbox assets (TB-001..TB-012) and verified /toolbox/TOOLBOX_INDEX.md synchronization."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-PB001-SCIENTIFIC-CORE",
-          "relatedPlaybook": "PB-001",
-          "requirement": "PB-001 — Scientific Core: Execute 6D latent filter on verified PAXG candles, verify finite state bounds, post-shock drift response (Rule 5), 24-step plume monotonicity, and honest CALIBRATING scoreboard gate (Rule 1).",
-          "procedureExecuted": "Executed evaluateScientificCorePipeline across 3 scenarios (nominal 120-bar PAXG fixture, -30 USD shock-perturbed bar with SHOCK_RESET, and under-sampled calibration window).",
-          "status": "PASS",
           "evidence": "6D FairPrice=$4045.04, 24-step plume finite, Shock policy=SHOCK_RESET (innovation=-2.78σ), small-sample status=CALIBRATING.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 193.97,
-          "assertionsPassed": 4,
+          "requirement": "PB-001 — Scientific Core: Execute 6D latent filter on verified PAXG candles, verify finite state bounds, post-shock drift response (Rule 5), 24-step plume monotonicity, and honest CALIBRATING scoreboard gate (Rule 1).",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 4,
-          "error": null
+          "relatedPlaybook": "PB-001",
+          "assertionsPassed": 4,
+          "procedureExecuted": "Executed evaluateScientificCorePipeline across 3 scenarios (nominal 120-bar PAXG fixture, -30 USD shock-perturbed bar with SHOCK_RESET, and under-sampled calibration window)."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-PB002-AWARENESS-RISK",
-          "relatedPlaybook": "PB-002",
-          "requirement": "PB-002 — Awareness & Risk: Execute FaultClassifier on directional/shock/news divergence, verify weekend session damping (Rule 6), and execute Level-5 Bayesian Meta-Learning.",
-          "procedureExecuted": "Executed pure FaultClassifier.classifyFromMetrics (-27 USD shock vs upward slope), evaluateGoldSessionAndCalendar (Saturday UTC), and Level-5 BOCPD/Regime Bayesian Meta-Learner.",
-          "status": "PASS",
           "evidence": "Triggered faults=[WRONG_DIRECTION, OVERCONFIDENT_TREND] -> policy=SHOCK_RESET/WIDEN; Weekend session=WEEKEND_CLOSED_THIN (WEEKEND_THIN); Level-5 BOCPD P(CP)=5.4%, RegimeSum=1.0000.",
-          "testVersion": "v2.0.0-exec",
-          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "durationMs": 33.18,
-          "assertionsPassed": 3,
+          "requirement": "PB-002 — Awareness & Risk: Execute FaultClassifier on directional/shock/news divergence, verify weekend session damping (Rule 6), and execute Level-5 Bayesian Meta-Learning.",
+          "testVersion": "v2.0.0-exec",
+          "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
           "assertionsTotal": 3,
-          "error": null
+          "relatedPlaybook": "PB-002",
+          "assertionsPassed": 3,
+          "procedureExecuted": "Executed pure FaultClassifier.classifyFromMetrics (-27 USD shock vs upward slope), evaluateGoldSessionAndCalendar (Saturday UTC), and Level-5 BOCPD/Regime Bayesian Meta-Learner."
         },
         {
+          "error": null,
+          "status": "PASS",
           "checkId": "CHK-PB003-PB004-WATERFALL-NEWS",
-          "relatedPlaybook": "PB-003",
-          "requirement": "PB-003 & PB-004 — Data & News Integrity: Execute provenance validation, synthetic bar rejection, correlated Binance host deduplication, and PAXG vs COMEX GC=F identity separation (Rule 11).",
-          "procedureExecuted": "Executed assertVerifiedProvenance (valid + truncated rejection) and evaluateProviderQuorum (correlated host deduplication + PAXG vs COMEX GC=F identity separation).",
-          "status": "PASS",
           "evidence": "Provenance guard rejected <20-bar payload; 2 Binance hosts deduplicated to independentVenuesActive=1; COMEX GC=F separated from sameInstrumentPaxgVenuesActive=1 (independentVenuesActive=2).",
+          "durationMs": 0.63,
+          "requirement": "PB-003 & PB-004 — Data & News Integrity: Execute provenance validation, synthetic bar rejection, correlated Binance host deduplication, and PAXG vs COMEX GC=F identity separation (Rule 11).",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
-          "durationMs": 0.63,
-          "assertionsPassed": 3,
           "assertionsTotal": 3,
-          "error": null
+          "relatedPlaybook": "PB-003",
+          "assertionsPassed": 3,
+          "procedureExecuted": "Executed assertVerifiedProvenance (valid + truncated rejection) and evaluateProviderQuorum (correlated host deduplication + PAXG vs COMEX GC=F identity separation)."
         },
         {
-          "checkId": "CHK-PB005-PARALLEL-PROMOTION",
-          "relatedPlaybook": "PB-005",
-          "requirement": "PB-005 — Parallel Universe & Dual-Control Promotion Gate: Verify Live (Yellow) vs Candidate (Magenta) isolation and verify that missing, failed, or stale proof blocks BOTH MANUAL_MMI and AUTOMATIC_VERIFIED promotions.",
-          "procedureExecuted": "Verified Live vs Candidate architecture isolation and executed dry-run Dual-Control Promotion Gate assertions across MISSING, FAIL (MANUAL_MMI + AUTOMATIC_VERIFIED), and STALE proof states.",
+          "error": null,
           "status": "PASS",
+          "checkId": "CHK-PB005-PARALLEL-PROMOTION",
           "evidence": "Isolated Live (v62.0-LivePromoted (MMI)) vs Candidate (v63.0-ParallelCandidate-G62); Gate blocked MISSING (MISSING), FAIL (Manual=false, Auto=false), and STALE (STALE).",
+          "durationMs": 0.69,
+          "requirement": "PB-005 — Parallel Universe & Dual-Control Promotion Gate: Verify Live (Yellow) vs Candidate (Magenta) isolation and verify that missing, failed, or stale proof blocks BOTH MANUAL_MMI and AUTOMATIC_VERIFIED promotions.",
           "testVersion": "v2.0.0-exec",
           "executionType": "EXECUTABLE_FUNCTIONAL_ASSERTION",
-          "durationMs": 0.69,
-          "assertionsPassed": 4,
           "assertionsTotal": 4,
-          "error": null
+          "relatedPlaybook": "PB-005",
+          "assertionsPassed": 4,
+          "procedureExecuted": "Verified Live vs Candidate architecture isolation and executed dry-run Dual-Control Promotion Gate assertions across MISSING, FAIL (MANUAL_MMI + AUTOMATIC_VERIFIED), and STALE proof states."
         }
       ],
+      "proofId": "PRF-1797591763990-3206",
+      "requestedBy": "PARALLEL_UNIVERSE_TEST_SUITE",
+      "timestampIso": "2026-12-18T11:02:43.757Z",
+      "overallStatus": "PASS",
+      "runnerVersion": "v2.0.0-executable-proof-runner",
+      "totalDurationMs": 232.66,
+      "whatWasExecuted": "Executed 7/7 registered functional verification suites (37/37 assertions in 232.66ms). Static file metadata kept separate and never counted as functional proof.",
+      "howItWasVerified": "In-process execution of evaluateScientificCorePipeline, evaluateMarketAwarenessState, evaluateGoldSessionAndCalendar, evaluateLevel5MetaCognitionOnRealSnapshot, assertVerifiedProvenance, evaluateProviderQuorum, and evaluateDualControlPromotionGate.",
+      "whatWasRequested": "Execute GDF Step 4 Functional Proof Verification across PB-001..PB-006, Toolbox Store TB-001..TB-012, and Live Engine Modules.",
+      "integritySignature": "5b802c4495fabf05daafb80e4bd29d8ca57bb23043b27fa853d0e71d62dfd475",
+      "whatOutputWasProduced": "7/7 executable checks PASSED (Overall Status: PASS). Persisted atomically to data/gdf_os_registry.json.",
       "staticSourceInspection": [
         {
-          "fileInspected": "/src/engine/scientificCore.ts",
-          "existsOnDisk": true,
           "sizeBytes": 156604,
+          "existsOnDisk": true,
           "sha256Prefix": "4925efb6e3513b12",
+          "fileInspected": "/src/engine/scientificCore.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/engine/quantEngine.ts",
-          "existsOnDisk": true,
           "sizeBytes": 70641,
+          "existsOnDisk": true,
           "sha256Prefix": "8f4e7731638840ad",
+          "fileInspected": "/src/engine/quantEngine.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/intelligenceAwarenessCore.ts",
-          "existsOnDisk": true,
           "sizeBytes": 282354,
+          "existsOnDisk": true,
           "sha256Prefix": "1a0ad80f92a73e9b",
+          "fileInspected": "/src/services/intelligenceAwarenessCore.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/realDataWaterfall.ts",
-          "existsOnDisk": true,
           "sizeBytes": 97393,
+          "existsOnDisk": true,
           "sha256Prefix": "ffb1118d1912fe48",
+          "fileInspected": "/src/services/realDataWaterfall.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/sessionCalendar.ts",
-          "existsOnDisk": true,
           "sizeBytes": 9212,
+          "existsOnDisk": true,
           "sha256Prefix": "60a1f1da87cbd114",
+          "fileInspected": "/src/services/sessionCalendar.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/scientificDiscoveryCycleService.ts",
-          "existsOnDisk": true,
           "sizeBytes": 131503,
+          "existsOnDisk": true,
           "sha256Prefix": "d1e78580585ba16a",
+          "fileInspected": "/src/services/scientificDiscoveryCycleService.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         },
         {
-          "fileInspected": "/src/services/gdfOperatingSystem.ts",
-          "existsOnDisk": true,
           "sizeBytes": 148051,
+          "existsOnDisk": true,
           "sha256Prefix": "5033aa3a26d43955",
+          "fileInspected": "/src/services/gdfOperatingSystem.ts",
           "classification": "STATIC_SOURCE_METADATA_ONLY_NEVER_PROOF"
         }
       ],
-      "integritySignature": "5b802c4495fabf05daafb80e4bd29d8ca57bb23043b27fa853d0e71d62dfd475"
+      "whatFailedOrRemainsUnverified": "None — all 7 executable verification suites PASSED with concrete empirical assertions.",
+      "whatWasUpdatedInPlaybookOrToolbox": "All 6 Playbooks (PB-001..PB-006) and 12 Toolbox entries (TB-001..TB-012) verified and synchronized on disk."
     },
     {
       "checks": [
@@ -6823,109 +6823,79 @@
   ],
   "promotionDecisionLog": [
     {
-      "decisionId": "PROMO-DEC-1797591868157-569",
-      "timestampIso": "2026-12-18T11:04:28.156Z",
       "mode": "MANUAL_MMI",
+      "reason": "GDF OS Dual-Control Promotion Gate (MANUAL_MMI) verified via current PASS Proof Report PRF-1797591831393-6403 (age=1s).",
       "decision": "ALLOWED",
-      "proofReportId": "PRF-1797591831393-6403",
-      "proofStatus": "PASS",
-      "proofAgeMs": 36965,
-      "candidateArchitectureId": "arch-cand-gen65",
-      "candidateVersionTag": "v65.0-ParallelCandidate-G64",
-      "liveArchitectureId": "arch-live-gen64",
-      "operatorAuthorization": "Controlled audit write-back verification",
-      "quantitativeGateStatus": "VERIFIED_FOR_PROMOTION",
-      "reason": "GDF OS Dual-Control Promotion Gate (MANUAL_MMI) verified via current PASS Proof Report PRF-1797591831393-6403 (age=37s)."
-    },
-    {
-      "decisionId": "PROMO-DEC-1797591867616-285",
-      "timestampIso": "2026-12-18T11:04:27.616Z",
-      "mode": "MANUAL_MMI",
-      "decision": "ALLOWED",
-      "proofReportId": "PRF-1797591831393-6403",
-      "proofStatus": "PASS",
-      "proofAgeMs": 36425,
-      "candidateArchitectureId": "arch-cand-gen65",
-      "candidateVersionTag": "v65.0-ParallelCandidate-G64",
-      "liveArchitectureId": "arch-live-gen64",
-      "operatorAuthorization": "OPERATOR_MMI_WRITEBACK_SESSION",
-      "quantitativeGateStatus": "HALTED_FROZEN",
-      "reason": "GDF OS Dual-Control Promotion Gate (MANUAL_MMI) verified via current PASS Proof Report PRF-1797591831393-6403 (age=36s)."
-    },
-    {
       "decisionId": "PROMO-DEC-1797591832310-657",
-      "timestampIso": "2026-12-18T11:03:52.310Z",
-      "mode": "MANUAL_MMI",
-      "decision": "ALLOWED",
-      "proofReportId": "PRF-1797591831393-6403",
-      "proofStatus": "PASS",
       "proofAgeMs": 1119,
-      "candidateArchitectureId": "arch-cand-gen65",
-      "candidateVersionTag": "v65.0-ParallelCandidate-G64",
+      "proofStatus": "PASS",
+      "timestampIso": "2026-12-18T11:03:52.310Z",
+      "proofReportId": "PRF-1797591831393-6403",
       "liveArchitectureId": "arch-live-gen64",
+      "candidateVersionTag": "v65.0-ParallelCandidate-G64",
       "operatorAuthorization": "Operator confirmed Direct Mathematical Write-Back after pre-write parameter inspection",
       "quantitativeGateStatus": "VERIFIED_FOR_PROMOTION",
-      "reason": "GDF OS Dual-Control Promotion Gate (MANUAL_MMI) verified via current PASS Proof Report PRF-1797591831393-6403 (age=1s)."
+      "candidateArchitectureId": "arch-cand-gen65"
     },
     {
-      "decisionId": "PROMO-DEC-1797591798939-914",
-      "timestampIso": "2026-12-18T11:03:18.939Z",
       "mode": "MANUAL_MMI",
+      "reason": "Operator manually approved & promoted Parallel Universe Candidate (v64.0-ParallelCandidate-G63) to Live Yellow-Line Architecture (v64.0-LivePromoted (MMI)) via MMI [Gates: 7/8 · Proof: PRF-1797591798889-8315] · Note: Scientific core promotion parity test.",
       "decision": "ALLOWED",
-      "proofReportId": "PRF-1797591798889-8315",
-      "proofStatus": "PASS",
+      "decisionId": "PROMO-DEC-1797591798939-914",
       "proofAgeMs": 236,
-      "candidateArchitectureId": "arch-cand-gen64",
-      "candidateVersionTag": "v64.0-ParallelCandidate-G63",
+      "proofStatus": "PASS",
+      "timestampIso": "2026-12-18T11:03:18.939Z",
+      "proofReportId": "PRF-1797591798889-8315",
       "liveArchitectureId": "arch-live-gen64",
+      "candidateVersionTag": "v64.0-ParallelCandidate-G63",
       "operatorAuthorization": "OPERATOR_MMI (Scientific core promotion parity test)",
       "quantitativeGateStatus": "OBSERVING_CONFIRMATION_WINDOW (7/8)",
-      "reason": "Operator manually approved & promoted Parallel Universe Candidate (v64.0-ParallelCandidate-G63) to Live Yellow-Line Architecture (v64.0-LivePromoted (MMI)) via MMI [Gates: 7/8 · Proof: PRF-1797591798889-8315] · Note: Scientific core promotion parity test."
+      "candidateArchitectureId": "arch-cand-gen64"
     },
     {
-      "decisionId": "PROMO-DEC-1797591797585-399",
-      "timestampIso": "2026-12-18T11:03:17.584Z",
       "mode": "MANUAL_MMI",
+      "reason": "GDF OS Dual-Control Promotion Gate (MANUAL_MMI) verified via current PASS Proof Report PRF-1797591763990-3206 (age=34s).",
       "decision": "ALLOWED",
-      "proofReportId": "PRF-1797591763990-3206",
-      "proofStatus": "PASS",
+      "decisionId": "PROMO-DEC-1797591797585-399",
       "proofAgeMs": 33827,
-      "candidateArchitectureId": "arch-cand-gen64",
-      "candidateVersionTag": "v64.0-ParallelCandidate-G63",
+      "proofStatus": "PASS",
+      "timestampIso": "2026-12-18T11:03:17.584Z",
+      "proofReportId": "PRF-1797591763990-3206",
       "liveArchitectureId": "arch-live-gen63",
+      "candidateVersionTag": "v64.0-ParallelCandidate-G63",
       "operatorAuthorization": "Verification test of direct mathematical write-back to 6D Latent State model",
       "quantitativeGateStatus": "OBSERVING_CONFIRMATION_WINDOW",
-      "reason": "GDF OS Dual-Control Promotion Gate (MANUAL_MMI) verified via current PASS Proof Report PRF-1797591763990-3206 (age=34s)."
+      "candidateArchitectureId": "arch-cand-gen64"
     },
     {
-      "decisionId": "PROMO-DEC-1797591764046-6",
-      "timestampIso": "2026-12-18T11:02:44.046Z",
       "mode": "MANUAL_MMI",
+      "reason": "Operator manually approved & promoted Parallel Universe Candidate (v63.0-ParallelCandidate-G62) to Live Yellow-Line Architecture (v63.0-LivePromoted (MMI)) via MMI [Gates: 7/8 · Proof: PRF-1797591763990-3206] · Note: Automated test verification of MMI promotion path.",
       "decision": "ALLOWED",
-      "proofReportId": "PRF-1797591763990-3206",
-      "proofStatus": "PASS",
+      "decisionId": "PROMO-DEC-1797591764046-6",
       "proofAgeMs": 282,
-      "candidateArchitectureId": "arch-cand-gen63",
-      "candidateVersionTag": "v63.0-ParallelCandidate-G62",
+      "proofStatus": "PASS",
+      "timestampIso": "2026-12-18T11:02:44.046Z",
+      "proofReportId": "PRF-1797591763990-3206",
       "liveArchitectureId": "arch-live-gen63",
+      "candidateVersionTag": "v63.0-ParallelCandidate-G62",
       "operatorAuthorization": "OPERATOR_MMI (Automated test verification of MMI promotion path)",
       "quantitativeGateStatus": "OBSERVING_CONFIRMATION_WINDOW (7/8)",
-      "reason": "Operator manually approved & promoted Parallel Universe Candidate (v63.0-ParallelCandidate-G62) to Live Yellow-Line Architecture (v63.0-LivePromoted (MMI)) via MMI [Gates: 7/8 · Proof: PRF-1797591763990-3206] · Note: Automated test verification of MMI promotion path."
+      "candidateArchitectureId": "arch-cand-gen63"
     },
     {
-      "decisionId": "PROMO-DEC-1797591763048-670",
-      "timestampIso": "2026-12-18T11:02:43.048Z",
       "mode": "AUTOMATIC_VERIFIED",
+      "reason": "GDF OS Dual-Control Promotion Gate (Rule 8) blocked AUTOMATIC_VERIFIED promotion: Proof Report PRF-1797590479608-5772 has overallStatus=FAIL (CHK-STEP2-PLAYBOOKS: FAIL (Playbook PB-001 SHA-256 mismatch (disk=f857b99b8e9ee6de vs registry=96585e26881d7d01))).",
       "decision": "REJECTED",
-      "proofReportId": "PRF-1797590479608-5772",
-      "proofStatus": "FAIL",
+      "decisionId": "PROMO-DEC-1797591763048-670",
       "proofAgeMs": 1283684,
-      "candidateArchitectureId": "arch-cand-gen63",
-      "candidateVersionTag": "v63.0-ParallelCandidate-G62",
+      "proofStatus": "FAIL",
+      "timestampIso": "2026-12-18T11:02:43.048Z",
+      "proofReportId": "PRF-1797590479608-5772",
       "liveArchitectureId": "arch-live-gen62",
+      "candidateVersionTag": "v63.0-ParallelCandidate-G62",
       "operatorAuthorization": "CLOSED_LOOP_VERIFIER",
       "quantitativeGateStatus": "HALTED_FROZEN (0/8)",
-      "reason": "GDF OS Dual-Control Promotion Gate (Rule 8) blocked AUTOMATIC_VERIFIED promotion: Proof Report PRF-1797590479608-5772 has overallStatus=FAIL (CHK-STEP2-PLAYBOOKS: FAIL (Playbook PB-001 SHA-256 mismatch (disk=f857b99b8e9ee6de vs registry=96585e26881d7d01)))."
+      "candidateArchitectureId": "arch-cand-gen63"
     },
     {
       "mode": "MANUAL_MMI",
@@ -8321,400 +8291,518 @@
       "operatorAuthorization": "Verification test of direct mathematical write-back to 6D Latent State model",
       "quantitativeGateStatus": "VERIFIED_FOR_PROMOTION",
       "candidateArchitectureId": "arch-cand-gen54"
+    },
+    {
+      "mode": "MANUAL_MMI",
+      "reason": "Operator manually approved & promoted Parallel Universe Candidate (v54.0-ParallelCandidate-G53) to Live Yellow-Line Architecture (v54.0-LivePromoted (MMI)) via MMI [Gates: 8/8 · Proof: PRF-1793956595537-8425] · Note: Automated test verification of MMI promotion path.",
+      "decision": "ALLOWED",
+      "decisionId": "PROMO-DEC-1793956595581-687",
+      "proofAgeMs": 317,
+      "proofStatus": "PASS",
+      "timestampIso": "2026-11-06T09:16:35.581Z",
+      "proofReportId": "PRF-1793956595537-8425",
+      "liveArchitectureId": "arch-live-gen54",
+      "candidateVersionTag": "v54.0-ParallelCandidate-G53",
+      "operatorAuthorization": "OPERATOR_MMI (Automated test verification of MMI promotion path)",
+      "quantitativeGateStatus": "VERIFIED_FOR_PROMOTION (8/8)",
+      "candidateArchitectureId": "arch-cand-gen54"
+    },
+    {
+      "mode": "AUTOMATIC_VERIFIED",
+      "reason": "GDF OS Dual-Control Promotion Gate (Rule 8) blocked AUTOMATIC_VERIFIED promotion: Proof Report PRF-1793733002355-7329 is STALE (age=223593s exceeds maxAllowed=900s). Re-run POST /api/gdf-os/run-proof before promoting.",
+      "decision": "REJECTED",
+      "decisionId": "PROMO-DEC-1793956594983-545",
+      "proofAgeMs": 223592837,
+      "proofStatus": "STALE",
+      "timestampIso": "2026-11-06T09:16:34.983Z",
+      "proofReportId": "PRF-1793733002355-7329",
+      "liveArchitectureId": "arch-live-gen53",
+      "candidateVersionTag": "v54.0-ParallelCandidate-G53",
+      "operatorAuthorization": "CLOSED_LOOP_VERIFIER",
+      "quantitativeGateStatus": "HALTED_FROZEN (0/8)",
+      "candidateArchitectureId": "arch-cand-gen54"
     }
   ],
   "securityAuditLog": [
     {
-      "eventId": "SEC-1797590479038-7443",
-      "timestampIso": "2026-12-18T10:41:19.038Z",
-      "endpointOrOperation": "POST /api/gdf-os/auditor-packet",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "Method POST is forbidden on read-only External Auditor Packet endpoint."
-    },
-    {
-      "eventId": "SEC-1797590479008-5319",
-      "timestampIso": "2026-12-18T10:41:19.008Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/gdf-os/loopback."
-    },
-    {
-      "eventId": "SEC-1797590478983-4459",
-      "timestampIso": "2026-12-18T10:41:18.983Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/intelligence-core/promote."
-    },
-    {
-      "eventId": "SEC-1797590478957-7633",
-      "timestampIso": "2026-12-18T10:41:18.957Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
-    },
-    {
-      "eventId": "SEC-1797590478928-620",
-      "timestampIso": "2026-12-18T10:41:18.928Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
-    },
-    {
-      "eventId": "SEC-1797590478899-6648",
-      "timestampIso": "2026-12-18T10:41:18.899Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/intelligence-core/promote)."
-    },
-    {
-      "eventId": "SEC-1797589712498-2206",
-      "timestampIso": "2026-12-18T10:28:32.498Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
-    },
-    {
-      "eventId": "SEC-1797589712462-5903",
-      "timestampIso": "2026-12-18T10:28:32.462Z",
-      "endpointOrOperation": "POST /api/gdf-os/audit",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/audit)."
-    },
-    {
-      "eventId": "SEC-1797589712420-5465",
-      "timestampIso": "2026-12-18T10:28:32.420Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
-    },
-    {
-      "eventId": "SEC-1794335440591-287",
-      "timestampIso": "2026-11-10T18:30:40.591Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797759416218-7637",
+      "timestampIso": "2026-12-20T09:36:56.218Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "COOKIE_SESSION_NO_CSRF",
       "outcome": "BLOCKED_CSRF_INVALID",
       "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1794335440537-5139",
-      "timestampIso": "2026-11-10T18:30:40.537Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "OPERATOR_MMI",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/intelligence-core/promote. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
-    },
-    {
-      "eventId": "SEC-1794335437319-2520",
-      "timestampIso": "2026-11-10T18:30:37.319Z",
-      "endpointOrOperation": "POST /api/gdf-os/auditor-packet",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "Method POST is forbidden on read-only External Auditor Packet endpoint."
-    },
-    {
-      "eventId": "SEC-1794335437291-7849",
-      "timestampIso": "2026-11-10T18:30:37.291Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/gdf-os/loopback."
-    },
-    {
-      "eventId": "SEC-1794335437260-76",
-      "timestampIso": "2026-11-10T18:30:37.260Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/intelligence-core/promote."
-    },
-    {
-      "eventId": "SEC-1794335437233-9837",
-      "timestampIso": "2026-11-10T18:30:37.233Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
-    },
-    {
-      "eventId": "SEC-1794335437206-7401",
-      "timestampIso": "2026-11-10T18:30:37.206Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
-    },
-    {
-      "eventId": "SEC-1794335437171-9872",
-      "timestampIso": "2026-11-10T18:30:37.171Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/intelligence-core/promote)."
-    },
-    {
-      "eventId": "SEC-1793957814811-8770",
-      "timestampIso": "2026-11-06T09:36:54.811Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797759416166-658",
+      "timestampIso": "2026-12-20T09:36:56.166Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "COOKIE_SESSION_NO_CSRF",
       "outcome": "BLOCKED_CSRF_INVALID",
       "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1793957814761-6594",
-      "timestampIso": "2026-11-06T09:36:54.761Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "OPERATOR_MMI",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/intelligence-core/promote. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
-    },
-    {
-      "eventId": "SEC-1793957812805-6333",
-      "timestampIso": "2026-11-06T09:36:52.805Z",
-      "endpointOrOperation": "POST /api/gdf-os/auditor-packet",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "Method POST is forbidden on read-only External Auditor Packet endpoint."
-    },
-    {
-      "eventId": "SEC-1793957812783-9717",
-      "timestampIso": "2026-11-06T09:36:52.783Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/gdf-os/loopback."
-    },
-    {
-      "eventId": "SEC-1793957812743-3021",
-      "timestampIso": "2026-11-06T09:36:52.743Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/intelligence-core/promote."
-    },
-    {
-      "eventId": "SEC-1793957812723-3614",
-      "timestampIso": "2026-11-06T09:36:52.723Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797759416121-4750",
+      "timestampIso": "2026-12-20T09:36:56.121Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
     },
     {
-      "eventId": "SEC-1793957812707-239",
-      "timestampIso": "2026-11-06T09:36:52.707Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
+      "eventId": "SEC-1797759416077-8909",
+      "timestampIso": "2026-12-20T09:36:56.077Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
     },
     {
-      "eventId": "SEC-1793957812691-8707",
-      "timestampIso": "2026-11-06T09:36:52.691Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
+      "eventId": "SEC-1797759416034-2435",
+      "timestampIso": "2026-12-20T09:36:56.034Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/intelligence-core/promote)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
     },
     {
-      "eventId": "SEC-1793956751052-2105",
-      "timestampIso": "2026-11-06T09:19:11.052Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797759415957-9282",
+      "timestampIso": "2026-12-20T09:36:55.957Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "EXTERNAL_AUDITOR",
+      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
+      "reason": "External AI agent / auditor role (EXTERNAL_AUDITOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/vofi/sources/register."
+    },
+    {
+      "eventId": "SEC-1797759415915-5126",
+      "timestampIso": "2026-12-20T09:36:55.915Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797759415884-220",
+      "timestampIso": "2026-12-20T09:36:55.884Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "COOKIE_SESSION_NO_CSRF",
       "outcome": "BLOCKED_CSRF_INVALID",
       "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1793956751012-9164",
-      "timestampIso": "2026-11-06T09:19:11.012Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "OPERATOR_MMI",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/intelligence-core/promote. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
-    },
-    {
-      "eventId": "SEC-1793956749283-9359",
-      "timestampIso": "2026-11-06T09:19:09.284Z",
-      "endpointOrOperation": "POST /api/gdf-os/auditor-packet",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "Method POST is forbidden on read-only External Auditor Packet endpoint."
-    },
-    {
-      "eventId": "SEC-1793956749266-6871",
-      "timestampIso": "2026-11-06T09:19:09.266Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/gdf-os/loopback."
-    },
-    {
-      "eventId": "SEC-1793956749243-1434",
-      "timestampIso": "2026-11-06T09:19:09.243Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/intelligence-core/promote."
-    },
-    {
-      "eventId": "SEC-1793956749226-8522",
-      "timestampIso": "2026-11-06T09:19:09.226Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
-    },
-    {
-      "eventId": "SEC-1793956749211-8691",
-      "timestampIso": "2026-11-06T09:19:09.211Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
-    },
-    {
-      "eventId": "SEC-1793956749193-858",
-      "timestampIso": "2026-11-06T09:19:09.193Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "UNAUTHENTICATED_CALLER",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/intelligence-core/promote)."
-    },
-    {
-      "eventId": "SEC-1793732842582-7759",
-      "timestampIso": "2026-11-03T19:07:22.582Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797759415848-1321",
+      "timestampIso": "2026-12-20T09:36:55.848Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "COOKIE_SESSION_NO_CSRF",
       "outcome": "BLOCKED_CSRF_INVALID",
       "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1793732842550-9159",
-      "timestampIso": "2026-11-03T19:07:22.550Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "OPERATOR_MMI",
-      "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/intelligence-core/promote. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
-    },
-    {
-      "eventId": "SEC-1793732840409-1229",
-      "timestampIso": "2026-11-03T19:07:20.409Z",
-      "endpointOrOperation": "POST /api/gdf-os/auditor-packet",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "Method POST is forbidden on read-only External Auditor Packet endpoint."
-    },
-    {
-      "eventId": "SEC-1793732840377-511",
-      "timestampIso": "2026-11-03T19:07:20.377Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/gdf-os/loopback."
-    },
-    {
-      "eventId": "SEC-1793732840362-5728",
-      "timestampIso": "2026-11-03T19:07:20.362Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/intelligence-core/promote."
-    },
-    {
-      "eventId": "SEC-1793732840345-372",
-      "timestampIso": "2026-11-03T19:07:20.345Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797759415807-2822",
+      "timestampIso": "2026-12-20T09:36:55.807Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
     },
     {
-      "eventId": "SEC-1793732840328-9085",
-      "timestampIso": "2026-11-03T19:07:20.328Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
+      "eventId": "SEC-1797759415770-2969",
+      "timestampIso": "2026-12-20T09:36:55.770Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
     },
     {
-      "eventId": "SEC-1793732840312-8248",
-      "timestampIso": "2026-11-03T19:07:20.312Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
+      "eventId": "SEC-1797759412052-115",
+      "timestampIso": "2026-12-20T09:36:52.052Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register-screen-capture",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/intelligence-core/promote)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register-screen-capture)."
     },
     {
-      "eventId": "SEC-1793732740185-1838",
-      "timestampIso": "2026-11-03T19:05:40.185Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797758558354-3921",
+      "timestampIso": "2026-12-20T09:22:38.354Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "COOKIE_SESSION_NO_CSRF",
       "outcome": "BLOCKED_CSRF_INVALID",
       "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1793732740137-1604",
-      "timestampIso": "2026-11-03T19:05:40.137Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
+      "eventId": "SEC-1797758558317-2854",
+      "timestampIso": "2026-12-20T09:22:38.317Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797758558261-7406",
+      "timestampIso": "2026-12-20T09:22:38.261Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797758558207-2553",
+      "timestampIso": "2026-12-20T09:22:38.207Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797758558158-4904",
+      "timestampIso": "2026-12-20T09:22:38.158Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797758558066-4744",
+      "timestampIso": "2026-12-20T09:22:38.066Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "EXTERNAL_AUDITOR",
+      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
+      "reason": "External AI agent / auditor role (EXTERNAL_AUDITOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/vofi/sources/register."
+    },
+    {
+      "eventId": "SEC-1797758558024-5366",
+      "timestampIso": "2026-12-20T09:22:38.024Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797758557993-2322",
+      "timestampIso": "2026-12-20T09:22:37.993Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797758557959-7810",
+      "timestampIso": "2026-12-20T09:22:37.959Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797758557910-3960",
+      "timestampIso": "2026-12-20T09:22:37.910Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797758557873-9567",
+      "timestampIso": "2026-12-20T09:22:37.873Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797758553782-1339",
+      "timestampIso": "2026-12-20T09:22:33.782Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register-screen-capture",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register-screen-capture)."
+    },
+    {
+      "eventId": "SEC-1797658458944-1901",
+      "timestampIso": "2026-12-19T05:34:18.944Z",
+      "endpointOrOperation": "POST /api/vofi/sources/:sourceId/player-state",
       "actorRole": "OPERATOR_MMI",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/intelligence-core/promote. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/:sourceId/player-state)."
     },
     {
-      "eventId": "SEC-1793732737423-1082",
-      "timestampIso": "2026-11-03T19:05:37.423Z",
-      "endpointOrOperation": "POST /api/gdf-os/auditor-packet",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "Method POST is forbidden on read-only External Auditor Packet endpoint."
+      "eventId": "SEC-1797658458325-8318",
+      "timestampIso": "2026-12-19T05:34:18.325Z",
+      "endpointOrOperation": "POST /api/vofi/sources/:sourceId/player-state",
+      "actorRole": "OPERATOR_MMI",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/:sourceId/player-state)."
     },
     {
-      "eventId": "SEC-1793732737410-3546",
-      "timestampIso": "2026-11-03T19:05:37.410Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/gdf-os/loopback."
+      "eventId": "SEC-1797655707570-7612",
+      "timestampIso": "2026-12-19T04:48:27.570Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1793732737394-6581",
-      "timestampIso": "2026-11-03T19:05:37.394Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
-      "actorRole": "READ_ONLY_AUDITOR_AND_ADVISOR",
-      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
-      "reason": "External AI agent / auditor role (READ_ONLY_AUDITOR_AND_ADVISOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/intelligence-core/promote."
+      "eventId": "SEC-1797655707528-8846",
+      "timestampIso": "2026-12-19T04:48:27.528Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     },
     {
-      "eventId": "SEC-1793732737378-957",
-      "timestampIso": "2026-11-03T19:05:37.378Z",
-      "endpointOrOperation": "POST /api/gdf-os/loopback",
+      "eventId": "SEC-1797655707488-4542",
+      "timestampIso": "2026-12-19T04:48:27.488Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/loopback)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
     },
     {
-      "eventId": "SEC-1793732737363-8964",
-      "timestampIso": "2026-11-03T19:05:37.363Z",
-      "endpointOrOperation": "POST /api/gdf-os/run-proof",
+      "eventId": "SEC-1797655707446-5154",
+      "timestampIso": "2026-12-19T04:48:27.446Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/gdf-os/run-proof)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
     },
     {
-      "eventId": "SEC-1793732737344-3053",
-      "timestampIso": "2026-11-03T19:05:37.344Z",
-      "endpointOrOperation": "POST /api/intelligence-core/promote",
+      "eventId": "SEC-1797655707405-4731",
+      "timestampIso": "2026-12-19T04:48:27.405Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
       "actorRole": "UNAUTHENTICATED_CALLER",
       "outcome": "BLOCKED_UNAUTHORIZED",
-      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/intelligence-core/promote)."
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797655707328-489",
+      "timestampIso": "2026-12-19T04:48:27.328Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "EXTERNAL_AUDITOR",
+      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
+      "reason": "External AI agent / auditor role (EXTERNAL_AUDITOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/vofi/sources/register."
+    },
+    {
+      "eventId": "SEC-1797655707293-1519",
+      "timestampIso": "2026-12-19T04:48:27.293Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797655707263-1093",
+      "timestampIso": "2026-12-19T04:48:27.263Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797655707233-3640",
+      "timestampIso": "2026-12-19T04:48:27.233Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797655707186-3980",
+      "timestampIso": "2026-12-19T04:48:27.186Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797655707152-4094",
+      "timestampIso": "2026-12-19T04:48:27.152Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797655687005-3842",
+      "timestampIso": "2026-12-19T04:48:07.005Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register-screen-capture",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register-screen-capture)."
+    },
+    {
+      "eventId": "SEC-1797655639213-3251",
+      "timestampIso": "2026-12-19T04:47:19.213Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register-screen-capture",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register-screen-capture)."
+    },
+    {
+      "eventId": "SEC-1797655616865-1072",
+      "timestampIso": "2026-12-19T04:46:56.865Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register-screen-capture",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register-screen-capture)."
+    },
+    {
+      "eventId": "SEC-1797653261680-8807",
+      "timestampIso": "2026-12-19T04:07:41.680Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653261632-1218",
+      "timestampIso": "2026-12-19T04:07:41.632Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653261589-4765",
+      "timestampIso": "2026-12-19T04:07:41.589Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797653261533-332",
+      "timestampIso": "2026-12-19T04:07:41.533Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797653261459-8732",
+      "timestampIso": "2026-12-19T04:07:41.459Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797653261377-2216",
+      "timestampIso": "2026-12-19T04:07:41.377Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "EXTERNAL_AUDITOR",
+      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
+      "reason": "External AI agent / auditor role (EXTERNAL_AUDITOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/vofi/sources/register."
+    },
+    {
+      "eventId": "SEC-1797653261335-4083",
+      "timestampIso": "2026-12-19T04:07:41.335Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797653261301-2150",
+      "timestampIso": "2026-12-19T04:07:41.301Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653261266-3363",
+      "timestampIso": "2026-12-19T04:07:41.266Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653261223-2097",
+      "timestampIso": "2026-12-19T04:07:41.223Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797653261189-2730",
+      "timestampIso": "2026-12-19T04:07:41.189Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797653141817-8117",
+      "timestampIso": "2026-12-19T04:05:41.817Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653141767-5859",
+      "timestampIso": "2026-12-19T04:05:41.767Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653141724-4185",
+      "timestampIso": "2026-12-19T04:05:41.724Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797653141682-2333",
+      "timestampIso": "2026-12-19T04:05:41.682Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797653141638-2972",
+      "timestampIso": "2026-12-19T04:05:41.638Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Missing or invalid operator authentication credentials for state-mutating operation (POST /api/vofi/sources/register)."
+    },
+    {
+      "eventId": "SEC-1797653141561-1070",
+      "timestampIso": "2026-12-19T04:05:41.561Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "EXTERNAL_AUDITOR",
+      "outcome": "BLOCKED_EXTERNAL_AUDITOR_READ_ONLY",
+      "reason": "External AI agent / auditor role (EXTERNAL_AUDITOR) is strictly READ_ONLY_AUDITOR_AND_ADVISOR and is forbidden from mutating state or executing POST /api/vofi/sources/register."
+    },
+    {
+      "eventId": "SEC-1797653141519-6689",
+      "timestampIso": "2026-12-19T04:05:41.519Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "UNAUTHENTICATED_CALLER",
+      "outcome": "BLOCKED_UNAUTHORIZED",
+      "reason": "Production security guard blocked unauthenticated or fallback-token request for POST /api/vofi/sources/register. Authenticate via server-issued operator session + CSRF token or Firebase ID token."
+    },
+    {
+      "eventId": "SEC-1797653141488-5636",
+      "timestampIso": "2026-12-19T04:05:41.488Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
+    },
+    {
+      "eventId": "SEC-1797653141457-3844",
+      "timestampIso": "2026-12-19T04:05:41.457Z",
+      "endpointOrOperation": "POST /api/vofi/sources/register",
+      "actorRole": "COOKIE_SESSION_NO_CSRF",
+      "outcome": "BLOCKED_CSRF_INVALID",
+      "reason": "CSRF protection check failed: Missing or invalid X-GDF-CSRF-Token header for cookie-authenticated session."
     }
   ],
   "persistenceDiagnostics": {
@@ -8729,5 +8817,5 @@
     "lastRecoveredFromBackupIso": null,
     "lastRecoveryReason": null
   },
-  "lastSyncedIso": "2026-12-18T11:04:28.164Z"
+  "lastSyncedIso": "2026-12-20T09:36:56.223Z"
 }

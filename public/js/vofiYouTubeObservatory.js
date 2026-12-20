@@ -21,20 +21,21 @@
 
   const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
   const TABS = [
-    { id: 'sources', label: '1. Source Manager' },
-    { id: 'observatory', label: '2. Livestream Observatory' },
-    { id: 'intelligence', label: '3. Visual Intelligence' },
+    { id: 'observatory', label: '1. Live Screen & Observatory' },
+    { id: 'sources', label: '2. Source Manager' },
+    { id: 'intelligence', label: '3. Pending Review & Visual Intel' },
     { id: 'history', label: '4. Observation History & Recordings' },
     { id: 'diagnostics', label: '5. Diagnostics & Evidence' },
-    { id: 'research', label: '6. Scientific Research' },
+    { id: 'research', label: '6. GDF Ingestion Gateway & Research' },
   ];
 
   const state = {
-    activeTab: 'sources',
+    activeTab: 'observatory',
     snapshot: null,
     searchResult: null,
     activeObservatorySourceId: '',
     intelligenceSourceId: '',
+    // Legacy snapshot-based CV capture stream
     captureStream: null,
     captureTimer: null,
     captureIntervalMs: 3000,
@@ -44,6 +45,31 @@
     captureEnableVisionOcr: true,
     captureDelaySec: 4,
     captureBusy: false,
+    // Panel 14 Native Desktop Live Screen Capture + Gemini Live WebSocket state
+    liveCaptureState: 'IDLE', // IDLE | REQUESTING_PERMISSION | ACTIVE | PAUSED | STOPPED | ERROR
+    liveCaptureStream: null,
+    liveCaptureVideoEl: null,
+    liveCaptureCanvasEl: null,
+    liveCaptureTimer: null,
+    liveWs: null,
+    liveSourceId: '',
+    liveSurfacePreference: 'any', // any | browser | window | monitor
+    liveSurfaceType: null, // browser | window | monitor | unknown
+    liveSurfaceLabel: '',
+    liveResolution: '',
+    liveIntervalMs: 2000, // 1000ms - 15000ms
+    liveGeminiState: 'DISCONNECTED', // DISCONNECTED | CONNECTING | CONNECTED | RECONNECTING | ERROR
+    liveGeminiModel: 'gemini-4-live',
+    liveFramesSent: 0,
+    liveFramesAcked: 0,
+    liveFramesDropped: 0,
+    liveObsAccepted: 0,
+    liveObsQuarantined: 0,
+    liveLastFrameAtIso: null,
+    liveLastEvidenceId: null,
+    liveLastObservation: null,
+    liveRateLimitNotice: '',
+    liveErrorMsg: '',
     overlayShowRegions: true,
     overlayShowBands: true,
     overlayShowBubbles: true,
@@ -68,7 +94,14 @@
 
   function safeEmbedUrl(videoId) {
     if (!YT_ID_RE.test(String(videoId || ''))) return null;
-    return `https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&rel=0&modestbranding=1`;
+    if (window.gdfYouTubeEmbedHelper && typeof window.gdfYouTubeEmbedHelper.buildEmbedUrl === 'function') {
+      return window.gdfYouTubeEmbedHelper.buildEmbedUrl(videoId);
+    }
+    const originParam =
+      window.location.origin && /^https?:\/\//i.test(window.location.origin)
+        ? `&origin=${encodeURIComponent(window.location.origin)}`
+        : '';
+    return `https://www.youtube.com/embed/${videoId}?enablejsapi=1&rel=0&modestbranding=1&playsinline=1${originParam}`;
   }
 
   function fmtNum(v, digits = 2) {
@@ -99,10 +132,32 @@
     return relPath;
   }
 
+  function buildVofiWsUrl(wsPath, ticket) {
+    if (typeof window.gdfBuildVofiWsUrl === 'function') {
+      return window.gdfBuildVofiWsUrl(wsPath, ticket);
+    }
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}${wsPath}?ticket=${encodeURIComponent(ticket)}`;
+  }
+
   function detectRuntimeCaptureCapabilities() {
+    const isElectron = Boolean(window.gdfDesktop && window.gdfDesktop.isElectronDesktop);
     const ua = navigator.userAgent || '';
-    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const isMobile = !isElectron && /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const isSecure = Boolean(isElectron || window.isSecureContext);
+    const browserName = isElectron
+      ? `GDF Desktop v${window.gdfDesktop.appVersion || '1.0.0'} (Electron)`
+      : /Edg\//i.test(ua)
+        ? 'Microsoft Edge'
+        : /Firefox\//i.test(ua)
+          ? 'Mozilla Firefox'
+          : /Chrome\//i.test(ua) && !/Edg\//i.test(ua)
+            ? 'Google Chrome'
+            : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+              ? 'Safari'
+              : 'Desktop Browser';
     const inIframe = (() => {
+      if (isElectron) return false;
       try {
         return window.self !== window.top;
       } catch {
@@ -110,24 +165,56 @@
       }
     })();
     const hasGetDisplayMedia = Boolean(
-      navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function',
+      isElectron ||
+        (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function'),
     );
+    const desktopLiveCaptureLikelySupported = hasGetDisplayMedia && !isMobile && isSecure;
     return {
+      isElectron,
+      browserName,
+      isSecureContext: isSecure,
       isMobile,
       inIframe,
       hasGetDisplayMedia,
-      desktopLiveCaptureLikelySupported: hasGetDisplayMedia && !isMobile,
-      guidanceEn: isMobile
-        ? 'Mobile browser detected (Android/iOS): mobile OS browsers do not expose getDisplayMedia() tab/screen capture. Use Authorized Screenshot / Frame Upload (multi-frame PNG/JPEG) or Phone Screen-Recording Video Sampling below for real Bookmap observation.'
-        : !hasGetDisplayMedia
-          ? 'Browser does not expose navigator.mediaDevices.getDisplayMedia(). Use Desktop Chrome/Edge/Firefox in HTTPS, or use Authorized Screenshot/Frame Upload or Local Video Sampling.'
-          : inIframe
-            ? 'Desktop browser supports getDisplayMedia(), though embedded preview iframes may restrict display-capture permissions. If blocked by browser policy, open GDF in a top-level browser tab or use Authorized Frame Upload / Clipboard Paste (Ctrl+V).'
-            : 'Desktop live Authorized Browser Screen / Tab Capture (getDisplayMedia) is available, plus Authorized Frame Upload / Clipboard Paste (Ctrl+V) and Local Recording Sampling.',
+      desktopLiveCaptureLikelySupported,
+      guidanceEn: isElectron
+        ? `${browserName} — Native Windows Desktop Screen & Application Window Capture is active. You can capture any monitor, GDF window, or an independently opened YouTube / Bookmap browser window directly into Gemini Live.`
+        : isMobile
+          ? 'Mobile browser detected (Android/iOS): mobile browsers do not support native navigator.mediaDevices.getDisplayMedia() live tab/screen capture. Open this HTTPS URL on Desktop Google Chrome, Microsoft Edge, Desktop Firefox, or the GDF Windows Desktop App — or use Authorized Screenshot / Frame Upload below.'
+          : !isSecure
+            ? 'Insecure HTTP context detected: browser getDisplayMedia() requires HTTPS (or localhost). Open GDF via its production HTTPS URL.'
+            : !hasGetDisplayMedia
+              ? `${browserName} does not expose navigator.mediaDevices.getDisplayMedia(). Use Desktop Google Chrome, Microsoft Edge, Desktop Firefox, or the GDF Windows Desktop App.`
+              : inIframe
+                ? `${browserName} supports getDisplayMedia(), but embedded preview iframes can restrict display-capture permissions. Click "Open Standalone Desktop Tab ↗" to launch GDF in a top-level HTTPS tab for unrestricted live screen capture.`
+                : `${browserName} (Desktop HTTPS, Top-Level Tab) — Live Browser Tab, Window & Full-Screen Capture (getDisplayMedia) and Gemini Live streaming are fully supported.`,
     };
   }
 
-  function setStatus(msg, isError = false, isNonJson = false) {
+  function validateYouTubeInputClient(rawInput) {
+    const v = String(rawInput || '').trim();
+    if (!v) return { valid: false, error: 'Enter a YouTube livestream URL, 11-character video ID, or YouTube channel URL.' };
+    if (YT_ID_RE.test(v)) return { valid: true };
+    if (/^@[a-zA-Z0-9._-]{3,40}$/.test(v) || /^UC[a-zA-Z0-9_-]{22}$/.test(v)) return { valid: true };
+    try {
+      const parsed = new URL(v.startsWith('http') ? v : `https://${v}`);
+      const host = parsed.hostname.toLowerCase();
+      const allowed =
+        host === 'youtube.com' ||
+        host === 'www.youtube.com' ||
+        host === 'm.youtube.com' ||
+        host === 'youtu.be' ||
+        host === 'www.youtube-nocookie.com';
+      if (!allowed) {
+        return { valid: false, error: `Only official YouTube URLs are supported (received host "${host}").` };
+      }
+      return { valid: true };
+    } catch {
+      return { valid: false, error: 'Invalid YouTube URL format. Paste a full https://youtube.com/... or https://youtu.be/... URL.' };
+    }
+  }
+
+  function setStatus(msg, isError = false, isNonJson = false, requiresReauth = false) {
     state.statusMessage = msg;
     state.statusIsError = Boolean(isError);
     state.lastTransportNonJsonError = Boolean(isNonJson);
@@ -144,13 +231,36 @@
     banner.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <span>${escHtml(msg)}</span>
-        ${
-          isNonJson
-            ? '<button type="button" id="vofiBtnResetPwaCache" style="background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.55);color:#fde68a;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;">Clear PWA Cache &amp; Reload</button>'
-            : ''
-        }
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${
+            requiresReauth
+              ? '<button type="button" id="vofiBtnReauthSession" style="background:rgba(16,185,129,0.22);border:1px solid rgba(16,185,129,0.6);color:#6ee7b7;border-radius:4px;padding:3px 9px;font-size:10px;font-weight:700;cursor:pointer;">Re-authenticate Operator Session</button>'
+              : ''
+          }
+          ${
+            isNonJson
+              ? '<button type="button" id="vofiBtnResetPwaCache" style="background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.55);color:#fde68a;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;">Clear PWA Cache &amp; Reload</button>'
+              : ''
+          }
+        </div>
       </div>
     `;
+    const reauthBtn = document.getElementById('vofiBtnReauthSession');
+    if (reauthBtn) {
+      reauthBtn.addEventListener('click', async () => {
+        reauthBtn.disabled = true;
+        reauthBtn.textContent = 'Re-authenticating...';
+        try {
+          if (typeof window.reauthenticateGdfOperatorSession !== 'function') {
+            throw new Error('Operator session reauthentication helper is unavailable. Reload the page.');
+          }
+          await window.reauthenticateGdfOperatorSession();
+          setStatus('Operator session re-authenticated. You may now retry your action.', false, false, false);
+        } catch (err) {
+          setStatus(`Re-authentication failed: ${err.message}`, true, false, true);
+        }
+      });
+    }
     const resetBtn = document.getElementById('vofiBtnResetPwaCache');
     if (resetBtn) {
       resetBtn.addEventListener('click', async () => {
@@ -174,12 +284,15 @@
     const isMutation = method !== 'GET' && method !== 'HEAD';
 
     let authHeaders = {};
-    if (isMutation && typeof window.ensureGdfOperatorSessionHeaders === 'function') {
-      try {
-        authHeaders = (await window.ensureGdfOperatorSessionHeaders()) || {};
-      } catch {
-        authHeaders = {};
+    if (isMutation) {
+      if (typeof window.ensureGdfOperatorSessionHeaders !== 'function') {
+        const err = new Error(
+          'Authentication required: operator session initializer is unavailable. Reload the page to authenticate.',
+        );
+        err.requiresReauth = true;
+        throw err;
       }
+      authHeaders = (await window.ensureGdfOperatorSessionHeaders({ requireAuth: true })) || {};
     }
 
     const buildHeaders = () => ({
@@ -192,11 +305,13 @@
 
     const primaryUrl = resolveVofiUrl(relPath);
     const tryFetch = async (targetUrl) => {
+      const isCrossOrigin =
+        /^https?:\/\//i.test(targetUrl) && !targetUrl.startsWith(window.location.origin);
       const resp = await fetch(targetUrl, {
         ...options,
         method,
         cache: 'no-store',
-        credentials: 'same-origin',
+        credentials: isCrossOrigin ? 'include' : 'same-origin',
         headers: buildHeaders(),
       });
       const contentType = String(resp.headers.get('content-type') || '');
@@ -233,7 +348,18 @@
     }
 
     if (!attempt.resp.ok || attempt.parsed?.status === 'ERROR') {
-      throw new Error(attempt.parsed?.error || attempt.parsed?.reason || `HTTP ${attempt.resp.status}`);
+      const isAuthFailure =
+        attempt.resp.status === 401 ||
+        attempt.parsed?.status === 'UNAUTHORIZED_OPERATOR_TOKEN' ||
+        attempt.parsed?.status === 'FORBIDDEN_CSRF_TOKEN_INVALID' ||
+        Boolean(attempt.parsed?.requiresReauth);
+      if (isAuthFailure && typeof window.clearGdfOperatorSession === 'function') {
+        window.clearGdfOperatorSession();
+      }
+      const err = new Error(attempt.parsed?.error || attempt.parsed?.reason || `HTTP ${attempt.resp.status}`);
+      err.httpStatus = attempt.resp.status;
+      err.requiresReauth = isAuthFailure;
+      throw err;
     }
     return attempt.parsed;
   }
@@ -247,6 +373,9 @@
     mountedIds: new Set(),
 
     ensureApiLoaded() {
+      if (typeof window.__gdfEnsureYouTubeIframeApi === 'function') {
+        return window.__gdfEnsureYouTubeIframeApi();
+      }
       if (window.YT && typeof window.YT.Player === 'function') {
         return Promise.resolve(window.YT);
       }
@@ -257,11 +386,13 @@
           if (typeof prev === 'function') prev();
           resolve(window.YT);
         };
-        const tag = document.createElement('script');
-        tag.src = 'https://www.youtube.com/iframe_api';
-        tag.async = true;
-        tag.onerror = () => resolve(null);
-        document.head.appendChild(tag);
+        if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+          const tag = document.createElement('script');
+          tag.src = 'https://www.youtube.com/iframe_api';
+          tag.async = true;
+          tag.onerror = () => resolve(null);
+          document.head.appendChild(tag);
+        }
         setTimeout(() => resolve(window.YT || null), 5000);
       });
       return this.apiPromise;
@@ -291,6 +422,7 @@
 
     async mountPlayers(sources) {
       const YT = await this.ensureApiLoaded();
+      const embedHost = window.gdfYouTubeEmbedHelper?.getHost?.() || 'https://www.youtube.com';
       for (const src of sources) {
         if (!src.youtubeVideoId || !YT_ID_RE.test(src.youtubeVideoId)) continue;
         const containerId = `vofi-yt-player-${src.sourceId}`;
@@ -306,17 +438,30 @@
           }
           try {
             const player = new YT.Player(containerId, {
+              width: '100%',
+              height: '100%',
               videoId: src.youtubeVideoId,
-              host: 'https://www.youtube-nocookie.com',
+              host: embedHost,
               playerVars: {
                 enablejsapi: 1,
                 rel: 0,
                 modestbranding: 1,
                 playsinline: 1,
                 origin: window.location.origin,
+                widget_referrer: window.location.href,
               },
               events: {
-                onReady: () => {
+                onReady: (ev) => {
+                  try {
+                    const iframe = ev.target?.getIframe?.();
+                    if (iframe) {
+                      iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+                      iframe.setAttribute(
+                        'allow',
+                        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+                      );
+                    }
+                  } catch {}
                   this.syncPlayerStatusToServer(src.sourceId, 'READY', 0, null);
                 },
                 onStateChange: (ev) => {
@@ -336,15 +481,14 @@
                   this.syncPlayerStatusToServer(src.sourceId, st, pos, null);
                 },
                 onError: (ev) => {
-                  const codeMap = {
-                    2: 'Invalid YouTube video ID parameter.',
-                    5: 'HTML5 player playback error.',
-                    100: 'Video not found or private.',
-                    101: 'Uploader disabled playback in embedded players.',
-                    150: 'Uploader disabled playback in embedded players.',
-                  };
-                  const errMsg = codeMap[ev.data] || `YouTube IFrame error code ${ev.data}`;
+                  const errMsg =
+                    window.gdfYouTubeEmbedHelper?.describeErrorCode?.(ev?.data) ||
+                    `YouTube IFrame error code ${ev?.data ?? 'unknown'}`;
                   this.syncPlayerStatusToServer(src.sourceId, 'ERROR', null, errMsg);
+                  setStatus(
+                    `${errMsg} You can click "Open on YouTube ↗" and capture that external browser window with Panel 14.`,
+                    true,
+                  );
                 },
               },
             });
@@ -357,7 +501,7 @@
 
         const embedUrl = safeEmbedUrl(src.youtubeVideoId);
         if (embedUrl) {
-          el.innerHTML = `<iframe src="${escHtml(embedUrl)}" title="${escHtml(displaySourceName(src))}" style="width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+          el.innerHTML = `<iframe src="${escHtml(embedUrl)}" title="${escHtml(displaySourceName(src))}" style="width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
           this.syncPlayerStatusToServer(src.sourceId, 'READY', 0, null);
         }
       }
@@ -534,7 +678,589 @@
   }
 
   // =========================================================================
-  // Live Authorized Browser Screen Capture (`getDisplayMedia`)
+  // Panel 14 Native Desktop Live Screen Capture (`getDisplayMedia`) +
+  // Real-Time Gemini Live WebSocket Streaming (`/ws/vofi-live`)
+  // =========================================================================
+  function formatSurfaceTypeLabel(displaySurface) {
+    if (displaySurface === 'browser') return 'Browser Tab (BROWSER_TAB_CAPTURE)';
+    if (displaySurface === 'window') return 'Browser Window (BROWSER_WINDOW_CAPTURE)';
+    if (displaySurface === 'monitor') return 'Entire Screen (FULL_SCREEN_CAPTURE)';
+    return 'Desktop Display (DESKTOP_SCREEN_CAPTURE)';
+  }
+
+  function updatePanel14LiveStatusDom() {
+    const stateEl = document.getElementById('vofiP14LiveCaptureState');
+    const surfaceEl = document.getElementById('vofiP14LiveSurfaceInfo');
+    const geminiEl = document.getElementById('vofiP14LiveGeminiState');
+    const countersEl = document.getElementById('vofiP14LiveCounters');
+    const lastFrameEl = document.getElementById('vofiP14LiveLastFrame');
+    const errEl = document.getElementById('vofiP14LiveErrorBanner');
+    const btnStart = document.getElementById('vofiP14BtnLiveStart');
+    const btnPause = document.getElementById('vofiP14BtnLivePause');
+    const btnResume = document.getElementById('vofiP14BtnLiveResume');
+    const btnStop = document.getElementById('vofiP14BtnLiveStop');
+
+    const isActive = state.liveCaptureState === 'ACTIVE';
+    const isPaused = state.liveCaptureState === 'PAUSED';
+    const isRunning = isActive || isPaused || state.liveCaptureState === 'REQUESTING_PERMISSION';
+
+    if (stateEl) {
+      const colorMap = {
+        ACTIVE: '#34d399',
+        PAUSED: '#fbbf24',
+        REQUESTING_PERMISSION: '#38bdf8',
+        ERROR: '#f87171',
+        STOPPED: '#94a3b8',
+        IDLE: '#94a3b8',
+      };
+      stateEl.style.color = colorMap[state.liveCaptureState] || '#94a3b8';
+      stateEl.textContent = state.liveCaptureState;
+    }
+    if (surfaceEl) {
+      surfaceEl.textContent = state.liveSurfaceType
+        ? `${formatSurfaceTypeLabel(state.liveSurfaceType)}${state.liveResolution ? ' · ' + state.liveResolution : ''}`
+        : 'No active MediaStream';
+    }
+    if (geminiEl) {
+      const gColorMap = {
+        CONNECTED: '#34d399',
+        CONNECTING: '#38bdf8',
+        RECONNECTING: '#fbbf24',
+        ERROR: '#f87171',
+        DISCONNECTED: '#94a3b8',
+      };
+      geminiEl.style.color = gColorMap[state.liveGeminiState] || '#94a3b8';
+      geminiEl.textContent = `${state.liveGeminiState} (${state.liveGeminiModel || 'gemini-4-live'})`;
+    }
+    if (countersEl) {
+      countersEl.textContent = `${state.liveFramesSent} sent · ${state.liveFramesAcked} acked · ${state.liveObsAccepted} obs · ${state.liveFramesDropped} dropped · ${state.liveObsQuarantined} quar`;
+    }
+    if (lastFrameEl) {
+      lastFrameEl.textContent = state.liveLastFrameAtIso
+        ? `${fmtTimeShort(state.liveLastFrameAtIso)}${state.liveLastEvidenceId ? ' · ' + state.liveLastEvidenceId.slice(0, 14) : ''}`
+        : 'None sent yet';
+    }
+    if (errEl) {
+      const msg = state.liveRateLimitNotice || state.liveErrorMsg;
+      errEl.style.display = msg ? 'block' : 'none';
+      errEl.textContent = msg || '';
+    }
+    if (btnStart) {
+      btnStart.disabled = isRunning;
+      btnStart.style.opacity = isRunning ? '0.45' : '1';
+    }
+    if (btnPause) {
+      btnPause.disabled = !isActive;
+      btnPause.style.opacity = !isActive ? '0.45' : '1';
+    }
+    if (btnResume) {
+      btnResume.disabled = !isPaused;
+      btnResume.style.opacity = !isPaused ? '0.45' : '1';
+    }
+    if (btnStop) {
+      btnStop.disabled = !isRunning && !state.liveWs && !state.liveCaptureStream;
+      btnStop.style.opacity = !isRunning && !state.liveWs && !state.liveCaptureStream ? '0.45' : '1';
+    }
+  }
+
+  function sendOnePanel14LiveFrame(promptNow = false) {
+    if (state.liveCaptureState !== 'ACTIVE') return;
+    if (!state.liveCaptureStream || !state.liveWs || state.liveWs.readyState !== WebSocket.OPEN) return;
+    if (state.liveGeminiState !== 'CONNECTED') return;
+
+    const track = state.liveCaptureStream.getVideoTracks()[0];
+    if (!track || track.readyState !== 'live') {
+      stopPanel14LiveScreenCapture(true, 'Captured media track ended; Gemini Live capture stopped cleanly.');
+      return;
+    }
+
+    const videoEl = document.getElementById('vofiP14LivePreviewVideo') || state.liveCaptureVideoEl;
+    if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return;
+
+    try {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      state.liveResolution = `${vw}×${vh}`;
+
+      const roiX = Math.max(0, Math.min(95, Number(state.captureRoi.x) || 0)) / 100;
+      const roiY = Math.max(0, Math.min(95, Number(state.captureRoi.y) || 0)) / 100;
+      const roiW = Math.max(5, Math.min(100 - roiX * 100, Number(state.captureRoi.w) || 100)) / 100;
+      const roiH = Math.max(5, Math.min(100 - roiY * 100, Number(state.captureRoi.h) || 100)) / 100;
+
+      const sx = Math.round(vw * roiX);
+      const sy = Math.round(vh * roiY);
+      const sw = Math.max(64, Math.round(vw * roiW));
+      const sh = Math.max(64, Math.round(vh * roiH));
+
+      const maxW = 960;
+      const scale = sw > maxW ? maxW / sw : 1;
+      const outW = Math.max(64, Math.round(sw * scale));
+      const outH = Math.max(64, Math.round(sh * scale));
+
+      if (!state.liveCaptureCanvasEl) {
+        state.liveCaptureCanvasEl = document.createElement('canvas');
+      }
+      const canvas = state.liveCaptureCanvasEl;
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, outW, outH);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      const prefix = 'data:image/jpeg;base64,';
+      if (!dataUrl.startsWith(prefix)) return;
+
+      const settings = track.getSettings ? track.getSettings() : {};
+      const displaySurface = settings.displaySurface || state.liveSurfaceType || 'unknown';
+      const jpegBase64 = dataUrl.slice(prefix.length);
+      const frameAcquiredAtIso = new Date().toISOString();
+
+      state.liveWs.send(
+        JSON.stringify({
+          type: 'frame',
+          jpegBase64,
+          width: outW,
+          height: outH,
+          displaySurface,
+          frameAcquiredAtIso,
+          analysisCadenceMs: Math.max(3000, Number(state.liveIntervalMs) * 2),
+          promptNow,
+        }),
+      );
+      state.liveFramesSent += 1;
+      updatePanel14LiveStatusDom();
+    } catch (err) {
+      state.liveErrorMsg = `Frame encoding/send error: ${err.message}`;
+      updatePanel14LiveStatusDom();
+    }
+  }
+
+  async function startPanel14LiveScreenCapture() {
+    const caps = detectRuntimeCaptureCapabilities();
+    if (caps.isMobile) {
+      state.liveCaptureState = 'ERROR';
+      state.liveErrorMsg = caps.guidanceEn;
+      setStatus(caps.guidanceEn, true);
+      updatePanel14LiveStatusDom();
+      return;
+    }
+    if (!caps.isSecureContext || !caps.hasGetDisplayMedia) {
+      state.liveCaptureState = 'ERROR';
+      state.liveErrorMsg = caps.guidanceEn;
+      setStatus(caps.guidanceEn, true);
+      updatePanel14LiveStatusDom();
+      return;
+    }
+
+    // Stop any previous capture cleanly before opening a new permission dialog
+    stopPanel14LiveScreenCapture(false);
+    stopAuthorizedScreenCapture(false);
+
+    state.liveCaptureState = 'REQUESTING_PERMISSION';
+    state.liveErrorMsg = '';
+    state.liveRateLimitNotice = '';
+    setStatus(
+      caps.isElectron
+        ? 'Opening GDF Desktop Screen & Window Picker — choose any Monitor, GDF Window, or external YouTube / Bookmap Browser Window...'
+        : 'Opening browser screen-sharing picker — choose a Browser Tab, Browser Window, or Entire Screen...',
+      false,
+    );
+    updatePanel14LiveStatusDom();
+
+    // Build getDisplayMedia constraints (explicit user click required)
+    const videoConstraints = {
+      frameRate: { ideal: 2, max: 5 },
+      cursor: 'never',
+    };
+    if (state.liveSurfacePreference && state.liveSurfacePreference !== 'any') {
+      videoConstraints.displaySurface = state.liveSurfacePreference;
+    }
+
+    let stream = null;
+    try {
+      const acquireFn =
+        typeof window.gdfAcquireDisplayMedia === 'function'
+          ? window.gdfAcquireDisplayMedia
+          : (c) => navigator.mediaDevices.getDisplayMedia(c);
+      stream = await acquireFn({
+        video: videoConstraints,
+        audio: false,
+      });
+    } catch (err) {
+      state.liveCaptureState = 'ERROR';
+      const name = err?.name || '';
+      const friendly =
+        name === 'NotAllowedError'
+          ? 'Screen capture permission was denied by the user or blocked by embedded iframe Permissions-Policy. If inside a preview iframe, click "Open Standalone Desktop Tab ↗".'
+          : name === 'AbortError'
+            ? 'Screen capture selection was cancelled before a source was chosen.'
+            : name === 'NotFoundError'
+              ? 'No capturable screen, window, or tab source was found.'
+              : name === 'NotReadableError'
+                ? 'OS/browser could not read frames from the selected screen/window (check OS Screen Recording permission).'
+                : `Screen capture failed (${name || 'Error'}): ${err?.message || String(err)}`;
+      state.liveErrorMsg = friendly;
+      setStatus(friendly, true);
+      updatePanel14LiveStatusDom();
+      return;
+    }
+
+    // STRICT: Never claim capture is active unless a real live video track is obtained
+    const videoTrack = stream.getVideoTracks()[0];
+    if (!videoTrack || videoTrack.readyState !== 'live') {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+      state.liveCaptureState = 'ERROR';
+      state.liveErrorMsg = 'getDisplayMedia() returned no live video track. Capture remains inactive.';
+      setStatus(state.liveErrorMsg, true);
+      updatePanel14LiveStatusDom();
+      return;
+    }
+
+    const settings = videoTrack.getSettings ? videoTrack.getSettings() : {};
+    const pickedDesktop = stream.__gdfDesktopPickedSource || null;
+    const displaySurface = pickedDesktop
+      ? (pickedDesktop.kind === 'screen' ? 'monitor' : 'window')
+      : (settings.displaySurface || 'unknown');
+    state.liveCaptureStream = stream;
+    state.liveSurfaceType = displaySurface;
+    state.liveSurfaceLabel = pickedDesktop?.name || videoTrack.label || formatSurfaceTypeLabel(displaySurface);
+    state.liveResolution =
+      settings.width && settings.height ? `${settings.width}×${settings.height}` : '';
+
+    videoTrack.addEventListener('ended', () => {
+      stopPanel14LiveScreenCapture(true, 'Screen sharing ended by user. All tracks released and Gemini Live closed.');
+    });
+
+    // Attach to preview video element and confirm real decoded video dimensions
+    const hiddenVid = document.createElement('video');
+    hiddenVid.muted = true;
+    hiddenVid.playsInline = true;
+    hiddenVid.srcObject = stream;
+    try {
+      await hiddenVid.play();
+    } catch {
+      // Continue and wait briefly for loadedmetadata
+    }
+    state.liveCaptureVideoEl = hiddenVid;
+
+    // Wait up to 2s for actual video dimensions so we never transmit empty frames
+    if (!hiddenVid.videoWidth || !hiddenVid.videoHeight) {
+      await new Promise((resolve) => {
+        const done = () => resolve();
+        hiddenVid.addEventListener('loadedmetadata', done, { once: true });
+        setTimeout(done, 1500);
+      });
+    }
+    if (hiddenVid.videoWidth && hiddenVid.videoHeight) {
+      state.liveResolution = `${hiddenVid.videoWidth}×${hiddenVid.videoHeight}`;
+    }
+
+    // Resolve or register a real source ID (DESKTOP_SCREEN_CAPTURE defaults researchApproved = false)
+    let targetSourceId = state.activeObservatorySourceId;
+    const existingSrc = (state.snapshot?.sources || []).find((s) => s.sourceId === targetSourceId && s.enabled);
+    if (!existingSrc) {
+      try {
+        const regRes = await apiJson('/api/vofi/sources/register-screen-capture', {
+          method: 'POST',
+          body: JSON.stringify({
+            customName: `Desktop Live Screen (${formatSurfaceTypeLabel(displaySurface).split(' ')[0]})`,
+            declaredInstrument: 'XAUUSD / GC',
+            preferredPlatformProfile: 'AUTO',
+            surfaceType: displaySurface,
+            samplingIntervalMs: Number(state.liveIntervalMs) || 2000,
+          }),
+        });
+        if (regRes?.snapshot) state.snapshot = regRes.snapshot;
+        targetSourceId = regRes?.source?.sourceId || '';
+        state.activeObservatorySourceId = targetSourceId;
+      } catch (err) {
+        stopPanel14LiveScreenCapture(false);
+        state.liveCaptureState = 'ERROR';
+        state.liveErrorMsg = `Could not register desktop screen capture source: ${err.message}`;
+        setStatus(state.liveErrorMsg, true, Boolean(err.isNonJsonTransport), Boolean(err.requiresReauth));
+        updatePanel14LiveStatusDom();
+        return;
+      }
+    }
+
+    if (!targetSourceId) {
+      stopPanel14LiveScreenCapture(false);
+      state.liveCaptureState = 'ERROR';
+      state.liveErrorMsg = 'Failed to resolve target VOFI source ID for screen capture.';
+      setStatus(state.liveErrorMsg, true);
+      updatePanel14LiveStatusDom();
+      return;
+    }
+
+    state.liveSourceId = targetSourceId;
+    state.liveCaptureState = 'ACTIVE';
+    state.liveGeminiState = 'CONNECTING';
+    state.liveFramesSent = 0;
+    state.liveFramesAcked = 0;
+    state.liveFramesDropped = 0;
+    state.liveObsAccepted = 0;
+    state.liveObsQuarantined = 0;
+    state.liveLastFrameAtIso = null;
+    state.liveLastEvidenceId = null;
+
+    render();
+    const previewAfter = document.getElementById('vofiP14LivePreviewVideo');
+    if (previewAfter && state.liveCaptureStream) {
+      previewAfter.srcObject = state.liveCaptureStream;
+      previewAfter.play().catch(() => {});
+    }
+
+    // Request single-use server ticket (API credentials remain strictly server-side)
+    let tokenResp = null;
+    try {
+      tokenResp = await apiJson('/api/vofi/live/session-token', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: targetSourceId }),
+      });
+    } catch (err) {
+      stopPanel14LiveScreenCapture(false);
+      state.liveCaptureState = 'ERROR';
+      state.liveGeminiState = 'ERROR';
+      state.liveErrorMsg = `Could not issue Gemini Live session ticket: ${err.message}`;
+      setStatus(state.liveErrorMsg, true, Boolean(err.isNonJsonTransport), Boolean(err.requiresReauth));
+      updatePanel14LiveStatusDom();
+      return;
+    }
+
+    const wsUrl = buildVofiWsUrl(tokenResp.wsPath || '/ws/vofi-live', tokenResp.ticket);
+    const ws = new WebSocket(wsUrl);
+    state.liveWs = ws;
+    state.liveGeminiModel = tokenResp.model || 'gemini-4-live';
+
+    ws.addEventListener('open', () => {
+      setStatus('WebSocket connected to /ws/vofi-live — establishing live Gemini Live session...', false);
+      updatePanel14LiveStatusDom();
+    });
+
+    ws.addEventListener('message', (ev) => {
+      let msg = null;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+
+      if (msg.type === 'status') {
+        state.liveGeminiState = msg.geminiConnectionState || state.liveGeminiState;
+        if (typeof msg.framesDropped === 'number') state.liveFramesDropped = msg.framesDropped;
+        if (typeof msg.observationsAccepted === 'number') state.liveObsAccepted = msg.observationsAccepted;
+        if (typeof msg.observationsQuarantined === 'number') state.liveObsQuarantined = msg.observationsQuarantined;
+        if (msg.rateLimited) {
+          state.liveRateLimitNotice = msg.message || 'Gemini Live API rate limit reached; backing off automatically.';
+        } else if (state.liveGeminiState === 'CONNECTED') {
+          state.liveRateLimitNotice = '';
+        }
+        setStatus(msg.message || `Gemini Live: ${state.liveGeminiState}`, state.liveGeminiState === 'ERROR');
+
+        if (state.liveGeminiState === 'CONNECTED' && state.liveCaptureState === 'ACTIVE' && !state.liveCaptureTimer) {
+          const intervalMs = Math.max(1000, Math.min(15000, Number(state.liveIntervalMs) || 2000));
+          setTimeout(() => sendOnePanel14LiveFrame(true), 300);
+          state.liveCaptureTimer = setInterval(() => sendOnePanel14LiveFrame(false), intervalMs);
+        }
+        updatePanel14LiveStatusDom();
+      } else if (msg.type === 'pause_ack') {
+        state.liveCaptureState = msg.paused ? 'PAUSED' : 'ACTIVE';
+        updatePanel14LiveStatusDom();
+      } else if (msg.type === 'frame_ack') {
+        state.liveFramesAcked = msg.framesSent ?? state.liveFramesAcked + 1;
+        state.liveFramesDropped = msg.framesDropped ?? state.liveFramesDropped;
+        state.liveLastFrameAtIso = msg.frameAcquiredAtIso;
+        state.liveLastEvidenceId = msg.evidenceId;
+        updatePanel14LiveStatusDom();
+      } else if (msg.type === 'frame_dropped') {
+        state.liveFramesDropped = msg.framesDropped ?? state.liveFramesDropped + 1;
+        updatePanel14LiveStatusDom();
+      } else if (msg.type === 'observation' && msg.observation) {
+        state.liveLastObservation = msg.observation;
+        state.liveObsAccepted = msg.observationsAccepted ?? state.liveObsAccepted + 1;
+        state.liveObsQuarantined = msg.observationsQuarantined ?? state.liveObsQuarantined;
+        setStatus(
+          `New Gemini Live observation received and isolated in PENDING_REVIEW (${msg.observation.recognizedPlatform} · ${msg.observation.eventType} · conf ${Math.round((msg.observation.confidence || 0) * 100)}%). Review and Approve to send to GDF Ingestion Gateway.`,
+          false,
+        );
+        fetchSnapshot(true);
+        if (typeof window.gdfVofiRefreshLiveDock === 'function') {
+          window.gdfVofiRefreshLiveDock();
+        }
+      } else if (msg.type === 'quarantined') {
+        state.liveObsQuarantined = msg.observationsQuarantined ?? state.liveObsQuarantined + 1;
+        setStatus(
+          `Malformed Gemini Live payload quarantined (${msg.quarantineId}): ${(msg.rejectionReasons || []).join('; ')}`,
+          true,
+        );
+        fetchSnapshot(true);
+      } else if (msg.type === 'error') {
+        state.liveErrorMsg = msg.message || 'Gemini Live broker error.';
+        setStatus(state.liveErrorMsg, true);
+        updatePanel14LiveStatusDom();
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      if (state.liveWs === ws) {
+        state.liveGeminiState = 'DISCONNECTED';
+        if (state.liveCaptureTimer) {
+          clearInterval(state.liveCaptureTimer);
+          state.liveCaptureTimer = null;
+        }
+        updatePanel14LiveStatusDom();
+      }
+    });
+
+    ws.addEventListener('error', () => {
+      if (state.liveWs === ws) {
+        state.liveGeminiState = 'ERROR';
+        state.liveErrorMsg = 'WebSocket transport error on /ws/vofi-live.';
+        setStatus(state.liveErrorMsg, true);
+        updatePanel14LiveStatusDom();
+      }
+    });
+  }
+
+  function pausePanel14LiveScreenCapture() {
+    if (state.liveCaptureState !== 'ACTIVE') return;
+    state.liveCaptureState = 'PAUSED';
+    if (state.liveCaptureTimer) {
+      clearInterval(state.liveCaptureTimer);
+      state.liveCaptureTimer = null;
+    }
+    if (state.liveWs && state.liveWs.readyState === WebSocket.OPEN) {
+      try {
+        state.liveWs.send(JSON.stringify({ type: 'pause' }));
+      } catch {}
+    }
+    setStatus('Panel 14 Live Screen Capture PAUSED (0 frames transmitted while paused). Click Resume to continue.', false);
+    updatePanel14LiveStatusDom();
+  }
+
+  function resumePanel14LiveScreenCapture() {
+    if (state.liveCaptureState !== 'PAUSED') return;
+    const track = state.liveCaptureStream?.getVideoTracks?.()[0];
+    if (!track || track.readyState !== 'live') {
+      stopPanel14LiveScreenCapture(true, 'MediaStream track ended while paused; start a new capture session.');
+      return;
+    }
+    state.liveCaptureState = 'ACTIVE';
+    if (state.liveWs && state.liveWs.readyState === WebSocket.OPEN) {
+      try {
+        state.liveWs.send(JSON.stringify({ type: 'resume' }));
+      } catch {}
+    }
+    const intervalMs = Math.max(1000, Math.min(15000, Number(state.liveIntervalMs) || 2000));
+    if (state.liveGeminiState === 'CONNECTED' && !state.liveCaptureTimer) {
+      state.liveCaptureTimer = setInterval(() => sendOnePanel14LiveFrame(false), intervalMs);
+      setTimeout(() => sendOnePanel14LiveFrame(true), 250);
+    }
+    setStatus('Panel 14 Live Screen Capture RESUMED.', false);
+    updatePanel14LiveStatusDom();
+  }
+
+  function stopPanel14LiveScreenCapture(announce = true, customReason = '') {
+    if (state.liveCaptureTimer) {
+      clearInterval(state.liveCaptureTimer);
+      state.liveCaptureTimer = null;
+    }
+    if (state.liveWs) {
+      const wsRef = state.liveWs;
+      state.liveWs = null;
+      try {
+        if (wsRef.readyState === WebSocket.OPEN) {
+          wsRef.send(JSON.stringify({ type: 'stop' }));
+        }
+        wsRef.close(1000, 'Stopped by user');
+      } catch {}
+    }
+    if (state.liveCaptureStream) {
+      try {
+        state.liveCaptureStream.getTracks().forEach((t) => t.stop());
+      } catch {}
+      state.liveCaptureStream = null;
+    }
+    if (state.liveCaptureVideoEl) {
+      try {
+        state.liveCaptureVideoEl.srcObject = null;
+      } catch {}
+      state.liveCaptureVideoEl = null;
+    }
+    const previewEl = document.getElementById('vofiP14LivePreviewVideo');
+    if (previewEl) {
+      try {
+        previewEl.srcObject = null;
+      } catch {}
+    }
+    state.liveCaptureState = state.liveCaptureState === 'IDLE' ? 'IDLE' : 'STOPPED';
+    state.liveGeminiState = 'DISCONNECTED';
+    state.liveSurfaceType = null;
+    state.liveSurfaceLabel = '';
+    state.liveResolution = '';
+    if (window.gdfDesktop && typeof window.gdfDesktop.clearCaptureSourceSelection === 'function') {
+      window.gdfDesktop.clearCaptureSourceSelection().catch(() => {});
+    }
+    if (announce) {
+      setStatus(
+        customReason || 'Panel 14 Live Screen Capture stopped. All media tracks released cleanly.',
+        false,
+      );
+      render();
+    } else {
+      updatePanel14LiveStatusDom();
+    }
+  }
+
+  async function reviewGeminiLiveObservation(observationId, decision, approveSourceIfNeeded = false) {
+    if (!observationId) return;
+    try {
+      setStatus(
+        decision === 'APPROVED'
+          ? `Approving observation ${observationId} into Designated GDF Visual Research Ingestion Gateway...`
+          : `Rejecting observation ${observationId} (kept isolated from GDF Ingestion Gateway)...`,
+        false,
+      );
+      const res = await apiJson(`/api/vofi/observations/${encodeURIComponent(observationId)}/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision,
+          approveSourceIfNeeded,
+          reason:
+            decision === 'APPROVED'
+              ? 'Explicit user approval in Panel 14 Pending Observations Review.'
+              : 'Explicit user rejection in Panel 14 Pending Observations Review.',
+        }),
+      });
+      if (res?.snapshot) {
+        state.snapshot = res.snapshot;
+      } else {
+        await fetchSnapshot(true);
+      }
+      setStatus(
+        decision === 'APPROVED'
+          ? `Observation ${observationId} APPROVED and routed to GDF_VISUAL_RESEARCH_INGESTION_GATEWAY (productionMathMutated = false, autoPromotedToScientificModels = false).`
+          : `Observation ${observationId} REJECTED and permanently excluded from GDF Ingestion Gateway.`,
+        false,
+      );
+      updateHeaderPill();
+      render();
+      if (typeof window.gdfVofiRefreshLiveDock === 'function') {
+        window.gdfVofiRefreshLiveDock();
+      }
+    } catch (err) {
+      setStatus(
+        `Observation review failed: ${err.message}`,
+        true,
+        Boolean(err.isNonJsonTransport),
+        Boolean(err.requiresReauth),
+      );
+    }
+  }
+
+  // =========================================================================
+  // Live Authorized Browser Screen Capture (`getDisplayMedia` -> CV Snapshot)
   // =========================================================================
   async function startAuthorizedScreenCapture() {
     const sourceId = state.activeObservatorySourceId;
@@ -543,7 +1269,7 @@
       return;
     }
     const caps = detectRuntimeCaptureCapabilities();
-    if (!caps.hasGetDisplayMedia) {
+    if (!caps.hasGetDisplayMedia || caps.isMobile) {
       setStatus(caps.guidanceEn, true);
       return;
     }
@@ -554,6 +1280,12 @@
         video: { frameRate: { ideal: 2, max: 5 } },
         audio: false,
       });
+      const track = stream.getVideoTracks()[0];
+      if (!track || track.readyState !== 'live') {
+        try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+        setStatus('Browser returned no live video track for capture.', true);
+        return;
+      }
       state.captureStream = stream;
 
       const videoEl = document.getElementById('vofiScreenCapturePreview');
@@ -562,12 +1294,9 @@
         await videoEl.play().catch(() => {});
       }
 
-      const track = stream.getVideoTracks()[0];
-      if (track) {
-        track.addEventListener('ended', () => {
-          stopAuthorizedScreenCapture(true);
-        });
-      }
+      track.addEventListener('ended', () => {
+        stopAuthorizedScreenCapture(true);
+      });
 
       setStatus(
         'Authorized screen/tab capture active! Sampling real Bookmap frames at your chosen interval.',
@@ -1038,11 +1767,9 @@
     const pill = document.getElementById('vofiHeaderStatusPill');
     if (!pill || !state.snapshot) return;
     const ru = state.snapshot.resourceUsage;
-    const maxStage = (state.snapshot.sources || []).reduce(
-      (m, s) => Math.max(m, s.operationalStage?.stageNumber || 0),
-      0,
-    );
-    pill.textContent = `YOUTUBE-ONLY · ${ru.activeVisualStreams} ACTIVE VISUAL · STAGE ${maxStage}/5 · ${ru.totalObservationsStored} OBS`;
+    const pendingCount = (state.snapshot.pendingObservations || []).length;
+    const gatewayCount = state.snapshot.gdfVisualIngestionGateway?.approvedIngestedCount || 0;
+    pill.textContent = `LIVE SCREEN: ${state.liveCaptureState} · ${pendingCount} PENDING · ${gatewayCount} GATEWAY · ${ru.totalObservationsStored} OBS`;
   }
 
   // =========================================================================
@@ -1321,7 +2048,277 @@
   }
 
   // =========================================================================
-  // TAB 2: LIVESTREAM OBSERVATORY (Official Player + Real Acquisition Controls)
+  // Reusable Panel 14 Live Screen Capture + Gemini Live Console &
+  // Pending Observations / GDF Visual Ingestion Gateway Components
+  // =========================================================================
+  function renderPanel14LiveScreenConsoleHtml() {
+    const caps = detectRuntimeCaptureCapabilities();
+    const isActive = state.liveCaptureState === 'ACTIVE';
+    const isPaused = state.liveCaptureState === 'PAUSED';
+    const isRunning = isActive || isPaused || state.liveCaptureState === 'REQUESTING_PERMISSION';
+    const hasStream = Boolean(state.liveCaptureStream);
+    const geminiConfigured = Boolean(state.snapshot?.capabilities?.geminiLiveApiConfigured);
+
+    return `
+      <div style="padding:12px;border-radius:8px;background:linear-gradient(180deg,rgba(7,16,32,0.95),rgba(10,18,34,0.95));border:1px solid rgba(16,185,129,0.42);margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <div style="font-weight:800;color:#6ee7b7;font-size:12.5px;letter-spacing:0.3px;">
+              Panel 14 · Desktop Live Screen Capture (<code>getDisplayMedia</code>) &amp; Gemini Live Visual Intelligence
+            </div>
+            <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">
+              Capture any user-authorized Browser Tab, Browser Window, or Entire Screen over HTTPS and stream JPEG frames to server-brokered <code>${escHtml(state.liveGeminiModel || 'gemini-4-live')}</code>. All observations stay isolated in <b>PENDING_REVIEW</b> until you approve them.
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-family:monospace;font-size:9.5px;">
+            <span style="padding:3px 7px;border-radius:4px;background:${caps.desktopLiveCaptureLikelySupported ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.16)'};border:1px solid ${caps.desktopLiveCaptureLikelySupported ? '#10b981' : '#f59e0b'};color:${caps.desktopLiveCaptureLikelySupported ? '#6ee7b7' : '#fde68a'};">
+              ${escHtml(caps.browserName)} · ${caps.isMobile ? 'MOBILE (UNSUPPORTED)' : caps.isSecureContext ? 'HTTPS READY' : 'REQUIRES HTTPS'}
+            </span>
+            <span style="padding:3px 7px;border-radius:4px;background:${geminiConfigured ? 'rgba(56,189,248,0.16)' : 'rgba(244,63,94,0.16)'};border:1px solid ${geminiConfigured ? '#38bdf8' : '#f43f5e'};color:${geminiConfigured ? '#7dd3fc' : '#fda4af'};">
+              Gemini Live API: ${geminiConfigured ? 'SERVER READY' : 'KEY MISSING'}
+            </span>
+          </div>
+        </div>
+
+        <div style="padding:8px 10px;border-radius:6px;background:${caps.isMobile || caps.inIframe ? 'rgba(245,158,11,0.12)' : 'rgba(16,185,129,0.08)'};border:1px solid ${caps.isMobile || caps.inIframe ? 'rgba(245,158,11,0.4)' : 'rgba(16,185,129,0.3)'};color:${caps.isMobile || caps.inIframe ? '#fde68a' : '#a7f3d0'};font-size:10.5px;line-height:1.45;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span><b>Device &amp; Browser Status:</b> ${escHtml(caps.guidanceEn)}</span>
+          ${
+            caps.inIframe
+              ? `<a href="${escHtml(window.location.href)}" target="_blank" rel="noopener noreferrer" style="padding:5px 10px;border-radius:5px;background:rgba(56,189,248,0.22);border:1px solid rgba(56,189,248,0.65);color:#ffffff;font-weight:800;font-size:10.5px;text-decoration:none;white-space:nowrap;">Open Standalone Desktop Tab ↗</a>`
+              : ''
+          }
+        </div>
+
+        <div id="vofiP14LiveErrorBanner" style="display:${state.liveRateLimitNotice || state.liveErrorMsg ? 'block' : 'none'};margin-bottom:9px;padding:7px 10px;border-radius:5px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.5);color:#fda4af;font-family:monospace;font-size:10.5px;">
+          ${escHtml(state.liveRateLimitNotice || state.liveErrorMsg)}
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+          <button type="button" id="vofiP14BtnLiveStart" ${isRunning || !caps.desktopLiveCaptureLikelySupported ? 'disabled' : ''} style="padding:8px 13px;border-radius:6px;border:1px solid rgba(16,185,129,0.75);background:linear-gradient(135deg,#059669,#0284c7);color:#ffffff;font-weight:800;font-size:11px;cursor:pointer;opacity:${isRunning || !caps.desktopLiveCaptureLikelySupported ? '0.45' : '1'};">
+            ● Start Live Screen Capture &amp; Gemini Live
+          </button>
+          <button type="button" id="vofiP14BtnLivePause" ${!isActive ? 'disabled' : ''} style="padding:8px 11px;border-radius:6px;border:1px solid rgba(245,158,11,0.65);background:rgba(245,158,11,0.18);color:#fde68a;font-weight:800;font-size:11px;cursor:pointer;opacity:${!isActive ? '0.45' : '1'};">
+            ⏸ Pause
+          </button>
+          <button type="button" id="vofiP14BtnLiveResume" ${!isPaused ? 'disabled' : ''} style="padding:8px 11px;border-radius:6px;border:1px solid rgba(56,189,248,0.65);background:rgba(56,189,248,0.18);color:#e0f2fe;font-weight:800;font-size:11px;cursor:pointer;opacity:${!isPaused ? '0.45' : '1'};">
+            ▶ Resume
+          </button>
+          <button type="button" id="vofiP14BtnLiveStop" ${!isRunning && !hasStream ? 'disabled' : ''} style="padding:8px 11px;border-radius:6px;border:1px solid rgba(244,63,94,0.65);background:rgba(244,63,94,0.18);color:#fda4af;font-weight:800;font-size:11px;cursor:pointer;opacity:${!isRunning && !hasStream ? '0.45' : '1'};">
+            ■ Stop &amp; Release Tracks
+          </button>
+
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#cbd5e1;margin-left:auto;">
+            <span>Surface:</span>
+            <select id="vofiP14SurfacePrefSel" style="padding:5px 7px;border-radius:5px;border:1px solid rgba(148,163,184,0.35);background:#070f1d;color:#f1f5f9;font-size:10.5px;">
+              <option value="any" ${state.liveSurfacePreference === 'any' ? 'selected' : ''}>Any (Tab / Window / Screen)</option>
+              <option value="browser" ${state.liveSurfacePreference === 'browser' ? 'selected' : ''}>Browser Tab</option>
+              <option value="window" ${state.liveSurfacePreference === 'window' ? 'selected' : ''}>Browser Window</option>
+              <option value="monitor" ${state.liveSurfacePreference === 'monitor' ? 'selected' : ''}>Entire Screen</option>
+            </select>
+          </label>
+
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#cbd5e1;">
+            <span>Capture Frequency:</span>
+            <select id="vofiP14LiveIntervalSel" style="padding:5px 7px;border-radius:5px;border:1px solid rgba(148,163,184,0.35);background:#070f1d;color:#f1f5f9;font-size:10.5px;">
+              ${[1000, 2000, 3000, 5000, 10000, 15000]
+                .map(
+                  (ms) =>
+                    `<option value="${ms}" ${Number(state.liveIntervalMs) === ms ? 'selected' : ''}>Every ${ms / 1000}s${ms === 1000 ? ' (1 FPS Max)' : ''}</option>`,
+                )
+                .join('')}
+            </select>
+          </label>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;font-family:monospace;font-size:10px;margin-bottom:${hasStream ? '10px' : '0'};">
+          <div style="padding:6px 8px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.6);">
+            <div style="color:#64748b;font-size:9px;">CAPTURE STATUS</div>
+            <div id="vofiP14LiveCaptureState" style="font-weight:800;color:${isActive ? '#34d399' : isPaused ? '#fbbf24' : '#94a3b8'};">${escHtml(state.liveCaptureState)}</div>
+          </div>
+          <div style="padding:6px 8px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.6);">
+            <div style="color:#64748b;font-size:9px;">SHARED SURFACE &amp; RESOLUTION</div>
+            <div id="vofiP14LiveSurfaceInfo" style="color:#e2e8f0;">${state.liveSurfaceType ? escHtml(formatSurfaceTypeLabel(state.liveSurfaceType) + (state.liveResolution ? ' · ' + state.liveResolution : '')) : 'No active MediaStream'}</div>
+          </div>
+          <div style="padding:6px 8px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.6);">
+            <div style="color:#64748b;font-size:9px;">GEMINI LIVE CONNECTION</div>
+            <div id="vofiP14LiveGeminiState" style="font-weight:800;color:${state.liveGeminiState === 'CONNECTED' ? '#34d399' : '#94a3b8'};">${escHtml(state.liveGeminiState)} (${escHtml(state.liveGeminiModel || 'gemini-4-live')})</div>
+          </div>
+          <div style="padding:6px 8px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.6);">
+            <div style="color:#64748b;font-size:9px;">FRAME TRANSMISSION COUNTERS</div>
+            <div id="vofiP14LiveCounters" style="color:#7dd3fc;">${state.liveFramesSent} sent · ${state.liveFramesAcked} acked · ${state.liveObsAccepted} obs · ${state.liveFramesDropped} dropped · ${state.liveObsQuarantined} quar</div>
+          </div>
+          <div style="padding:6px 8px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.6);">
+            <div style="color:#64748b;font-size:9px;">LAST ACKED FRAME / SHA-256</div>
+            <div id="vofiP14LiveLastFrame" style="color:#e2e8f0;">${state.liveLastFrameAtIso ? escHtml(fmtTimeShort(state.liveLastFrameAtIso) + (state.liveLastEvidenceId ? ' · ' + state.liveLastEvidenceId.slice(0, 14) : '')) : 'None sent yet'}</div>
+          </div>
+        </div>
+
+        <video id="vofiP14LivePreviewVideo" autoplay muted playsinline style="width:100%;max-height:220px;background:#020617;border-radius:6px;border:1px solid rgba(56,189,248,0.35);display:${hasStream ? 'block' : 'none'};"></video>
+      </div>
+    `;
+  }
+
+  function renderStructuredObservationCardHtml(obs, showReviewButtons = true) {
+    const ep = obs.epistemicSeparation || {};
+    const liq = obs.visibleLiquidityInfo || {};
+    const price = obs.observedPriceInfo || {};
+    const reviewStatus = obs.reviewStatus || 'PENDING_REVIEW';
+    const statusColor =
+      reviewStatus === 'APPROVED' ? '#34d399' : reviewStatus === 'REJECTED' ? '#f87171' : '#fbbf24';
+    const mathInf =
+      Array.isArray(ep.mathematicalInference) && ep.mathematicalInference.length > 0
+        ? ep.mathematicalInference
+        : ['No GDF mathematical inference attached yet (awaiting independent GDF candle cross-check).'];
+    const unknownInfo = [
+      ...(ep.indeterminableAndLimitations || []),
+      ...(obs.unreadableRegions || []).map((r) => `Unreadable region: ${r}`),
+      ...(obs.limitations || []),
+    ].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+    return `
+      <div style="padding:10px;border-radius:7px;background:rgba(10,18,34,0.92);border:1px solid ${reviewStatus === 'APPROVED' ? 'rgba(16,185,129,0.42)' : reviewStatus === 'REJECTED' ? 'rgba(244,63,94,0.35)' : 'rgba(245,158,11,0.42)'};margin-bottom:9px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-family:monospace;font-size:10px;margin-bottom:6px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <span style="padding:2px 6px;border-radius:4px;border:1px solid ${statusColor};color:${statusColor};font-weight:800;">${escHtml(reviewStatus)}${obs.ingestedToGdfGateway ? ' · IN GDF GATEWAY' : ''}</span>
+            <span style="padding:2px 6px;border-radius:4px;background:rgba(168,85,247,0.16);border:1px solid rgba(168,85,247,0.4);color:#d8b4fe;">${escHtml(obs.sourceType || 'YOUTUBE_LIVESTREAM_CAPTURE')}</span>
+            <span style="padding:2px 6px;border-radius:4px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;">${escHtml(obs.recognizedPlatform)}</span>
+            <span style="padding:2px 6px;border-radius:4px;background:rgba(245,215,110,0.14);border:1px solid rgba(245,215,110,0.4);color:#f5d76e;">${escHtml(obs.eventType)}</span>
+            <span style="padding:2px 6px;border-radius:4px;background:rgba(148,163,184,0.14);color:#e2e8f0;">Inst: ${escHtml(obs.instrumentIdentity || 'UNKNOWN')} (${Math.round((obs.instrumentConfidence || 0) * 100)}%)</span>
+            <span style="padding:2px 6px;border-radius:4px;background:rgba(148,163,184,0.14);color:#cbd5e1;">Conf: ${Math.round((obs.confidence || 0) * 100)}%</span>
+          </div>
+          <span style="color:#94a3b8;">${escHtml(fmtTimeShort(obs.observationTimestampIso))} · Src: ${escHtml(obs.sourceId)}</span>
+        </div>
+
+        <div style="font-size:11.5px;color:#f8fafc;margin-bottom:7px;line-height:1.45;">${escHtml(obs.eventDescription)}</div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;font-family:monospace;font-size:10px;margin-bottom:7px;">
+          <div style="padding:6px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.5);">
+            <div style="color:#94a3b8;font-size:9px;">VISIBLE PRICE &amp; ORDER-BOOK LIQUIDITY</div>
+            <div style="color:#f1f5f9;">Price: ${price.currentPriceUsd !== null && price.currentPriceUsd !== undefined ? '$' + escHtml(price.currentPriceUsd) : 'Unreadable (null)'} · Axis: ${escHtml(price.priceScaleSummary || 'N/A')}</div>
+            <div style="color:#94a3b8;">Bids: ${(liq.bidZones || []).length} · Asks: ${(liq.askZones || []).length} · Change: ${escHtml(liq.restingLiquidityChange || 'NONE_OBSERVED')}</div>
+            ${liq.bidAskImbalanceNote ? `<div style="color:#7dd3fc;">Bid/Ask Imbalance: ${escHtml(liq.bidAskImbalanceNote)}</div>` : ''}
+            ${liq.largeLiquidityMovementsNote ? `<div style="color:#fde68a;">Large Movements: ${escHtml(liq.largeLiquidityMovementsNote)}</div>` : ''}
+            ${liq.absorptionOrExecutionNote ? `<div style="color:#d8b4fe;">Absorption / Execution: ${escHtml(liq.absorptionOrExecutionNote)}</div>` : ''}
+          </div>
+          <div style="padding:6px;border-radius:5px;background:rgba(15,23,42,0.8);border:1px solid rgba(51,65,85,0.5);">
+            <div style="color:#94a3b8;font-size:9px;">UNCERTAINTY, EVIDENCE &amp; PROVENANCE</div>
+            <div style="color:#fde68a;">${escHtml(obs.uncertainty)}</div>
+            <div style="color:#94a3b8;">GDF Cross-Check: ${escHtml(obs.validationStatus)}</div>
+            <div style="color:#64748b;">Evidence: ${escHtml(obs.evidenceRef?.evidenceId || '—')} · SHA256: ${escHtml(String(obs.evidenceRef?.sha256Digest || '').slice(0, 16))}…</div>
+            ${obs.reviewedAtIso ? `<div style="color:#6ee7b7;">Reviewed: ${escHtml(fmtTimeShort(obs.reviewedAtIso))} by ${escHtml(obs.reviewedBy || 'operator')}</div>` : ''}
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:6px;font-size:10px;line-height:1.38;margin-bottom:7px;">
+          <div style="padding:6px;border-radius:5px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.28);">
+            <strong style="color:#6ee7b7;">1. Directly Observed Visual Info</strong>
+            <div>${(ep.directlyObservedVisual || []).length ? ep.directlyObservedVisual.map((x) => '• ' + escHtml(x)).join('<br>') : '—'}</div>
+          </div>
+          <div style="padding:6px;border-radius:5px;background:rgba(245,158,11,0.06);border:1px solid rgba(245,158,11,0.28);">
+            <strong style="color:#fcd34d;">2. AI Interpretation</strong>
+            <div>${(ep.inferredMarketInterpretation || []).length ? ep.inferredMarketInterpretation.map((x) => '• ' + escHtml(x)).join('<br>') : 'None inferred'}</div>
+          </div>
+          <div style="padding:6px;border-radius:5px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.28);">
+            <strong style="color:#7dd3fc;">3. Mathematical Inference (GDF)</strong>
+            <div>${mathInf.map((x) => '• ' + escHtml(x)).join('<br>')}</div>
+          </div>
+          <div style="padding:6px;border-radius:5px;background:rgba(244,63,94,0.06);border:1px solid rgba(244,63,94,0.28);">
+            <strong style="color:#fda4af;">4. Unknown / Unavailable Info</strong>
+            <div>${unknownInfo.map((x) => '• ' + escHtml(x)).join('<br>')}</div>
+          </div>
+        </div>
+
+        ${
+          showReviewButtons && reviewStatus === 'PENDING_REVIEW'
+            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px;border-top:1px solid rgba(148,163,184,0.16);">
+                <button type="button" data-vofi-review-obs="${escHtml(obs.observationId)}" data-vofi-review-decision="APPROVED" data-vofi-approve-source="true" style="padding:6px 11px;border-radius:5px;border:1px solid rgba(16,185,129,0.7);background:rgba(16,185,129,0.22);color:#6ee7b7;font-weight:800;font-size:10.5px;cursor:pointer;">✓ Approve Source &amp; Send to GDF Ingestion Gateway</button>
+                <button type="button" data-vofi-review-obs="${escHtml(obs.observationId)}" data-vofi-review-decision="REJECTED" style="padding:6px 11px;border-radius:5px;border:1px solid rgba(244,63,94,0.6);background:rgba(244,63,94,0.16);color:#fda4af;font-weight:800;font-size:10.5px;cursor:pointer;">✕ Reject Observation</button>
+                <span style="font-size:9.5px;color:#94a3b8;">Isolated until explicitly approved. Never auto-promotes into GDF scientific models.</span>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  function renderPendingAndGatewaySectionHtml(maxItems = 8) {
+    const snap = state.snapshot;
+    const pending = snap?.pendingObservations || [];
+    const gateway = snap?.gdfVisualIngestionGateway || {
+      gatewayName: 'GDF_VISUAL_RESEARCH_INGESTION_GATEWAY',
+      pendingReviewCount: pending.length,
+      approvedIngestedCount: 0,
+      rejectedCount: 0,
+      autoPromotedToScientificModels: false,
+      productionMathMutated: false,
+      records: [],
+    };
+    const gwRecords = gateway.records || [];
+
+    return `
+      <div style="padding:12px;border-radius:8px;background:rgba(10,18,34,0.92);border:1px solid rgba(245,158,11,0.38);margin-top:12px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <div style="font-weight:800;color:#fde68a;font-size:12px;">
+              Pending Visual Observations Isolation Area (${pending.length} Awaiting Explicit Review)
+            </div>
+            <div style="font-size:10px;color:#94a3b8;">
+              Every screen-derived Gemini Live observation starts isolated in <code>PENDING_REVIEW</code>. Approve explicitly to transfer into <code>GDF_VISUAL_RESEARCH_INGESTION_GATEWAY</code>, or Reject to permanently exclude.
+            </div>
+          </div>
+          <div style="font-family:monospace;font-size:10px;color:#cbd5e1;">
+            Pending: <b style="color:#fbbf24;">${gateway.pendingReviewCount}</b> · Approved Gateway: <b style="color:#6ee7b7;">${gateway.approvedIngestedCount}</b> · Rejected: <b style="color:#fca5a5;">${gateway.rejectedCount}</b>
+          </div>
+        </div>
+        ${
+          pending.length === 0
+            ? `<div style="padding:10px;border-radius:6px;background:rgba(15,23,42,0.7);color:#94a3b8;font-size:10.5px;">No pending visual observations waiting for review. Start Live Screen Capture above to acquire real Gemini Live observations.</div>`
+            : pending.slice(0, maxItems).map((o) => renderStructuredObservationCardHtml(o, true)).join('')
+        }
+      </div>
+
+      <div style="padding:12px;border-radius:8px;background:rgba(10,18,34,0.92);border:1px solid rgba(16,185,129,0.42);margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <div style="font-weight:800;color:#6ee7b7;font-size:12px;">
+              Designated GDF Visual Research Ingestion Gateway (<code>${escHtml(gateway.gatewayName)}</code>)
+            </div>
+            <div style="font-size:10px;color:#94a3b8;">
+              Contains ONLY user-approved visual observations with full provenance &amp; timestamps. <code>autoPromotedToScientificModels = ${String(gateway.autoPromotedToScientificModels)}</code> · <code>productionMathMutated = ${String(gateway.productionMathMutated)}</code>.
+            </div>
+          </div>
+          <span style="padding:3px 8px;border-radius:4px;font-family:monospace;font-size:10px;font-weight:800;background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#6ee7b7;">
+            ${gateway.approvedIngestedCount} APPROVED RECORD(S)
+          </span>
+        </div>
+        ${
+          gwRecords.length === 0
+            ? `<div style="padding:10px;border-radius:6px;background:rgba(15,23,42,0.7);color:#94a3b8;font-size:10.5px;">No observations have been explicitly approved into the Designated GDF Visual Research Ingestion Gateway yet.</div>`
+            : `<div style="display:grid;gap:6px;max-height:320px;overflow-y:auto;">
+                ${gwRecords
+                  .slice(0, maxItems)
+                  .map(
+                    (rec) => `
+                  <div style="padding:8px 10px;border-radius:6px;background:rgba(15,23,42,0.85);border-left:3px solid #10b981;font-size:10.5px;">
+                    <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-family:monospace;font-size:9.5px;color:#94a3b8;">
+                      <span><b style="color:#6ee7b7;">${escHtml(rec.gatewayRecordId)}</b> · ${escHtml(rec.sourceType)} · ${escHtml(rec.observation?.eventType || '')} · Inst: ${escHtml(rec.observation?.instrumentIdentity || 'UNKNOWN')}</span>
+                      <span>Approved: ${escHtml(fmtTimeShort(rec.approvedAtIso))} by ${escHtml(rec.approvedBy)}</span>
+                    </div>
+                    <div style="color:#f1f5f9;margin-top:3px;">${escHtml(rec.observation?.eventDescription || '')}</div>
+                    <div style="font-family:monospace;font-size:9px;color:#64748b;margin-top:3px;">
+                      Source: ${escHtml(rec.sourceId)} · Evidence SHA256: ${escHtml(String(rec.observation?.evidenceRef?.sha256Digest || '').slice(0, 16))}… · Auto-Promoted: false · Production Math Mutated: false
+                    </div>
+                  </div>`,
+                  )
+                  .join('')}
+              </div>`
+        }
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // TAB 1: LIVE SCREEN CAPTURE & LIVESTREAM OBSERVATORY
   // =========================================================================
   function renderObservatoryTab() {
     const sources = (state.snapshot?.sources || []).filter((s) => s.enabled);
@@ -1336,8 +2333,10 @@
 
     if (!activeSrc) {
       return `
-        <div style="padding:16px;border-radius:8px;background:rgba(15,23,42,0.65);border:1px dashed rgba(148,163,184,0.3);color:#94a3b8;text-align:center;">
-          No enabled YouTube streams available. Register and approve a YouTube Bookmap livestream in <b>1. Source Manager</b>.
+        ${renderPanel14LiveScreenConsoleHtml()}
+        ${renderPendingAndGatewaySectionHtml(5)}
+        <div style="padding:14px;border-radius:8px;background:rgba(15,23,42,0.65);border:1px dashed rgba(148,163,184,0.3);color:#94a3b8;text-align:center;">
+          You can start Desktop Live Screen Capture directly above (a screen-capture source will be registered automatically), or register a YouTube Bookmap livestream in <b>2. Source Manager</b>.
         </div>`;
     }
 
@@ -1345,6 +2344,8 @@
     const playersToShow = monitoredGrid.length > 0 ? monitoredGrid : activeSrc.embedUrl ? [activeSrc] : [];
 
     return `
+      ${renderPanel14LiveScreenConsoleHtml()}
+      ${renderPendingAndGatewaySectionHtml(4)}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
         <label style="font-size:11px;color:#94a3b8;font-weight:700;">Active Observed Stream:</label>
         <select id="vofiObsSourceSelect" style="flex:1;min-width:220px;padding:6px 9px;border-radius:5px;border:1px solid rgba(56,189,248,0.45);background:#070f1d;color:#f1f5f9;font-size:11px;">
@@ -1357,6 +2358,13 @@
             )
             .join('')}
         </select>
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#cbd5e1;">
+          <span>Embed:</span>
+          <select id="vofiObsEmbedModeSelect" style="padding:5px 7px;border-radius:5px;border:1px solid rgba(56,189,248,0.45);background:#070f1d;color:#f1f5f9;font-size:10.5px;">
+            <option value="standard" ${(window.gdfYouTubeEmbedHelper?.getMode?.() || 'standard') === 'standard' ? 'selected' : ''}>Standard (youtube.com)</option>
+            <option value="nocookie" ${(window.gdfYouTubeEmbedHelper?.getMode?.() || 'standard') === 'nocookie' ? 'selected' : ''}>Privacy (nocookie)</option>
+          </select>
+        </label>
         ${
           activeSrc.approvalStatus !== 'APPROVED'
             ? `<button type="button" data-vofi-approve="${escHtml(activeSrc.sourceId)}" style="padding:6px 10px;border-radius:5px;border:1px solid rgba(16,185,129,0.65);background:rgba(16,185,129,0.22);color:#6ee7b7;font-size:11px;font-weight:800;cursor:pointer;">✓ Approve Now</button>`
@@ -1381,13 +2389,15 @@
               <div id="vofi-yt-player-${escHtml(ps.sourceId)}" style="width:100%;height:100%;"></div>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:7px;flex-wrap:wrap;">
-              <div style="display:flex;gap:5px;">
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
                 <button type="button" data-vofi-yt-play="${escHtml(ps.sourceId)}" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.16);color:#e0f2fe;font-size:10px;cursor:pointer;">▶ Play</button>
                 <button type="button" data-vofi-yt-pause="${escHtml(ps.sourceId)}" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;cursor:pointer;">⏸ Pause</button>
                 <button type="button" data-vofi-yt-mute="${escHtml(ps.sourceId)}" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;cursor:pointer;">🔇 Mute</button>
+                <button type="button" data-vofi-yt-open-external="${escHtml(ps.youtubeVideoId || '')}" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:10px;font-weight:700;cursor:pointer;">Open on YouTube ↗</button>
+                <button type="button" data-vofi-yt-diag="${escHtml(ps.youtubeVideoId || '')}" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(245,215,110,0.45);background:rgba(245,215,110,0.12);color:#fde68a;font-size:10px;cursor:pointer;">A/B Embed Test</button>
               </div>
               <span style="font-family:monospace;font-size:9.5px;color:#94a3b8;">
-                Player: ${escHtml(ps.playerState?.playerStatus || 'UNLOADED')} · Frames: ${ps.diagnostics?.framesIngested || 0}
+                Player: ${escHtml(ps.playerState?.playerStatus || 'UNLOADED')} (${escHtml(window.gdfYouTubeEmbedHelper?.getMode?.() || 'standard')}) · Frames: ${ps.diagnostics?.framesIngested || 0}
               </span>
             </div>
           </div>`,
@@ -1498,6 +2508,7 @@
     const streamObs = (snap?.recentObservations || []).filter((o) => o.sourceId === activeId).slice(0, 12);
 
     return `
+      ${renderPendingAndGatewaySectionHtml(12)}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
         <label style="font-size:11px;color:#94a3b8;font-weight:700;">Inspect Stream:</label>
         <select id="vofiIntelSourceSelect" style="flex:1;min-width:220px;padding:6px 9px;border-radius:5px;border:1px solid rgba(56,189,248,0.45);background:#070f1d;color:#f1f5f9;font-size:11px;">
@@ -1850,6 +2861,7 @@
     const sr = state.snapshot?.scientificResearch;
     if (!sr) return `<div style="color:#94a3b8;">Scientific research summary unavailable.</div>`;
     return `
+      ${renderPendingAndGatewaySectionHtml(12)}
       <div style="padding:12px;border-radius:8px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.38);margin-bottom:12px;">
         <div style="font-weight:800;color:#6ee7b7;font-size:12px;margin-bottom:4px;">
           STRICT OBSERVATION-ONLY SCIENTIFIC INTEGRATION (productionMathMutated = ${String(sr.productionMathMutated)})
@@ -1927,6 +2939,11 @@
         videoEl.srcObject = state.captureStream;
         videoEl.play().catch(() => {});
       }
+      const livePreview = document.getElementById('vofiP14LivePreviewVideo');
+      if (livePreview && state.liveCaptureStream) {
+        livePreview.srcObject = state.liveCaptureStream;
+        livePreview.play().catch(() => {});
+      }
     }
 
     if (state.activeTab === 'intelligence') {
@@ -1951,12 +2968,13 @@
         const declaredInstrument = document.getElementById('vofiRegInstrument')?.value?.trim() || null;
         const preferredPlatformProfile = document.getElementById('vofiRegProfile')?.value || 'BOOKMAP';
         const samplingIntervalMs = Number(document.getElementById('vofiRegInterval')?.value || 3000);
-        if (!input) {
-          setStatus('Enter a valid YouTube livestream URL, video ID, or channel URL.', true);
+        const urlCheck = validateYouTubeInputClient(input);
+        if (!urlCheck.valid) {
+          setStatus(urlCheck.error, true);
           return;
         }
         try {
-          setStatus('Validating YouTube source and fetching official metadata...', false);
+          setStatus('Confirming operator session, validating YouTube source, and fetching metadata...', false);
           const res = await apiJson('/api/vofi/sources/register', {
             method: 'POST',
             body: JSON.stringify({
@@ -1970,13 +2988,21 @@
           state.snapshot = res.snapshot;
           state.activeObservatorySourceId = res.source.sourceId;
           setStatus(
-            `Registered "${displaySourceName(res.source)}" (${res.source.metadata?.provenance}). Approve it to begin observation.`,
+            `Registered "${displaySourceName(res.source)}" (ID: ${res.source.sourceId}, ${res.source.metadata?.provenance}). Approve it to begin observation.`,
             false,
           );
           updateHeaderPill();
           render();
+          if (typeof window.gdfVofiRefreshLiveDock === 'function') {
+            window.gdfVofiRefreshLiveDock();
+          }
         } catch (err) {
-          setStatus(`Registration failed: ${err.message}`, true);
+          setStatus(
+            `Registration failed: ${err.message}`,
+            true,
+            Boolean(err.isNonJsonTransport),
+            Boolean(err.requiresReauth),
+          );
         }
       });
     }
@@ -2124,6 +3150,17 @@
         render();
       });
     }
+    const embedModeSel = document.getElementById('vofiObsEmbedModeSelect');
+    if (embedModeSel) {
+      embedModeSel.addEventListener('change', (e) => {
+        const nextMode = e.target.value === 'nocookie' ? 'nocookie' : 'standard';
+        if (window.gdfYouTubeEmbedHelper && typeof window.gdfYouTubeEmbedHelper.setMode === 'function') {
+          window.gdfYouTubeEmbedHelper.setMode(nextMode);
+        } else {
+          render();
+        }
+      });
+    }
     area.querySelectorAll('[data-vofi-yt-play]').forEach((b) =>
       b.addEventListener('click', () => YouTubePlayerManager.invoke(b.getAttribute('data-vofi-yt-play'), 'playVideo')),
     );
@@ -2133,8 +3170,60 @@
     area.querySelectorAll('[data-vofi-yt-mute]').forEach((b) =>
       b.addEventListener('click', () => YouTubePlayerManager.invoke(b.getAttribute('data-vofi-yt-mute'), 'mute')),
     );
+    area.querySelectorAll('[data-vofi-yt-open-external]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const vid = b.getAttribute('data-vofi-yt-open-external');
+        if (vid && window.gdfYouTubeEmbedHelper?.openExternalYouTube) {
+          window.gdfYouTubeEmbedHelper.openExternalYouTube(vid);
+          setStatus(
+            'Opened YouTube livestream in your external browser. Click "Start Live Screen Capture & Gemini Live" above to capture that browser window directly.',
+            false,
+          );
+        }
+      }),
+    );
+    area.querySelectorAll('[data-vofi-yt-diag]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const vid = b.getAttribute('data-vofi-yt-diag');
+        const qs = vid ? `?videoId=${encodeURIComponent(vid)}` : '';
+        const a = document.createElement('a');
+        a.href = `/vofi-youtube-embed-diagnostic.html${qs}`;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }),
+    );
 
-    // Screen capture controls & settings
+    // Panel 14 Native Desktop Live Screen Capture + Gemini Live controls
+    document.getElementById('vofiP14BtnLiveStart')?.addEventListener('click', startPanel14LiveScreenCapture);
+    document.getElementById('vofiP14BtnLivePause')?.addEventListener('click', pausePanel14LiveScreenCapture);
+    document.getElementById('vofiP14BtnLiveResume')?.addEventListener('click', resumePanel14LiveScreenCapture);
+    document.getElementById('vofiP14BtnLiveStop')?.addEventListener('click', () => stopPanel14LiveScreenCapture(true));
+    document.getElementById('vofiP14SurfacePrefSel')?.addEventListener('change', (e) => {
+      state.liveSurfacePreference = e.target.value || 'any';
+    });
+    document.getElementById('vofiP14LiveIntervalSel')?.addEventListener('change', (e) => {
+      const nextMs = Math.max(1000, Math.min(15000, Number(e.target.value) || 2000));
+      state.liveIntervalMs = nextMs;
+      if (state.liveCaptureTimer && state.liveCaptureState === 'ACTIVE' && state.liveGeminiState === 'CONNECTED') {
+        clearInterval(state.liveCaptureTimer);
+        state.liveCaptureTimer = setInterval(() => sendOnePanel14LiveFrame(false), nextMs);
+      }
+    });
+
+    // Pending Observations Approve / Reject review handlers
+    area.querySelectorAll('[data-vofi-review-obs]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const obsId = btn.getAttribute('data-vofi-review-obs');
+        const decision = btn.getAttribute('data-vofi-review-decision');
+        const approveSourceIfNeeded = btn.getAttribute('data-vofi-approve-source') === 'true';
+        reviewGeminiLiveObservation(obsId, decision, approveSourceIfNeeded);
+      });
+    });
+
+    // Screen capture controls & settings (CV Snapshot path)
     document.getElementById('vofiBtnStartScreenCapture')?.addEventListener('click', startAuthorizedScreenCapture);
     document.getElementById('vofiBtnStopScreenCapture')?.addEventListener('click', () => stopAuthorizedScreenCapture(true));
     document.getElementById('vofiBtnCaptureNow')?.addEventListener('click', captureAndIngestOneScreenFrame);
@@ -2238,10 +3327,52 @@
     if (header) {
       header.addEventListener('click', () => {
         setTimeout(() => {
-          if (!state.snapshot) fetchSnapshot(false);
+          const panel = document.getElementById('panelVofiYouTubeObservatory');
+          const isOpen = Boolean(panel && panel.classList.contains('open'));
+          if (isOpen) {
+            if (!state.snapshot) fetchSnapshot(false);
+          } else {
+            // Release all active capture tracks cleanly when Panel 14 collapses
+            if (state.liveCaptureStream || state.liveWs) {
+              stopPanel14LiveScreenCapture(false);
+            }
+            if (state.captureStream) {
+              stopAuthorizedScreenCapture(false);
+            }
+          }
         }, 120);
       });
     }
+
+    // Release all active browser/desktop media tracks & WebSocket on page navigation/unload or Electron shutdown
+    const releaseAllMediaOnUnload = () => {
+      if (state.liveCaptureStream || state.liveWs) {
+        stopPanel14LiveScreenCapture(false);
+      }
+      if (state.captureStream) {
+        stopAuthorizedScreenCapture(false);
+      }
+    };
+    window.addEventListener('beforeunload', releaseAllMediaOnUnload);
+    window.addEventListener('pagehide', releaseAllMediaOnUnload);
+
+    window.addEventListener('gdf:youtube-embed-mode-changed', () => {
+      if (state.activeTab === 'observatory' && state.snapshot) {
+        render();
+      }
+    });
+
+    if (window.gdfDesktop && typeof window.gdfDesktop.onForceStopCapture === 'function') {
+      window.gdfDesktop.onForceStopCapture((reason) => {
+        if (state.liveCaptureStream || state.liveWs) {
+          stopPanel14LiveScreenCapture(true, `Desktop capture stopped (${reason}).`);
+        }
+        if (state.captureStream) {
+          stopAuthorizedScreenCapture(false);
+        }
+      });
+    }
+
     window.gdfVofiRefreshObservatory = () => fetchSnapshot(false);
   }
 

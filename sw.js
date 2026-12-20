@@ -1,4 +1,4 @@
-const SW_RELEASE_VERSION = '2026.12.18-v82.0-GeminiLiveVisualIntelligence';
+const SW_RELEASE_VERSION = '2026.12.20-v85.0-WindowsDesktopAndYouTubeEmbedFix';
 let ACTIVE_CACHE_NAME = `gdf-quant-${SW_RELEASE_VERSION}`;
 
 const REQUIRED_STATIC_ASSETS = [
@@ -9,6 +9,7 @@ const REQUIRED_STATIC_ASSETS = [
 
 const OPTIONAL_STATIC_ASSETS = [
   '/manifest.webmanifest',
+  '/js/gdfDesktopBridge.js',
   '/js/vofiYouTubeObservatory.js',
   '/js/vofiGeminiLiveDock.js',
 ];

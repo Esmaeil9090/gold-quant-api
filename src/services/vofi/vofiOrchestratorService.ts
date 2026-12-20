@@ -18,14 +18,18 @@ import type { Candle } from '../../contracts/quantContracts.js';
 import type {
   VofiApprovalStatus,
   VofiCaptureMethod,
+  VofiCaptureSurfaceType,
   VofiEightStageStatuses,
   VofiEvidenceReference,
   VofiExternalVisualObservationLayerSnapshot,
+  VofiGdfIngestionGatewayRecord,
+  VofiGdfVisualIngestionGatewaySnapshot,
   VofiGeminiLiveConnectionState,
   VofiGeminiLiveStructuredObservation,
   VofiHistoricalSession,
   VofiLatestFrameSnapshot,
   VofiNormalizedObservation,
+  VofiObservationReviewStatus,
   VofiObservatorySnapshot,
   VofiOperationalStage,
   VofiOperationalStageState,
@@ -79,6 +83,7 @@ interface PersistedVofiStore {
   sources: VofiYouTubeSource[];
   observations: VofiNormalizedObservation[];
   geminiLiveObservations?: VofiGeminiLiveStructuredObservation[];
+  gdfIngestionGatewayRecords?: VofiGdfIngestionGatewayRecord[];
   quarantinedObservations?: VofiQuarantinedObservation[];
   historicalSessions: VofiHistoricalSession[];
   evidenceArchive: VofiEvidenceReference[];
@@ -182,6 +187,7 @@ export class VofiOrchestratorService {
   private readonly sources = new Map<string, VofiYouTubeSource>();
   private readonly observations: VofiNormalizedObservation[] = [];
   private readonly geminiLiveObservations: VofiGeminiLiveStructuredObservation[] = [];
+  private readonly gdfIngestionGatewayRecords: VofiGdfIngestionGatewayRecord[] = [];
   private readonly quarantinedObservations: VofiQuarantinedObservation[] = [];
   private readonly historicalSessions = new Map<string, VofiHistoricalSession>();
   private readonly evidenceArchive: VofiEvidenceReference[] = [];
@@ -192,6 +198,7 @@ export class VofiOrchestratorService {
   private readonly storeFilePath: string;
   private readonly jsonlFilePath: string;
   private readonly liveJsonlFilePath: string;
+  private readonly gatewayJsonlFilePath: string;
   private readonly persistEnabled: boolean;
 
   constructor(options?: { customDataDir?: string; persistEnabled?: boolean }) {
@@ -205,6 +212,7 @@ export class VofiOrchestratorService {
     this.storeFilePath = path.resolve(baseDir, 'vofi_store.json');
     this.jsonlFilePath = path.resolve(baseDir, 'vofi_observations.jsonl');
     this.liveJsonlFilePath = path.resolve(baseDir, 'vofi_gemini_live_observations.jsonl');
+    this.gatewayJsonlFilePath = path.resolve(baseDir, 'vofi_ingestion_gateway.jsonl');
     if (this.persistEnabled) {
       this.loadFromDisk();
     }
@@ -219,8 +227,27 @@ export class VofiOrchestratorService {
         this.observations.push(...parsed.observations.slice(-this.limits.maxStoredObservations));
       }
       if (Array.isArray(parsed.geminiLiveObservations)) {
-        this.geminiLiveObservations.push(
-          ...parsed.geminiLiveObservations.slice(-this.limits.maxStoredObservations),
+        for (const rawObs of parsed.geminiLiveObservations.slice(-this.limits.maxStoredObservations)) {
+          const obs = { ...rawObs } as VofiGeminiLiveStructuredObservation;
+          if (!obs.sourceType) {
+            obs.sourceType = obs.youtubeVideoId
+              ? 'YOUTUBE_LIVESTREAM_CAPTURE'
+              : 'DESKTOP_SCREEN_CAPTURE';
+          }
+          if (!obs.reviewStatus) {
+            obs.reviewStatus = obs.ingestedToGdfGateway ? 'APPROVED' : 'PENDING_REVIEW';
+          }
+          if (obs.reviewedAtIso === undefined) obs.reviewedAtIso = null;
+          if (obs.reviewedBy === undefined) obs.reviewedBy = null;
+          if (obs.reviewReason === undefined) obs.reviewReason = null;
+          if (typeof obs.ingestedToGdfGateway !== 'boolean') obs.ingestedToGdfGateway = false;
+          if (obs.ingestedToGdfGatewayAtIso === undefined) obs.ingestedToGdfGatewayAtIso = null;
+          this.geminiLiveObservations.push(obs);
+        }
+      }
+      if (Array.isArray(parsed.gdfIngestionGatewayRecords)) {
+        this.gdfIngestionGatewayRecords.push(
+          ...parsed.gdfIngestionGatewayRecords.slice(-this.limits.maxStoredObservations),
         );
       }
       if (Array.isArray(parsed.quarantinedObservations)) {
@@ -296,6 +323,7 @@ export class VofiOrchestratorService {
         sources: Array.from(this.sources.values()),
         observations: this.observations.slice(-this.limits.maxStoredObservations),
         geminiLiveObservations: this.geminiLiveObservations.slice(-this.limits.maxStoredObservations),
+        gdfIngestionGatewayRecords: this.gdfIngestionGatewayRecords.slice(-this.limits.maxStoredObservations),
         quarantinedObservations: this.quarantinedObservations.slice(-500),
         historicalSessions: Array.from(this.historicalSessions.values()),
         evidenceArchive: this.evidenceArchive.slice(-this.limits.maxRetainedEvidenceFiles),
@@ -313,6 +341,15 @@ export class VofiOrchestratorService {
     if (!this.persistEnabled) return;
     try {
       fs.appendFileSync(this.liveJsonlFilePath, JSON.stringify(item) + '\n', 'utf8');
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  private appendGatewayRecordJsonl(item: VofiGdfIngestionGatewayRecord): void {
+    if (!this.persistEnabled) return;
+    try {
+      fs.appendFileSync(this.gatewayJsonlFilePath, JSON.stringify(item) + '\n', 'utf8');
     } catch {
       // Non-fatal
     }
@@ -732,6 +769,146 @@ export class VofiOrchestratorService {
         lastProcessingLatencyMs: null,
         avgProcessingLatencyMs: null,
         estimatedVideoDelaySec: null,
+        reconnectAttempts: 0,
+        lastError: null,
+        isolatedFailureActive: false,
+        queueDepth: 0,
+        geminiLiveState: 'DISCONNECTED',
+        geminiLiveFramesSent: 0,
+        geminiLiveFramesDropped: 0,
+        geminiLiveObservationsAccepted: 0,
+        geminiLiveObservationsQuarantined: 0,
+        geminiLiveLastObservationAtIso: null,
+      },
+      playerState: {
+        playerStatus: 'UNLOADED',
+        playbackPositionSec: null,
+        lastPlayerError: null,
+        updatedAtIso: nowIso,
+      },
+      createdAtIso: nowIso,
+      updatedAtIso: nowIso,
+    };
+
+    this.recomputeSourceVisibility(src);
+    this.sources.set(src.sourceId, src);
+    this.saveToDisk();
+    return src;
+  }
+
+  /**
+   * Registers an explicit user-authorized Desktop Live Screen / Tab / Window Capture source
+   * for Panel 14 (`navigator.mediaDevices.getDisplayMedia()`).
+   * CRITICAL INVARIANT: `researchApproved` ALWAYS defaults to `false` (OFF), and all captured
+   * observations remain isolated in `PENDING_REVIEW` until explicitly approved by the user.
+   */
+  public registerDesktopScreenCaptureSource(req: {
+    customName?: string | null;
+    displaySurface?: 'browser' | 'window' | 'monitor' | 'unknown';
+    declaredInstrument?: string | null;
+    declaredVenue?: string | null;
+    preferredPlatformProfile?: VofiPlatformProfileId | 'AUTO';
+    samplingIntervalMs?: number;
+    actor?: string;
+  }): VofiYouTubeSource {
+    const nowIso = new Date().toISOString();
+    const surface = req.displaySurface || 'browser';
+    const surfaceLabel =
+      surface === 'browser'
+        ? 'Browser Tab'
+        : surface === 'window'
+          ? 'Browser Window'
+          : surface === 'monitor'
+            ? 'Entire Screen'
+            : 'Desktop Display';
+    const cleanName =
+      typeof req.customName === 'string' && req.customName.trim().length > 0
+        ? req.customName.trim().slice(0, 80)
+        : `Desktop Screen Capture (${surfaceLabel})`;
+    const samplingIntervalMs = Math.max(
+      1000,
+      Math.min(30_000, Math.round(Number(req.samplingIntervalMs ?? 2000)) || 2000),
+    );
+    const sourceId = makeId('vofi_scr');
+    const src: VofiYouTubeSource = {
+      sourceId,
+      customName: cleanName,
+      enabled: true,
+      selectedForMonitoring: true,
+      samplingIntervalMs,
+      sourceKind: 'DESKTOP_SCREEN_CAPTURE',
+      youtubeVideoId: null,
+      channelId: null,
+      sourceUrl: `desktop-capture://${surface}/${sourceId}`,
+      embedUrl: null,
+      collectionName: 'Desktop Live Screen Capture',
+      priority: 1,
+      approvalStatus: 'APPROVED',
+      approvedAtIso: nowIso,
+      approvedBy: String(req.actor || 'desktop_operator').slice(0, 48),
+      // CRITICAL: Research contribution ALWAYS defaults to OFF (false)
+      researchApproved: false,
+      researchApprovedAtIso: null,
+      researchApprovalHistory: [],
+      declaredInstrument: req.declaredInstrument?.trim().slice(0, 32) || 'XAUUSD / GC',
+      declaredVenue: req.declaredVenue?.trim().slice(0, 32) || null,
+      preferredPlatformProfile: req.preferredPlatformProfile ?? 'AUTO',
+      runState: 'STOPPED',
+      visibilityState: 'METADATA_ONLY',
+      operationalStage: {
+        currentStage: 'REGISTERED_IDLE',
+        stageNumber: 0,
+        stages: {
+          playerEmbedded: false,
+          videoPlaying: false,
+          visualAcquisitionActive: false,
+          frameProcessingSuccessful: false,
+          observationsValidated: false,
+        },
+        stageLimitationNote: '',
+      },
+      eightStageStatuses: {
+        playerReady: false,
+        screenCaptureAuthorized: false,
+        frameAcquisitionActive: false,
+        geminiSessionConnected: false,
+        frameAnalysisSuccessful: false,
+        observationReceived: false,
+        researchApproved: false,
+        validationPassed: false,
+      },
+      captureMethod: 'AUTHORIZED_BROWSER_SCREEN_CAPTURE',
+      playbackAvailable: false,
+      visualAnalysisAvailable: false,
+      acquisitionLimitationReason: 'Awaiting user-authorized MediaStream frames.',
+      metadata: {
+        title: cleanName,
+        channelTitle: `Desktop ${surfaceLabel} (getDisplayMedia)`,
+        channelId: null,
+        channelUrl: null,
+        thumbnailUrl: null,
+        publishedAtIso: nowIso,
+        liveBroadcastStatus: 'LIVE',
+        actualStartTimeIso: nowIso,
+        scheduledStartTimeIso: null,
+        concurrentViewers: null,
+        liveChatId: null,
+        liveChatAvailable: false,
+        durationSec: null,
+        provenance: 'USER_REGISTERED_UNVERIFIED',
+        metadataFetchedAtIso: nowIso,
+        unavailableFields: ['youtubeVideoId (direct desktop screen capture)'],
+        titleKeywordMatchOnly: false,
+        trustWarningEn:
+          'User-authorized desktop screen/tab/window capture. Observations remain isolated in Pending Review until explicitly approved for GDF research.',
+      },
+      diagnostics: {
+        framesIngested: 0,
+        framesFailed: 0,
+        lastFrameAtIso: null,
+        lastProcessingLatencyMs: null,
+        avgProcessingLatencyMs: null,
+        estimatedVideoDelaySec: 0,
         reconnectAttempts: 0,
         lastError: null,
         isolatedFailureActive: false,
@@ -1712,6 +1889,7 @@ export class VofiOrchestratorService {
    */
   public ingestGeminiLiveObservation(params: {
     sourceId: string;
+    sourceType?: VofiCaptureSurfaceType;
     validated: ValidatedGeminiLivePayload;
     evidenceRef: VofiEvidenceReference;
     frameAcquisitionTimestampIso: string;
@@ -1725,6 +1903,9 @@ export class VofiOrchestratorService {
     const nowIso = new Date().toISOString();
     const observationId = makeId('vofi_live_obs');
     const instrumentIdentity = params.validated.instrumentIdentity || src.declaredInstrument || null;
+    const resolvedSourceType: VofiCaptureSurfaceType =
+      params.sourceType ||
+      (src.youtubeVideoId ? 'YOUTUBE_LIVESTREAM_CAPTURE' : 'DESKTOP_SCREEN_CAPTURE');
 
     // Build unified normalized observation so existing validation logic & timeline remain aligned
     const normalized: VofiNormalizedObservation = {
@@ -1796,10 +1977,28 @@ export class VofiOrchestratorService {
     // Independent GDF market-data validation (never self-referential)
     this.validateObservationAgainstIndependentGdfData(normalized, params.referenceGdfCandles);
 
+    // Explicitly separate Mathematical Inference (computed from GDF independent candles) from Visual Pixels & AI Interpretation
+    const mathematicalInference: string[] = [];
+    if (normalized.validationDetails.gdfReferencePriceUsd !== null) {
+      mathematicalInference.push(
+        `Independent GDF reference (${normalized.validationDetails.gdfInstrumentIdentity || 'GDF Waterfall'}): $${normalized.validationDetails.gdfReferencePriceUsd} (delta ${normalized.validationDetails.priceDeviationUsd !== null ? `${normalized.validationDetails.priceDeviationUsd >= 0 ? '+' : ''}$${normalized.validationDetails.priceDeviationUsd}` : 'N/A'} / ${normalized.validationDetails.priceDeviationPct ?? 'N/A'}%).`,
+      );
+      if (normalized.validationDetails.postEventForwardReturnBps !== null) {
+        mathematicalInference.push(
+          `Causal post-event forward return on subsequent GDF candle: ${normalized.validationDetails.postEventForwardReturnBps} bps (observation-only metric).`,
+        );
+      }
+    } else {
+      mathematicalInference.push(
+        'No mathematical cross-check computed: legible visual price axis or live GDF reference candle unavailable (strictly no fabricated math).',
+      );
+    }
+
     const researchApprovedAtIngestion = Boolean(src.researchApproved);
     const liveObs: VofiGeminiLiveStructuredObservation = {
       observationId,
       sourceId: src.sourceId,
+      sourceType: resolvedSourceType,
       sourceUrl: src.sourceUrl,
       youtubeVideoId: src.youtubeVideoId,
       instrumentIdentity,
@@ -1812,14 +2011,25 @@ export class VofiOrchestratorService {
       visibleLiquidityInfo: params.validated.visibleLiquidityInfo,
       estimatedQuantities: params.validated.estimatedQuantities,
       eventDescription: params.validated.eventDescription,
-      epistemicSeparation: params.validated.epistemicSeparation,
+      epistemicSeparation: {
+        ...params.validated.epistemicSeparation,
+        mathematicalInference,
+      },
       confidence: params.validated.confidence,
       uncertainty: params.validated.uncertainty,
       limitations: params.validated.limitations,
+      unreadableRegions: params.validated.unreadableRegions || [],
       evidenceRef: params.evidenceRef,
       schemaValidated: true,
       modelUsed: params.modelUsed,
       liveTranscriptSnippet: params.liveTranscriptSnippet,
+      // All screen-derived observations start isolated in PENDING_REVIEW until explicitly approved/rejected by user
+      reviewStatus: 'PENDING_REVIEW',
+      reviewedAtIso: null,
+      reviewedBy: null,
+      reviewReason: null,
+      ingestedToGdfGateway: false,
+      ingestedToGdfGatewayAtIso: null,
       researchApprovedAtIngestion,
       contributedToExternalLayer: researchApprovedAtIngestion,
       validationStatus: normalized.validationStatus,
@@ -1863,8 +2073,177 @@ export class VofiOrchestratorService {
   }
 
   /**
+   * Explicit user review workflow for isolated screen-derived observations (Approve or Reject).
+   * - APPROVED: Requires explicit source research approval (or operator confirmation to approve source & contribution together),
+   *   then routes the observation into the designated GDF Visual Research Ingestion Gateway with full provenance & zero auto-promotion.
+   * - REJECTED: Marks observation REJECTED and permanently excludes it from both the External Visual Layer and GDF Ingestion Gateway.
+   */
+  public reviewGeminiLiveObservation(params: {
+    observationId: string;
+    decision: Exclude<VofiObservationReviewStatus, 'PENDING_REVIEW'>;
+    actor?: string;
+    reason?: string;
+    approveSourceIfNeeded?: boolean;
+  }): {
+    observation: VofiGeminiLiveStructuredObservation;
+    source: VofiYouTubeSource;
+    gatewayRecord: VofiGdfIngestionGatewayRecord | null;
+    gatewaySnapshot: VofiGdfVisualIngestionGatewaySnapshot;
+  } {
+    const obs = this.geminiLiveObservations.find((o) => o.observationId === params.observationId);
+    if (!obs) {
+      throw new Error(`Visual observation "${params.observationId}" not found.`);
+    }
+    const src = this.sources.get(obs.sourceId);
+    if (!src) {
+      throw new Error(`Parent VOFI source "${obs.sourceId}" not found.`);
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = String(params.actor || 'gdf_operator').trim().slice(0, 64) || 'gdf_operator';
+    const reason =
+      String(params.reason || '').trim().slice(0, 240) ||
+      (params.decision === 'APPROVED'
+        ? 'Operator explicitly approved screen-derived observation for designated GDF Visual Research Ingestion Gateway.'
+        : 'Operator rejected screen-derived observation; excluded from GDF research pipeline.');
+
+    if (params.decision === 'REJECTED') {
+      obs.reviewStatus = 'REJECTED';
+      obs.reviewedAtIso = nowIso;
+      obs.reviewedBy = actor;
+      obs.reviewReason = reason;
+      obs.ingestedToGdfGateway = false;
+      obs.ingestedToGdfGatewayAtIso = null;
+      obs.contributedToExternalLayer = false;
+
+      // Remove from gateway records if previously approved and later rejected
+      for (let i = this.gdfIngestionGatewayRecords.length - 1; i >= 0; i--) {
+        if (this.gdfIngestionGatewayRecords[i].observationId === obs.observationId) {
+          this.gdfIngestionGatewayRecords.splice(i, 1);
+        }
+      }
+
+      this.recomputeSourceVisibility(src);
+      this.saveToDisk();
+      return {
+        observation: obs,
+        source: src,
+        gatewayRecord: null,
+        gatewaySnapshot: this.buildGdfVisualIngestionGatewaySnapshot(),
+      };
+    }
+
+    // APPROVED path: enforce explicit source approval + explicit contribution approval
+    if (!src.researchApproved) {
+      if (params.approveSourceIfNeeded) {
+        this.setSourceResearchApproval(
+          src.sourceId,
+          true,
+          actor,
+          `Explicitly approved source and observation ${obs.observationId} together for GDF Visual Research Ingestion Gateway.`,
+        );
+      } else {
+        throw new Error(
+          `Source "${src.customName || src.metadata.title}" is not yet approved for GDF research contribution. Approve the source first (or confirm source + observation approval).`,
+        );
+      }
+    }
+
+    obs.reviewStatus = 'APPROVED';
+    obs.reviewedAtIso = nowIso;
+    obs.reviewedBy = actor;
+    obs.reviewReason = reason;
+    obs.ingestedToGdfGateway = true;
+    obs.ingestedToGdfGatewayAtIso = nowIso;
+    obs.contributedToExternalLayer = true;
+
+    let gatewayRecord =
+      this.gdfIngestionGatewayRecords.find((r) => r.observationId === obs.observationId) ?? null;
+    if (!gatewayRecord) {
+      gatewayRecord = {
+        gatewayRecordId: makeId('gdf_vig'),
+        observationId: obs.observationId,
+        sourceId: src.sourceId,
+        sourceType: obs.sourceType,
+        sourceTitle: src.customName || src.metadata.title,
+        sourceUrl: src.sourceUrl,
+        observationTimestampIso: obs.observationTimestampIso,
+        frameAcquisitionTimestampIso: obs.frameAcquisitionTimestampIso,
+        approvedAtIso: nowIso,
+        approvedBy: actor,
+        approvalReason: reason,
+        recognizedPlatform: obs.recognizedPlatform,
+        instrumentIdentity: obs.instrumentIdentity,
+        eventType: obs.eventType,
+        confidence: obs.confidence,
+        uncertainty: obs.uncertainty,
+        observedPriceInfo: obs.observedPriceInfo,
+        visibleLiquidityInfo: obs.visibleLiquidityInfo,
+        epistemicSeparation: obs.epistemicSeparation,
+        evidenceRef: obs.evidenceRef,
+        validationStatus: obs.validationStatus,
+        productionMathMutated: false,
+        autoPromotedToScientificModels: false,
+      };
+      this.gdfIngestionGatewayRecords.push(gatewayRecord);
+      if (this.gdfIngestionGatewayRecords.length > this.limits.maxStoredObservations) {
+        this.gdfIngestionGatewayRecords.splice(
+          0,
+          this.gdfIngestionGatewayRecords.length - this.limits.maxStoredObservations,
+        );
+      }
+      this.appendGatewayRecordJsonl(gatewayRecord);
+    }
+
+    this.recomputeSourceVisibility(src);
+    this.saveToDisk();
+
+    return {
+      observation: obs,
+      source: src,
+      gatewayRecord,
+      gatewaySnapshot: this.buildGdfVisualIngestionGatewaySnapshot(),
+    };
+  }
+
+  public getPendingGeminiLiveObservations(): VofiGeminiLiveStructuredObservation[] {
+    return this.geminiLiveObservations
+      .filter((o) => o.reviewStatus === 'PENDING_REVIEW')
+      .slice(-120)
+      .reverse();
+  }
+
+  public buildGdfVisualIngestionGatewaySnapshot(): VofiGdfVisualIngestionGatewaySnapshot {
+    const approvedSourceSet = new Set(
+      Array.from(this.sources.values())
+        .filter((s) => Boolean(s.researchApproved))
+        .map((s) => s.sourceId),
+    );
+    const activeRecords = this.gdfIngestionGatewayRecords.filter((r) =>
+      approvedSourceSet.has(r.sourceId),
+    );
+    const pendingCount = this.geminiLiveObservations.filter(
+      (o) => o.reviewStatus === 'PENDING_REVIEW',
+    ).length;
+    const rejectedCount = this.geminiLiveObservations.filter(
+      (o) => o.reviewStatus === 'REJECTED',
+    ).length;
+
+    return {
+      gatewayName: 'GDF_VISUAL_RESEARCH_INGESTION_GATEWAY',
+      isolationPolicy: 'EXPLICIT_USER_APPROVAL_REQUIRED_NO_AUTO_PROMOTION',
+      productionMathMutated: false,
+      autoPromotedToScientificModels: false,
+      pendingCount,
+      approvedIngestedCount: activeRecords.length,
+      rejectedCount,
+      records: activeRecords.slice(-100).reverse(),
+    };
+  }
+
+  /**
    * Builds the strictly separated External Visual Observation Layer snapshot.
-   * ONLY sources with `researchApproved === true` contribute observations here.
+   * ONLY sources with `researchApproved === true` contribute observations here (excluding explicitly REJECTED observations).
    * NEVER merged into GDF's real-data waterfall and NEVER mutates production GDF math.
    */
   public buildExternalVisualObservationLayerSnapshot(): VofiExternalVisualObservationLayerSnapshot {
@@ -1874,7 +2253,11 @@ export class VofiOrchestratorService {
     const approvedSet = new Set(approvedSourceIds);
 
     const eligible = this.geminiLiveObservations.filter(
-      (o) => o.schemaValidated && o.researchApprovedAtIngestion && approvedSet.has(o.sourceId),
+      (o) =>
+        o.schemaValidated &&
+        o.reviewStatus !== 'REJECTED' &&
+        (o.ingestedToGdfGateway || o.researchApprovedAtIngestion) &&
+        approvedSet.has(o.sourceId),
     );
     const excludedUnapprovedCount = this.geminiLiveObservations.length - eligible.length;
 
@@ -1910,7 +2293,7 @@ export class VofiOrchestratorService {
     let incrementalInformationStatus: VofiExternalVisualObservationLayerSnapshot['researchTracks']['incrementalInformationStatus'] =
       'NO_APPROVED_SOURCES';
     let incrementalInformationNoteEn =
-      'No YouTube sources are currently approved for GDF mathematical research (all sources default to OFF). Enable "APPROVE THIS SOURCE FOR GDF MATHEMATICAL RESEARCH" on a specific source to allow validated observations into this isolated experimental layer.';
+      'No sources are currently approved for GDF mathematical research (all sources default to OFF). Enable "APPROVE THIS SOURCE FOR GDF MATHEMATICAL RESEARCH" and approve pending observations to allow validated observations into this isolated experimental layer.';
 
     if (approvedSourceIds.length > 0 && eligible.length < 30) {
       incrementalInformationStatus = 'INSUFFICIENT_APPROVED_SAMPLE';
@@ -1961,9 +2344,11 @@ export class VofiOrchestratorService {
 
     const recentObservations = this.observations.slice(-120).reverse();
     const recentGeminiLiveObservations = this.geminiLiveObservations.slice(-120).reverse();
+    const pendingObservations = this.getPendingGeminiLiveObservations();
     const recentQuarantined = this.quarantinedObservations.slice(-60).reverse();
     const recentEvidence = this.evidenceArchive.slice(-80).reverse();
     const externalVisualObservationLayer = this.buildExternalVisualObservationLayerSnapshot();
+    const gdfVisualIngestionGateway = this.buildGdfVisualIngestionGatewaySnapshot();
 
     const latestFrameObj: Record<string, VofiLatestFrameSnapshot> = {};
     for (const src of sources) {
@@ -2031,8 +2416,10 @@ export class VofiOrchestratorService {
       latestFrameBySource: latestFrameObj,
       recentObservations,
       recentGeminiLiveObservations,
+      pendingObservations,
       quarantinedObservations: recentQuarantined,
       externalVisualObservationLayer,
+      gdfVisualIngestionGateway,
       historicalSessions: historicalSummaries,
       evidenceArchive: recentEvidence,
       scientificResearch: this.buildScientificResearchSummary(),

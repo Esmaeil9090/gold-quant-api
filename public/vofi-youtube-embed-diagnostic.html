@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>GDF — YouTube Embed Diagnostic (Standard vs Privacy-Enhanced)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      background: #06090f;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .wrap { max-width: 1260px; margin: 0 auto; }
+    .card {
+      background: #0b1220;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 6px 0; font-size: 18px; color: #f5d76e; }
+    .sub { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    input {
+      flex: 1 1 280px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #070f1d;
+      color: #f8fafc;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    button {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(56, 189, 248, 0.16);
+      color: #e0f2fe;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #059669, #0284c7);
+      color: #ffffff;
+      border-color: rgba(16, 185, 129, 0.7);
+    }
+    button.active-mode {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.24);
+      color: #6ee7b7;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 14px;
+    }
+    .player-frame {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .log {
+      margin-top: 8px;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 8px;
+      font-family: monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      max-height: 170px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .meta {
+      margin-top: 8px;
+      font-family: monospace;
+      font-size: 11px;
+      color: #7dd3fc;
+      line-height: 1.5;
+    }
+    .status-msg {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      display: none;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: monospace;
+      font-size: 11px;
+      margin-top: 8px;
+    }
+    th, td {
+      border: 1px solid #1e293b;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #070e1c; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>GDF — Isolated YouTube Embed Diagnostic (Phase 2 A/B Verification)</h1>
+      <div class="sub">
+        Tests the exact same YouTube video ID on the exact same GDF origin using <b>Test A: Standard Player (<code>https://www.youtube.com/embed/VIDEO_ID</code>)</b> vs <b>Test B: Privacy-Enhanced Player (<code>https://www.youtube-nocookie.com/embed/VIDEO_ID</code>)</b>. Captures <code>onReady</code>, <code>onStateChange</code>, exact numeric <code>onError</code> codes, iframe attributes, browser storage status, and server-side oEmbed/header probes.
+      </div>
+      <div class="row">
+        <input id="ytDiagInput" type="text" placeholder="Paste YouTube livestream URL or 11-char video ID..." />
+        <button type="button" class="primary" id="ytDiagRunBtn">Run Side-by-Side A/B Test</button>
+        <button type="button" id="ytDiagUseStandardBtn">Set GDF Mode → Standard (youtube.com)</button>
+        <button type="button" id="ytDiagUseNocookieBtn">Set GDF Mode → Privacy-Enhanced (nocookie)</button>
+        <button type="button" id="ytDiagCopyBtn">Copy Diagnostic Report JSON</button>
+      </div>
+      <div id="ytDiagStatusMsg" class="status-msg"></div>
+      <div id="ytDiagContextMeta" class="meta"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:800;color:#7dd3fc;font-size:13px;">Side-by-Side Live Telemetry Comparison Matrix</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Diagnostic Field</th>
+            <th>Test A — Standard (<code>www.youtube.com</code>)</th>
+            <th>Test B — Privacy-Enhanced (<code>www.youtube-nocookie.com</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>onReady</code> Fired</td><td id="cmpReadyA">—</td><td id="cmpReadyB">—</td></tr>
+          <tr><td>Playback State (<code>onStateChange</code>)</td><td id="cmpStateA">—</td><td id="cmpStateB">—</td></tr>
+          <tr><td><code>onError</code> Numeric Code &amp; Meaning</td><td id="cmpErrA">None</td><td id="cmpErrB">None</td></tr>
+          <tr><td>Iframe <code>src</code></td><td id="cmpSrcA" style="word-break:break-all;">—</td><td id="cmpSrcB" style="word-break:break-all;">—</td></tr>
+          <tr><td>Iframe <code>referrerPolicy</code> / <code>allow</code></td><td id="cmpAttrA">—</td><td id="cmpAttrB">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:800;color:#6ee7b7;font-size:13px;">Test A — Standard Player (<code>https://www.youtube.com/embed/VIDEO_ID</code>)</div>
+          <button type="button" id="ytDiagPlayABtn">▶ Test Play A</button>
+        </div>
+        <div id="ytDiagStandardMeta" class="meta">Waiting for video ID...</div>
+        <div class="player-frame"><div id="ytDiagPlayerA" style="width:100%;height:100%;"></div></div>
+        <div id="ytDiagLogA" class="log">No events captured yet.</div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:800;color:#fde68a;font-size:13px;">Test B — Privacy-Enhanced Player (<code>https://www.youtube-nocookie.com/embed/VIDEO_ID</code>)</div>
+          <button type="button" id="ytDiagPlayBBtn">▶ Test Play B</button>
+        </div>
+        <div id="ytDiagNocookieMeta" class="meta">Waiting for video ID...</div>
+        <div class="player-frame"><div id="ytDiagPlayerB" style="width:100%;height:100%;"></div></div>
+        <div id="ytDiagLogB" class="log">No events captured yet.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:800;color:#7dd3fc;font-size:13px;margin-bottom:6px;">Server-Side oEmbed &amp; HTTP Header Probe (<code>GET /api/vofi/youtube/embed-diagnostics</code>)</div>
+      <pre id="ytDiagServerProbe" class="log" style="max-height:260px;">Run a test to inspect live YouTube oEmbed and embed header diagnostics.</pre>
+    </div>
+  </div>
+
+  <script>
+    (function initYouTubeDiagnosticPage() {
+      'use strict';
+      const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+      const STATE_LABELS = { '-1': 'UNSTARTED', '0': 'ENDED', '1': 'PLAYING', '2': 'PAUSED', '3': 'BUFFERING', '5': 'CUED' };
+      const ERROR_LABELS = {
+        2: '2 (Invalid video ID parameter)',
+        5: '5 (HTML5 player error)',
+        100: '100 (Video not found or private)',
+        101: '101 (Uploader disabled embedded playback)',
+        150: '150 (Uploader disabled embedded playback)',
+      };
+
+      let playerA = null;
+      let playerB = null;
+      const report = {
+        videoId: null,
+        origin: window.location.origin,
+        isSecureContext: window.isSecureContext,
+        cookieEnabled: navigator.cookieEnabled,
+        hasStorageAccessApi: typeof document.hasStorageAccess === 'function',
+        storageAccessGranted: null,
+        referrerPolicyMeta: document.querySelector('meta[name="referrer"]')?.getAttribute('content') || null,
+        userAgent: navigator.userAgent,
+        standard: { ready: false, state: 'NOT_STARTED', errorCode: null, errorMeaning: null, src: null, events: [] },
+        nocookie: { ready: false, state: 'NOT_STARTED', errorCode: null, errorMeaning: null, src: null, events: [] },
+        serverProbe: null,
+      };
+
+      function showStatus(msg, isError) {
+        const el = document.getElementById('ytDiagStatusMsg');
+        if (!el) return;
+        el.style.display = 'block';
+        el.style.background = isError ? 'rgba(244,63,94,0.14)' : 'rgba(16,185,129,0.14)';
+        el.style.border = isError ? '1px solid rgba(244,63,94,0.5)' : '1px solid rgba(16,185,129,0.5)';
+        el.style.color = isError ? '#fda4af' : '#6ee7b7';
+        el.textContent = msg;
+      }
+
+      function extractVideoId(raw) {
+        const s = String(raw || '').trim();
+        if (YT_ID_RE.test(s)) return s;
+        try {
+          const u = new URL(s.startsWith('http') ? s : 'https://' + s);
+          const v = u.searchParams.get('v');
+          if (v && YT_ID_RE.test(v)) return v;
+          const segs = u.pathname.split('/').filter(Boolean);
+          for (let i = segs.length - 1; i >= 0; i--) {
+            if (YT_ID_RE.test(segs[i])) return segs[i];
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function appendLog(slotKey, elId, line) {
+        const el = document.getElementById(elId);
+        const ts = new Date().toISOString().slice(11, 23) + 'Z';
+        const formatted = `[${ts}] ${line}`;
+        report[slotKey].events.push(formatted);
+        if (!el) return;
+        el.textContent = (el.textContent === 'No events captured yet.' ? '' : el.textContent + '\n') + formatted;
+        el.scrollTop = el.scrollHeight;
+      }
+
+      function syncComparisonTable() {
+        const setTxt = (id, v) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = v;
+        };
+        setTxt('cmpReadyA', report.standard.ready ? 'YES' : 'Waiting...');
+        setTxt('cmpReadyB', report.nocookie.ready ? 'YES' : 'Waiting...');
+        setTxt('cmpStateA', report.standard.state);
+        setTxt('cmpStateB', report.nocookie.state);
+        setTxt('cmpErrA', report.standard.errorCode !== null ? (report.standard.errorMeaning || String(report.standard.errorCode)) : 'None');
+        setTxt('cmpErrB', report.nocookie.errorCode !== null ? (report.nocookie.errorMeaning || String(report.nocookie.errorCode)) : 'None');
+        setTxt('cmpSrcA', report.standard.src || '—');
+        setTxt('cmpSrcB', report.nocookie.src || '—');
+      }
+
+      function ensureYtApi() {
+        if (window.YT && typeof window.YT.Player === 'function') return Promise.resolve(window.YT);
+        return new Promise((resolve) => {
+          const prev = window.onYouTubeIframeAPIReady;
+          window.onYouTubeIframeAPIReady = () => {
+            if (typeof prev === 'function') prev();
+            resolve(window.YT || null);
+          };
+          if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+            const s = document.createElement('script');
+            s.src = 'https://www.youtube.com/iframe_api';
+            s.async = true;
+            document.head.appendChild(s);
+          }
+          setTimeout(() => resolve(window.YT || null), 6000);
+        });
+      }
+
+      async function updateContextMeta() {
+        const mode = window.localStorage?.getItem('gdf_vofi_yt_embed_mode') || 'standard';
+        const btnStd = document.getElementById('ytDiagUseStandardBtn');
+        const btnNoc = document.getElementById('ytDiagUseNocookieBtn');
+        if (btnStd) btnStd.className = mode === 'standard' ? 'active-mode' : '';
+        if (btnNoc) btnNoc.className = mode === 'nocookie' ? 'active-mode' : '';
+
+        if (typeof document.hasStorageAccess === 'function') {
+          try {
+            report.storageAccessGranted = await document.hasStorageAccess();
+          } catch (_) {
+            report.storageAccessGranted = null;
+          }
+        }
+        const el = document.getElementById('ytDiagContextMeta');
+        if (!el) return;
+        el.textContent =
+          `Origin: ${window.location.origin} | SecureContext: ${window.isSecureContext} | CookiesEnabled: ${navigator.cookieEnabled} | StorageAccess: ${report.storageAccessGranted} | Active GDF Mode: ${mode} | ReferrerMeta: ${report.referrerPolicyMeta}`;
+      }
+
+      function hardenAndInspectIframe(player, slotKey, attrElId) {
+        try {
+          const iframe = player?.getIframe?.();
+          if (!iframe) return;
+          iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          iframe.setAttribute(
+            'allow',
+            'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+          );
+          report[slotKey].src = iframe.src || null;
+          const attrEl = document.getElementById(attrElId);
+          if (attrEl) {
+            attrEl.textContent = `referrerPolicy=${iframe.referrerPolicy || 'default'} | allow=${iframe.getAttribute('allow') || 'none'}`;
+          }
+          syncComparisonTable();
+        } catch (_) {}
+      }
+
+      async function runDiagnostic(videoId) {
+        report.videoId = videoId;
+        report.standard = { ready: false, state: 'INITIALIZING', errorCode: null, errorMeaning: null, src: null, events: [] };
+        report.nocookie = { ready: false, state: 'INITIALIZING', errorCode: null, errorMeaning: null, src: null, events: [] };
+        report.serverProbe = null;
+        document.getElementById('ytDiagLogA').textContent = '';
+        document.getElementById('ytDiagLogB').textContent = '';
+        syncComparisonTable();
+
+        if (playerA) { try { playerA.destroy(); } catch (_) {} playerA = null; }
+        if (playerB) { try { playerB.destroy(); } catch (_) {} playerB = null; }
+
+        document.getElementById('ytDiagStandardMeta').textContent = `Host: https://www.youtube.com | Video ID: ${videoId} | origin=${window.location.origin}`;
+        document.getElementById('ytDiagNocookieMeta').textContent = `Host: https://www.youtube-nocookie.com | Video ID: ${videoId} | origin=${window.location.origin}`;
+
+        const YT = await ensureYtApi();
+        if (!YT || typeof YT.Player !== 'function') {
+          appendLog('standard', 'ytDiagLogA', 'ERROR: YouTube IFrame API failed to load.');
+          appendLog('nocookie', 'ytDiagLogB', 'ERROR: YouTube IFrame API failed to load.');
+        } else {
+          playerA = new YT.Player('ytDiagPlayerA', {
+            videoId,
+            host: 'https://www.youtube.com',
+            playerVars: {
+              enablejsapi: 1,
+              rel: 0,
+              modestbranding: 1,
+              playsinline: 1,
+              origin: window.location.origin,
+              widget_referrer: window.location.href,
+            },
+            events: {
+              onReady: (ev) => {
+                report.standard.ready = true;
+                report.standard.state = 'READY';
+                hardenAndInspectIframe(ev.target, 'standard', 'cmpAttrA');
+                appendLog('standard', 'ytDiagLogA', `onReady fired · iframe.src=${report.standard.src || 'unknown'}`);
+              },
+              onStateChange: (ev) => {
+                const label = STATE_LABELS[String(ev.data)] || `CODE_${ev.data}`;
+                report.standard.state = `${ev.data} (${label})`;
+                syncComparisonTable();
+                appendLog('standard', 'ytDiagLogA', `onStateChange · code=${ev.data} (${label})`);
+              },
+              onError: (ev) => {
+                report.standard.errorCode = ev.data;
+                report.standard.errorMeaning = ERROR_LABELS[ev.data] || `Code ${ev.data}`;
+                report.standard.state = 'ERROR';
+                syncComparisonTable();
+                appendLog('standard', 'ytDiagLogA', `onError · numericCode=${ev.data} (${report.standard.errorMeaning})`);
+              },
+            },
+          });
+
+          playerB = new YT.Player('ytDiagPlayerB', {
+            videoId,
+            host: 'https://www.youtube-nocookie.com',
+            playerVars: {
+              enablejsapi: 1,
+              rel: 0,
+              modestbranding: 1,
+              playsinline: 1,
+              origin: window.location.origin,
+              widget_referrer: window.location.href,
+            },
+            events: {
+              onReady: (ev) => {
+                report.nocookie.ready = true;
+                report.nocookie.state = 'READY';
+                hardenAndInspectIframe(ev.target, 'nocookie', 'cmpAttrB');
+                appendLog('nocookie', 'ytDiagLogB', `onReady fired · iframe.src=${report.nocookie.src || 'unknown'}`);
+              },
+              onStateChange: (ev) => {
+                const label = STATE_LABELS[String(ev.data)] || `CODE_${ev.data}`;
+                report.nocookie.state = `${ev.data} (${label})`;
+                syncComparisonTable();
+                appendLog('nocookie', 'ytDiagLogB', `onStateChange · code=${ev.data} (${label})`);
+              },
+              onError: (ev) => {
+                report.nocookie.errorCode = ev.data;
+                report.nocookie.errorMeaning = ERROR_LABELS[ev.data] || `Code ${ev.data}`;
+                report.nocookie.state = 'ERROR';
+                syncComparisonTable();
+                appendLog('nocookie', 'ytDiagLogB', `onError · numericCode=${ev.data} (${report.nocookie.errorMeaning})`);
+              },
+            },
+          });
+        }
+
+        const probeEl = document.getElementById('ytDiagServerProbe');
+        probeEl.textContent = 'Querying /api/vofi/youtube/embed-diagnostics...';
+        try {
+          const base = (window.GDF_API_BASE_URL || '').replace(/\/+$/, '');
+          const resp = await fetch(`${base}/api/vofi/youtube/embed-diagnostics?videoId=${encodeURIComponent(videoId)}`, {
+            headers: { Accept: 'application/json' },
+          });
+          const data = await resp.json();
+          report.serverProbe = data;
+          probeEl.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          probeEl.textContent = `Server probe failed: ${err?.message || String(err)}`;
+        }
+      }
+
+      document.getElementById('ytDiagRunBtn')?.addEventListener('click', () => {
+        const vid = extractVideoId(document.getElementById('ytDiagInput')?.value);
+        if (!vid) {
+          showStatus('Enter a valid YouTube livestream URL or 11-character video ID.', true);
+          return;
+        }
+        showStatus(`Running isolated A/B test for video ID "${vid}"...`, false);
+        runDiagnostic(vid);
+      });
+
+      document.getElementById('ytDiagPlayABtn')?.addEventListener('click', () => {
+        try { playerA?.playVideo?.(); } catch (_) {}
+      });
+
+      document.getElementById('ytDiagPlayBBtn')?.addEventListener('click', () => {
+        try { playerB?.playVideo?.(); } catch (_) {}
+      });
+
+      document.getElementById('ytDiagUseStandardBtn')?.addEventListener('click', () => {
+        try { window.localStorage.setItem('gdf_vofi_yt_embed_mode', 'standard'); } catch (_) {}
+        showStatus('GDF active YouTube embed mode set to Standard (https://www.youtube.com/embed). Reload GDF or re-select your stream.', false);
+        updateContextMeta();
+      });
+
+      document.getElementById('ytDiagUseNocookieBtn')?.addEventListener('click', () => {
+        try { window.localStorage.setItem('gdf_vofi_yt_embed_mode', 'nocookie'); } catch (_) {}
+        showStatus('GDF active YouTube embed mode set to Privacy-Enhanced (https://www.youtube-nocookie.com/embed).', false);
+        updateContextMeta();
+      });
+
+      document.getElementById('ytDiagCopyBtn')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+          showStatus('Copied full A/B diagnostic JSON report to clipboard.', false);
+        } catch (_) {
+          showStatus('Clipboard permission denied — copy from the Server Probe or console instead.', true);
+        }
+      });
+
+      updateContextMeta();
+      const qsVid = extractVideoId(new URLSearchParams(window.location.search).get('videoId'));
+      if (qsVid) {
+        const inp = document.getElementById('ytDiagInput');
+        if (inp) inp.value = qsVid;
+        runDiagnostic(qsVid);
+      }
+    })();
+  </script>
+</body>
+</html>

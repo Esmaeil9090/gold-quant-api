@@ -23,6 +23,10 @@
     "check:gdf-os": "tsx scripts/check-gdf-operating-system.ts",
     "check:macro-political": "tsx scripts/check-macro-event-and-political-awareness.ts",
     "check:apdt1": "tsx scripts/check-apdt1-dual-engine.ts",
+    "desktop:prepare": "npm --prefix desktop run prepare:frontend",
+    "desktop:lint": "npm --prefix desktop run lint",
+    "desktop:build": "npm --prefix desktop run build",
+    "desktop:dist:win": "npm --prefix desktop run dist:win",
     "lint": "tsc --noEmit",
     "start": "node server.ts"
   },

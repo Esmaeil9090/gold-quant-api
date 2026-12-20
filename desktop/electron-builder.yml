@@ -1,0 +1,44 @@
+appId: com.gdfquant.desktop
+productName: GDF
+copyright: Copyright © 2026 GDF Quant Systems
+asar: true
+
+directories:
+  output: release
+  buildResources: assets
+
+files:
+  - dist/**/*
+  - renderer-dist/**/*
+  - assets/icon.ico
+  - assets/icon.png
+  - package.json
+  - "!**/*.map"
+  - "!**/.env*"
+  - "!**/secrets/**"
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.ico
+  executableName: GDF
+  artifactName: GDF-Setup.exe
+  signAndEditExecutable: true
+  requestedExecutionLevel: asInvoker
+  verifyUpdateCodeSignature: false
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: GDF
+  uninstallDisplayName: GDF
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  installerHeaderIcon: assets/icon.ico
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true

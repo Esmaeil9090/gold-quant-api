@@ -1,0 +1,25 @@
+{
+  "name": "gdf-desktop",
+  "productName": "GDF",
+  "version": "1.0.0",
+  "description": "GDF (Gold Dynamic Flow) — Native Windows Desktop Application with Panel 14 Screen Capture & Gemini Live Intelligence",
+  "author": "GDF Quant Systems",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "prepare:frontend": "node scripts/prepare-frontend.mjs",
+    "build:ts": "tsc -p tsconfig.json",
+    "build": "npm run prepare:frontend && npm run build:ts",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --config electron-builder.yml --win nsis --x64",
+    "dist:win:dir": "npm run build && electron-builder --config electron-builder.yml --win --x64 --dir"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2"
+  }
+}

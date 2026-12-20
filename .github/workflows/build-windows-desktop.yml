@@ -1,0 +1,53 @@
+name: Build GDF Windows Desktop Installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'desktop/**'
+      - 'index.html'
+      - 'public/js/**'
+      - 'public/icons/**'
+      - '.github/workflows/build-windows-desktop.yml'
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install desktop dependencies
+        run: npm --prefix desktop install
+
+      - name: Verify desktop TypeScript compilation
+        run: npm --prefix desktop run lint
+
+      - name: Build Windows x64 NSIS Installer (GDF-Setup.exe)
+        run: npm --prefix desktop run dist:win
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+
+      - name: Verify build artifacts
+        shell: pwsh
+        run: |
+          if (!(Test-Path "desktop/release/GDF-Setup.exe")) { throw "GDF-Setup.exe was not generated" }
+          if (!(Test-Path "desktop/release/win-unpacked/GDF.exe")) { throw "win-unpacked/GDF.exe was not generated" }
+          Get-Item "desktop/release/GDF-Setup.exe", "desktop/release/win-unpacked/GDF.exe" | Format-Table Name, Length, LastWriteTime
+
+      - name: Upload GDF Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GDF-Windows-x64-Installer
+          path: |
+            desktop/release/GDF-Setup.exe
+            desktop/release/win-unpacked/GDF.exe
+          retention-days: 30

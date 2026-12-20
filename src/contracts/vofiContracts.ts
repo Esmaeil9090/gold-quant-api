@@ -74,9 +74,19 @@ export type VofiGeminiLiveConnectionState =
   | 'RECONNECTING'
   | 'ERROR';
 
+export type VofiObservationReviewStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+
+export type VofiCaptureSurfaceType =
+  | 'BROWSER_TAB_CAPTURE'
+  | 'BROWSER_WINDOW_CAPTURE'
+  | 'FULL_SCREEN_CAPTURE'
+  | 'YOUTUBE_LIVESTREAM_CAPTURE'
+  | 'DESKTOP_SCREEN_CAPTURE';
+
 export interface VofiGeminiLiveStructuredObservation {
   observationId: string;
   sourceId: string;
+  sourceType: VofiCaptureSurfaceType;
   sourceUrl: string;
   youtubeVideoId: string | null;
   instrumentIdentity: string | null;
@@ -112,6 +122,9 @@ export interface VofiGeminiLiveStructuredObservation {
       | 'MOVED'
       | 'PERSISTED'
       | 'THINNED_OR_DISAPPEARED_EXECUTION_UNVERIFIED';
+    bidAskImbalanceNote?: string | null;
+    largeLiquidityMovementsNote?: string | null;
+    absorptionOrExecutionNote?: string | null;
   };
   estimatedQuantities: {
     isExactExchangeDepth: false;
@@ -123,19 +136,64 @@ export interface VofiGeminiLiveStructuredObservation {
     directlyObservedVisual: string[];
     ocrOrCvExtracted: string[];
     inferredMarketInterpretation: string[];
+    mathematicalInference?: string[];
     indeterminableAndLimitations: string[];
   };
   confidence: number; // 0..1
   uncertainty: string;
   limitations: string[];
+  unreadableRegions?: string[];
   evidenceRef: VofiEvidenceReference;
   schemaValidated: true;
   modelUsed: string;
   liveTranscriptSnippet: string | null;
+  reviewStatus: VofiObservationReviewStatus;
+  reviewedAtIso: string | null;
+  reviewedBy: string | null;
+  reviewReason: string | null;
+  ingestedToGdfGateway: boolean;
+  ingestedToGdfGatewayAtIso: string | null;
   researchApprovedAtIngestion: boolean;
   contributedToExternalLayer: boolean;
   validationStatus: VofiValidationStatus;
   validationDetails: VofiNormalizedObservation['validationDetails'];
+}
+
+export interface VofiGdfIngestionGatewayRecord {
+  gatewayRecordId: string;
+  observationId: string;
+  sourceId: string;
+  sourceType: VofiCaptureSurfaceType;
+  sourceTitle: string;
+  sourceUrl: string;
+  observationTimestampIso: string;
+  frameAcquisitionTimestampIso: string;
+  approvedAtIso: string;
+  approvedBy: string;
+  approvalReason: string;
+  recognizedPlatform: VofiPlatformProfileId;
+  instrumentIdentity: string | null;
+  eventType: VofiEventType;
+  confidence: number;
+  uncertainty: string;
+  observedPriceInfo: VofiGeminiLiveStructuredObservation['observedPriceInfo'];
+  visibleLiquidityInfo: VofiGeminiLiveStructuredObservation['visibleLiquidityInfo'];
+  epistemicSeparation: VofiGeminiLiveStructuredObservation['epistemicSeparation'];
+  evidenceRef: VofiEvidenceReference;
+  validationStatus: VofiValidationStatus;
+  productionMathMutated: false;
+  autoPromotedToScientificModels: false;
+}
+
+export interface VofiGdfVisualIngestionGatewaySnapshot {
+  gatewayName: 'GDF_VISUAL_RESEARCH_INGESTION_GATEWAY';
+  isolationPolicy: 'EXPLICIT_USER_APPROVAL_REQUIRED_NO_AUTO_PROMOTION';
+  productionMathMutated: false;
+  autoPromotedToScientificModels: false;
+  pendingCount: number;
+  approvedIngestedCount: number;
+  rejectedCount: number;
+  records: VofiGdfIngestionGatewayRecord[];
 }
 
 export interface VofiQuarantinedObservation {
@@ -191,7 +249,12 @@ export type VofiPlatformProfileId =
   | 'LIQUIDITY_HEATMAP'
   | 'UNKNOWN';
 
-export type VofiSourceKind = 'YOUTUBE_LIVESTREAM' | 'YOUTUBE_RECORDING' | 'YOUTUBE_CHANNEL' | 'USER_UPLOADED_VIDEO';
+export type VofiSourceKind =
+  | 'YOUTUBE_LIVESTREAM'
+  | 'YOUTUBE_RECORDING'
+  | 'YOUTUBE_CHANNEL'
+  | 'USER_UPLOADED_VIDEO'
+  | 'DESKTOP_SCREEN_CAPTURE';
 
 export type VofiLiveBroadcastStatus =
   | 'LIVE'
@@ -630,8 +693,10 @@ export interface VofiObservatorySnapshot {
   latestFrameBySource: Record<string, VofiLatestFrameSnapshot>;
   recentObservations: VofiNormalizedObservation[];
   recentGeminiLiveObservations: VofiGeminiLiveStructuredObservation[];
+  pendingObservations: VofiGeminiLiveStructuredObservation[];
   quarantinedObservations: VofiQuarantinedObservation[];
   externalVisualObservationLayer: VofiExternalVisualObservationLayerSnapshot;
+  gdfVisualIngestionGateway: VofiGdfVisualIngestionGatewaySnapshot;
   historicalSessions: Array<Omit<VofiHistoricalSession, 'frameIndex'> & { frameIndexSummaryCount: number }>;
   evidenceArchive: VofiEvidenceReference[];
   scientificResearch: VofiScientificResearchSummary;

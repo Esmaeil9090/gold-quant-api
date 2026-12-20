@@ -168,21 +168,33 @@ const {
 } = await import('./src/services/vofi/geminiLiveVisualBroker.js');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-app.use(cors());
+app.use(
+  cors({
+    origin: true,
+    credentials: true,
+  }),
+);
 app.use(express.json({ limit: '10mb' }));
 
-// Self-Updating PWA Mechanism: ensure ServiceWorker, Manifest, HTML, Client Core JS, VOFI JS, and Live APIs are never served stale
+// Self-Updating PWA Mechanism & Desktop Display-Capture Permissions Policy
 const APP_VERSION = AUTHORITATIVE_SERVER_VERSION;
 const BUILD_TIME = Date.now();
 
 app.use((req, res, next) => {
   const p = req.path;
+  if (p === '/' || p === '/index.html' || p === '/vofi-youtube-embed-diagnostic.html') {
+    res.setHeader('Permissions-Policy', 'display-capture=(self)');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  }
   if (
     p === '/sw.js' ||
     p === '/index.html' ||
+    p === '/vofi-youtube-embed-diagnostic.html' ||
     p === '/js/gdfClientCore.js' ||
+    p === '/js/gdfDesktopBridge.js' ||
     p === '/js/vofiYouTubeObservatory.js' ||
     p === '/js/vofiGeminiLiveDock.js' ||
     p === '/' ||
@@ -1187,17 +1199,23 @@ const handleOperatorSessionEndpoint = async (req: Request, res: Response) => {
     }
 
     const session = issueOperatorSessionCookieAndCsrf(operatorIdentity);
-    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+    const isSecure = Boolean(req.secure || forwardedProto.includes('https'));
     const cookieFlags = [
       `gdf_operator_session=${encodeURIComponent(session.sessionCookieValue)}`,
       'Path=/',
       'HttpOnly',
-      'SameSite=Strict',
-      'Max-Age=43200',
+      // Use SameSite=None; Secure; Partitioned over HTTPS so cross-site embedded contexts
+      // (such as AI Studio preview iframes) store and transmit the HttpOnly session cookie,
+      // while CSRF protection remains strictly enforced by the server-bound X-GDF-CSRF-Token.
+      isSecure ? 'SameSite=None' : 'SameSite=Lax',
+      'Max-Age=28800',
     ];
     if (isSecure) {
-      cookieFlags.push('Secure');
+      cookieFlags.push('Secure', 'Partitioned');
     }
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     res.setHeader('Set-Cookie', cookieFlags.join('; '));
     res.json({
       status: 'SUCCESS',
@@ -1273,10 +1291,15 @@ function requireOperatorMutationAuth(endpointPath: string) {
             ? 'FORBIDDEN_CSRF_TOKEN_INVALID'
             : 'FORBIDDEN_READ_ONLY_AUDITOR'
           : 'UNAUTHORIZED_OPERATOR_TOKEN';
+      const sessionExpired = Boolean(sessionCookieValue && authCheck.httpStatus === 401);
+      const requiresReauth =
+        authCheck.httpStatus === 401 || errStatus === 'FORBIDDEN_CSRF_TOKEN_INVALID';
       return res.status(authCheck.httpStatus).json({
         status: errStatus,
         promoted: false,
         authorized: false,
+        sessionExpired,
+        requiresReauth,
         actorRole: actorRole || authCheck.operatorIdentity,
         error: authCheck.reason,
         reason: authCheck.reason,
@@ -2336,6 +2359,239 @@ app.post(
   },
 );
 
+app.get('/api/vofi/desktop-capabilities', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  const isHttps = Boolean(req.secure || forwardedProto.includes('https'));
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const originUrl = host ? `${isHttps ? 'https' : 'http'}://${host}` : null;
+  res.json({
+    status: 'SUCCESS',
+    desktopWebApp: {
+      httpsDetected: isHttps,
+      originUrl,
+      permissionsPolicyHeader: 'display-capture=(self)',
+      supportedDesktopBrowsers: [
+        { name: 'Google Chrome (Desktop)', screenCaptureSupported: true, tabWindowScreen: true },
+        { name: 'Microsoft Edge (Desktop)', screenCaptureSupported: true, tabWindowScreen: true },
+        { name: 'Mozilla Firefox (Desktop)', screenCaptureSupported: true, tabWindowScreen: true },
+      ],
+      mobilePolicyNote:
+        'Mobile Chrome (Android) and iOS Safari do not expose navigator.mediaDevices.getDisplayMedia(). Mobile remains accessible for monitoring, charts, and Authorized Screenshot/Recording Upload; live screen capture requires Desktop Chrome, Edge, or Firefox.',
+      geminiLiveConfigured: isGeminiLiveConfigured(),
+      geminiLiveModel: GEMINI_LIVE_MODEL,
+      wsPath: '/ws/vofi-live',
+    },
+  });
+});
+
+app.get('/api/vofi/youtube/embed-diagnostics', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+
+  const rawVideoId = String(req.query.videoId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(rawVideoId)) {
+    return res.status(400).json({
+      status: 'ERROR',
+      error: 'Query parameter "videoId" must be a valid 11-character YouTube video ID.',
+    });
+  }
+
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  const isHttps = Boolean(req.secure || forwardedProto.includes('https'));
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const originUrl = host ? `${isHttps ? 'https' : 'http'}://${host}` : null;
+
+  const standardEmbedUrl = `https://www.youtube.com/embed/${rawVideoId}?enablejsapi=1&rel=0&modestbranding=1&playsinline=1`;
+  const nocookieEmbedUrl = `https://www.youtube-nocookie.com/embed/${rawVideoId}?enablejsapi=1&rel=0&modestbranding=1&playsinline=1`;
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${rawVideoId}`)}&format=json`;
+
+  const probeHead = async (url: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const r = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: controller.signal });
+      return {
+        reachable: true,
+        httpStatus: r.status,
+        xFrameOptions: r.headers.get('x-frame-options'),
+        csp: r.headers.get('content-security-policy'),
+        vary: r.headers.get('vary'),
+        hasSetCookie: Boolean(r.headers.get('set-cookie')),
+      };
+    } catch (err: any) {
+      return {
+        reachable: false,
+        httpStatus: 0,
+        error: err?.message || 'Probe failed',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const probeOembed = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const r = await fetch(oembedUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!r.ok) {
+        return {
+          embeddableByOembed: false,
+          httpStatus: r.status,
+          note:
+            r.status === 401 || r.status === 403
+              ? 'YouTube oEmbed rejected embedding for this video (channel disabled embeds or restricted video).'
+              : `YouTube oEmbed returned HTTP ${r.status}.`,
+        };
+      }
+      const data: any = await r.json();
+      return {
+        embeddableByOembed: true,
+        httpStatus: r.status,
+        title: typeof data?.title === 'string' ? data.title : null,
+        authorName: typeof data?.author_name === 'string' ? data.author_name : null,
+      };
+    } catch (err: any) {
+      return {
+        embeddableByOembed: null,
+        httpStatus: 0,
+        error: err?.message || 'oEmbed probe failed',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const [oembed, standardProbe, nocookieProbe] = await Promise.all([
+    probeOembed(),
+    probeHead(standardEmbedUrl),
+    probeHead(nocookieEmbedUrl),
+  ]);
+
+  return res.json({
+    status: 'SUCCESS',
+    videoId: rawVideoId,
+    gdfOrigin: originUrl,
+    gdfReferrerPolicy: 'strict-origin-when-cross-origin',
+    recommendedMode: 'standard',
+    explanation:
+      'Standard youtube.com/embed shares the user’s browser youtube.com session context, whereas youtube-nocookie.com/embed is an isolated cookie-less origin that frequently triggers YouTube anti-bot "Sign in to confirm you’re not a bot" prompts even when signed in on youtube.com.',
+    oembed,
+    standardPlayer: {
+      host: 'https://www.youtube.com',
+      embedUrl: standardEmbedUrl,
+      probe: standardProbe,
+    },
+    privacyEnhancedPlayer: {
+      host: 'https://www.youtube-nocookie.com',
+      embedUrl: nocookieEmbedUrl,
+      probe: nocookieProbe,
+    },
+  });
+});
+
+app.post(
+  '/api/vofi/sources/register-screen-capture',
+  requireOperatorMutationAuth('/api/vofi/sources/register-screen-capture'),
+  (req: Request, res: Response) => {
+    try {
+      const body = req.body ?? {};
+      const allowedSurfaces = new Set(['browser', 'window', 'monitor', 'unknown']);
+      const rawSurface = String(body.displaySurface || 'browser').toLowerCase().trim();
+      const displaySurface = (
+        allowedSurfaces.has(rawSurface) ? rawSurface : 'unknown'
+      ) as 'browser' | 'window' | 'monitor' | 'unknown';
+      const actor = String((req as any).gdfOperatorIdentity || 'desktop_operator');
+      const source = vofiOrchestratorService.registerDesktopScreenCaptureSource({
+        customName: typeof body.customName === 'string' ? body.customName : null,
+        displaySurface,
+        declaredInstrument: typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
+        declaredVenue: typeof body.declaredVenue === 'string' ? body.declaredVenue : null,
+        preferredPlatformProfile:
+          typeof body.preferredPlatformProfile === 'string'
+            ? (body.preferredPlatformProfile as any)
+            : 'AUTO',
+        samplingIntervalMs:
+          body.samplingIntervalMs !== undefined ? Number(body.samplingIntervalMs) : undefined,
+        actor,
+      });
+      res.status(201).json({
+        status: 'SUCCESS',
+        source,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to register desktop screen capture source.',
+      });
+    }
+  },
+);
+
+app.get('/api/vofi/pending-observations', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({
+    status: 'SUCCESS',
+    pendingObservations: vofiOrchestratorService.getPendingGeminiLiveObservations(),
+  });
+});
+
+app.get('/api/vofi/ingestion-gateway', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({
+    status: 'SUCCESS',
+    gdfVisualIngestionGateway: vofiOrchestratorService.buildGdfVisualIngestionGatewaySnapshot(),
+  });
+});
+
+app.post(
+  '/api/vofi/observations/:observationId/review',
+  requireOperatorMutationAuth('/api/vofi/observations/:observationId/review'),
+  (req: Request, res: Response) => {
+    try {
+      const observationId = String(req.params.observationId ?? '').trim();
+      const rawDecision = String(req.body?.decision ?? '').toUpperCase().trim();
+      if (rawDecision !== 'APPROVED' && rawDecision !== 'REJECTED') {
+        return res.status(400).json({
+          status: 'ERROR',
+          error: 'Field "decision" must be "APPROVED" or "REJECTED".',
+        });
+      }
+      const actor = String(
+        req.body?.actor || (req as any).gdfOperatorIdentity || 'gdf_operator',
+      );
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+      const approveSourceIfNeeded = Boolean(req.body?.approveSourceIfNeeded);
+      const result = vofiOrchestratorService.reviewGeminiLiveObservation({
+        observationId,
+        decision: rawDecision,
+        actor,
+        reason,
+        approveSourceIfNeeded,
+      });
+      return res.json({
+        status: 'SUCCESS',
+        ...result,
+        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        status: 'ERROR',
+        error: err?.message || 'Failed to review visual observation.',
+      });
+    }
+  },
+);
+
 app.post(
   '/api/vofi/sources/:sourceId/research-approval',
   requireOperatorMutationAuth('/api/vofi/sources/:sourceId/research-approval'),
@@ -2363,6 +2619,8 @@ app.post(
         source: updated,
         externalVisualObservationLayer:
           vofiOrchestratorService.buildExternalVisualObservationLayerSnapshot(),
+        gdfVisualIngestionGateway:
+          vofiOrchestratorService.buildGdfVisualIngestionGatewaySnapshot(),
       });
     } catch (err: any) {
       return res.status(400).json({
