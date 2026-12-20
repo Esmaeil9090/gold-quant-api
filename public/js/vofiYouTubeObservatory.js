@@ -890,16 +890,21 @@
     } catch (err) {
       state.liveCaptureState = 'ERROR';
       const name = err?.name || '';
+      const diagMsg = err?.desktopDiagnostic?.message ? ` (${err.desktopDiagnostic.message})` : '';
       const friendly =
-        name === 'NotAllowedError'
-          ? 'Screen capture permission was denied by the user or blocked by embedded iframe Permissions-Policy. If inside a preview iframe, click "Open Standalone Desktop Tab ↗".'
-          : name === 'AbortError'
-            ? 'Screen capture selection was cancelled before a source was chosen.'
-            : name === 'NotFoundError'
-              ? 'No capturable screen, window, or tab source was found.'
-              : name === 'NotReadableError'
-                ? 'OS/browser could not read frames from the selected screen/window (check OS Screen Recording permission).'
-                : `Screen capture failed (${name || 'Error'}): ${err?.message || String(err)}`;
+        err?.desktopDiagnostic?.message
+          ? `Desktop screen capture blocked: ${err.desktopDiagnostic.message}`
+          : name === 'NotAllowedError'
+            ? (caps.inIframe
+              ? 'Screen capture permission was blocked by embedded iframe Permissions-Policy. Click "Open Standalone Desktop Tab ↗" or use the GDF Windows Desktop App.'
+              : `Screen capture permission was denied or cancelled.${diagMsg}`)
+            : name === 'AbortError'
+              ? 'Screen capture selection was cancelled before a source was chosen.'
+              : name === 'NotFoundError'
+                ? 'No capturable screen, window, or tab source was found.'
+                : name === 'NotReadableError'
+                  ? 'OS/browser could not read frames from the selected screen/window (check OS Screen Recording permission).'
+                  : `Screen capture failed (${name || 'Error'}): ${err?.message || String(err)}`;
       state.liveErrorMsg = friendly;
       setStatus(friendly, true);
       updatePanel14LiveStatusDom();
@@ -1276,7 +1281,11 @@
     stopAuthorizedScreenCapture(false);
 
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
+      const acquireFn =
+        typeof window.gdfAcquireDisplayMedia === 'function'
+          ? window.gdfAcquireDisplayMedia
+          : (c) => navigator.mediaDevices.getDisplayMedia(c);
+      const stream = await acquireFn({
         video: { frameRate: { ideal: 2, max: 5 } },
         audio: false,
       });

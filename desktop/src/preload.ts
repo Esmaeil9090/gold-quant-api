@@ -65,8 +65,31 @@ contextBridge.exposeInMainWorld('gdfDesktop', {
     ipcRenderer.invoke('gdf:capture:select-source', sourceId),
   clearCaptureSourceSelection: (): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('gdf:capture:clear-selection'),
+  getLastCaptureDiagnostic: (): Promise<{
+    code: string;
+    message: string;
+    timestampIso: string;
+    sourceId: string | null;
+    authorized: boolean;
+  } | null> => ipcRenderer.invoke('gdf:capture:get-last-diagnostic'),
   openExternalYouTube: (url: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('gdf:external:open-youtube', url),
+  getYouTubeAuthStatus: (): Promise<{
+    signedIn: boolean;
+    state: 'SIGNED_IN' | 'NOT_SIGNED_IN';
+    hasGoogleSessionCookie: boolean;
+    hasYouTubeSessionCookie: boolean;
+    matchedCookieCount: number;
+    checkedAtIso: string;
+    authWindowOpen: boolean;
+    profileDirectory: string;
+  }> => ipcRenderer.invoke('gdf:youtube-auth:get-status'),
+  openYouTubeSignIn: (
+    targetUrl?: string,
+  ): Promise<{ ok: boolean; alreadyOpen?: boolean; error?: string }> =>
+    ipcRenderer.invoke('gdf:youtube-auth:open-signin', targetUrl),
+  signOutYouTube: (): Promise<{ ok: boolean; removedCookies: number; error?: string }> =>
+    ipcRenderer.invoke('gdf:youtube-auth:sign-out'),
   reloadApp: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('gdf:app:reload'),
 
   onForceStopCapture: (callback: (reason: string) => void): (() => void) => {
@@ -92,6 +115,51 @@ contextBridge.exposeInMainWorld('gdfDesktop', {
     ipcRenderer.on('gdf:ui:open-settings', listener);
     return () => {
       ipcRenderer.removeListener('gdf:ui:open-settings', listener);
+    };
+  },
+
+  onYouTubeAuthChanged: (
+    callback: (payload: {
+      signedIn: boolean;
+      state: 'SIGNED_IN' | 'NOT_SIGNED_IN';
+      authWindowOpen: boolean;
+      reason: string;
+      checkedAtIso: string;
+    }) => void,
+  ): (() => void) => {
+    if (typeof callback !== 'function') {
+      return () => undefined;
+    }
+    const listener = (_event: Electron.IpcRendererEvent, payload: any) => {
+      if (payload && typeof payload === 'object') {
+        callback(payload);
+      }
+    };
+    ipcRenderer.on('gdf:youtube-auth:changed', listener);
+    return () => {
+      ipcRenderer.removeListener('gdf:youtube-auth:changed', listener);
+    };
+  },
+
+  onNavigationNotice: (
+    callback: (payload: {
+      level: 'info' | 'warning' | 'error';
+      action: string;
+      message: string;
+      timestampIso: string;
+    }) => void,
+  ): (() => void) => {
+    if (typeof callback !== 'function') {
+      return () => undefined;
+    }
+    const listener = (_event: Electron.IpcRendererEvent, payload: any) => {
+      if (payload && typeof payload === 'object') {
+        callback(payload);
+      }
+    };
+    ipcRenderer.on('gdf:desktop:navigation-notice', listener);
+    return () => {
+      ipcRenderer.removeListener('gdf:desktop:navigation-notice', listener);
     };
   },
 });

@@ -1,4 +1,4 @@
-const SW_RELEASE_VERSION = '2026.12.20-v85.0-WindowsDesktopAndYouTubeEmbedFix';
+const SW_RELEASE_VERSION = '2026.12.20-v86.0-DesktopAuthAndTruthfulCapture';
 let ACTIVE_CACHE_NAME = `gdf-quant-${SW_RELEASE_VERSION}`;
 
 const REQUIRED_STATIC_ASSETS = [

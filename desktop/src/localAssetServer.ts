@@ -57,7 +57,30 @@ export function resolveSafeStaticPath(rootDir: string, rawRequestUrl: string): s
   return resolvedPath;
 }
 
-export async function startLocalAssetServer(rendererDistDir: string): Promise<LocalAssetServerHandle> {
+export const PREFERRED_LOOPBACK_PORTS: readonly number[] = [
+  47123, 47124, 47125, 47126, 47127, 47128, 47129, 47130, 47131, 47132,
+];
+
+function listenOnPort(server: http.Server, port: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const onError = (err: NodeJS.ErrnoException) => {
+      server.off('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
+  });
+}
+
+export async function startLocalAssetServer(
+  rendererDistDir: string,
+  preferredPorts: readonly number[] = PREFERRED_LOOPBACK_PORTS,
+): Promise<LocalAssetServerHandle> {
   const rootDir = path.resolve(rendererDistDir);
   if (!fs.existsSync(path.join(rootDir, 'index.html'))) {
     throw new Error(
@@ -116,13 +139,25 @@ export async function startLocalAssetServer(rendererDistDir: string): Promise<Lo
     });
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
+  // Try deterministic loopback ports first so origin-keyed localStorage & partitioned cookies persist across restarts
+  let bound = false;
+  let lastErr: unknown = null;
+  for (const candidatePort of [...preferredPorts, 0]) {
+    try {
+      await listenOnPort(server, candidatePort);
+      bound = true;
+      break;
+    } catch (err: any) {
+      lastErr = err;
+      if (err && (err.code === 'EADDRINUSE' || err.code === 'EACCES') && candidatePort !== 0) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (!bound) {
+    throw lastErr || new Error('[localAssetServer] Failed to bind any loopback port.');
+  }
 
   const address = server.address() as AddressInfo | null;
   if (!address || typeof address.port !== 'number') {

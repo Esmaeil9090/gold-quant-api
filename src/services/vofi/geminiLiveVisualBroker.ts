@@ -806,15 +806,26 @@ export interface GeminiLiveBrokerCallbacks {
   };
 }
 
-function isOriginAllowedForWs(req: IncomingMessage): boolean {
+export function isOriginAllowedForWs(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin) return true; // non-browser clients (e.g., server-side verification tests)
   try {
     const parsedOrigin = new URL(origin);
     const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
     const hostHeader = forwardedHost || String(req.headers.host || '').trim();
-    if (!hostHeader) return false;
-    return parsedOrigin.host.toLowerCase() === hostHeader.toLowerCase();
+    if (hostHeader && parsedOrigin.host.toLowerCase() === hostHeader.toLowerCase()) {
+      return true;
+    }
+    // Native GDF Electron desktop app serves frontend locally on loopback http://127.0.0.1:<port>
+    // while connecting to the cloud GDF backend over wss:// with a single-use authenticated ticket.
+    const originHost = parsedOrigin.hostname.toLowerCase();
+    if (
+      parsedOrigin.protocol === 'http:' &&
+      (originHost === '127.0.0.1' || originHost === 'localhost' || originHost === '::1')
+    ) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

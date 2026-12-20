@@ -329,21 +329,87 @@
       if (!selRes || !selRes.ok) {
         const err = new Error(selRes?.error || 'Could not authorize selected desktop source.');
         err.name = 'NotAllowedError';
+        err.desktopDiagnostic = {
+          code: 'SELECT_SOURCE_REJECTED',
+          message: selRes?.error || 'Could not authorize selected desktop source.',
+        };
         throw err;
       }
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
-      });
-      stream.__gdfDesktopPickedSource = picked;
-      return stream;
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: false,
+        });
+        stream.__gdfDesktopPickedSource = picked;
+        return stream;
+      } catch (nativeErr) {
+        let diag = null;
+        if (typeof window.gdfDesktop.getLastCaptureDiagnostic === 'function') {
+          try {
+            diag = await window.gdfDesktop.getLastCaptureDiagnostic();
+          } catch {
+            diag = null;
+          }
+        }
+        if (diag && diag.message && !diag.authorized) {
+          const enriched = new Error(`${diag.message} [code=${diag.code}]`);
+          enriched.name = nativeErr?.name || 'NotAllowedError';
+          enriched.desktopDiagnostic = diag;
+          throw enriched;
+        }
+        throw nativeErr;
+      }
     }
     return navigator.mediaDevices.getDisplayMedia(browserConstraints);
   }
 
   // =========================================================================
-  // 5. Compact Electron Desktop Toolbar & Backend Settings Modal
+  // 5. Compact Electron Desktop Toolbar, Persistent YouTube Auth & Settings Modal
   // =========================================================================
+  async function refreshYouTubeAuthBadge() {
+    if (!isElectronDesktop() || typeof window.gdfDesktop.getYouTubeAuthStatus !== 'function') {
+      return null;
+    }
+    try {
+      const status = await window.gdfDesktop.getYouTubeAuthStatus();
+      updateYouTubeAuthBadgeUi(status);
+      return status;
+    } catch {
+      return null;
+    }
+  }
+
+  function updateYouTubeAuthBadgeUi(status) {
+    const badge = document.getElementById('gdfDesktopBarYtAuthBadge');
+    const signInBtn = document.getElementById('gdfDesktopBarBtnYtSignIn');
+    const signOutBtn = document.getElementById('gdfDesktopBarBtnYtSignOut');
+    if (!badge) return;
+
+    if (status?.authWindowOpen) {
+      badge.textContent = 'YouTube Profile: SIGNING IN...';
+      badge.style.color = '#7dd3fc';
+      badge.style.borderColor = 'rgba(56,189,248,0.5)';
+      badge.style.background = 'rgba(56,189,248,0.12)';
+    } else if (status?.signedIn) {
+      badge.textContent = 'YouTube Profile: SIGNED IN';
+      badge.style.color = '#6ee7b7';
+      badge.style.borderColor = 'rgba(16,185,129,0.5)';
+      badge.style.background = 'rgba(16,185,129,0.14)';
+    } else {
+      badge.textContent = 'YouTube Profile: NOT SIGNED IN';
+      badge.style.color = '#fde68a';
+      badge.style.borderColor = 'rgba(245,158,11,0.5)';
+      badge.style.background = 'rgba(245,158,11,0.12)';
+    }
+
+    if (signInBtn) {
+      signInBtn.textContent = status?.signedIn ? 'YouTube Account' : 'Sign in to YouTube (In-App)';
+    }
+    if (signOutBtn) {
+      signOutBtn.style.display = status?.signedIn ? 'inline-block' : 'none';
+    }
+  }
+
   function openElectronSettingsModal() {
     if (!isElectronDesktop()) return;
     const existing = document.getElementById('gdfDesktopSettingsBackdrop');
@@ -461,15 +527,29 @@
         <span style="color:#64748b;">|</span>
         <span>Backend: <code style="color:#7dd3fc;">${escHtml(apiUrl)}</code></span>
         <span style="color:#64748b;">|</span>
-        <span style="color:#6ee7b7;">Native Panel 14 Capture Ready</span>
+        <span id="gdfDesktopBarYtAuthBadge" style="padding:2px 7px;border-radius:4px;border:1px solid rgba(148,163,184,0.45);background:rgba(15,23,42,0.7);color:#cbd5e1;font-weight:700;">YouTube Profile: CHECKING...</span>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button type="button" id="gdfDesktopBarBtnYtSignIn" style="padding:3px 9px;border-radius:4px;border:1px solid rgba(16,185,129,0.55);background:rgba(16,185,129,0.16);color:#6ee7b7;font-size:10px;font-weight:700;cursor:pointer;">Sign in to YouTube (In-App)</button>
+        <button type="button" id="gdfDesktopBarBtnYtSignOut" style="display:none;padding:3px 8px;border-radius:4px;border:1px solid rgba(244,63,94,0.45);background:rgba(244,63,94,0.12);color:#fda4af;font-size:10px;font-weight:700;cursor:pointer;">Sign Out YT</button>
         <button type="button" id="gdfDesktopBarBtnDiag" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(245,215,110,0.45);background:rgba(245,215,110,0.12);color:#fde68a;font-size:10px;font-weight:700;cursor:pointer;">YouTube Embed Diagnostic</button>
         <button type="button" id="gdfDesktopBarBtnSettings" style="padding:3px 9px;border-radius:4px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.15);color:#e0f2fe;font-size:10px;font-weight:700;cursor:pointer;">⚙ Backend Settings</button>
       </div>
     `;
 
     document.body.insertBefore(bar, document.body.firstChild);
+
+    document.getElementById('gdfDesktopBarBtnYtSignIn')?.addEventListener('click', () => {
+      if (typeof window.gdfDesktop.openYouTubeSignIn === 'function') {
+        window.gdfDesktop.openYouTubeSignIn().catch(() => {});
+      }
+    });
+
+    document.getElementById('gdfDesktopBarBtnYtSignOut')?.addEventListener('click', () => {
+      if (typeof window.gdfDesktop.signOutYouTube === 'function') {
+        window.gdfDesktop.signOutYouTube().catch(() => {});
+      }
+    });
 
     document.getElementById('gdfDesktopBarBtnSettings')?.addEventListener('click', openElectronSettingsModal);
     document.getElementById('gdfDesktopBarBtnDiag')?.addEventListener('click', () => {
@@ -485,6 +565,21 @@
     if (typeof window.gdfDesktop.onOpenSettingsModal === 'function') {
       window.gdfDesktop.onOpenSettingsModal(() => openElectronSettingsModal());
     }
+
+    if (typeof window.gdfDesktop.onYouTubeAuthChanged === 'function') {
+      window.gdfDesktop.onYouTubeAuthChanged((payload) => {
+        updateYouTubeAuthBadgeUi(payload);
+        window.dispatchEvent(new CustomEvent('gdf:youtube-auth-changed', { detail: payload }));
+      });
+    }
+
+    if (typeof window.gdfDesktop.onNavigationNotice === 'function') {
+      window.gdfDesktop.onNavigationNotice((payload) => {
+        window.dispatchEvent(new CustomEvent('gdf:desktop-navigation-notice', { detail: payload }));
+      });
+    }
+
+    void refreshYouTubeAuthBadge();
   }
 
   // Expose unified helpers globally
@@ -497,6 +592,19 @@
     buildWatchUrl: buildYoutubeWatchUrl,
     describeErrorCode: describeYouTubeErrorCode,
     openExternalYouTube,
+  };
+  window.gdfYouTubeDesktopAuth = {
+    isSupported: () =>
+      isElectronDesktop() && typeof window.gdfDesktop.openYouTubeSignIn === 'function',
+    getStatus: () => refreshYouTubeAuthBadge(),
+    openSignIn: (url) =>
+      isElectronDesktop() && typeof window.gdfDesktop.openYouTubeSignIn === 'function'
+        ? window.gdfDesktop.openYouTubeSignIn(url)
+        : Promise.resolve({ ok: false, error: 'In-app YouTube sign-in is only used inside GDF Desktop.' }),
+    signOut: () =>
+      isElectronDesktop() && typeof window.gdfDesktop.signOutYouTube === 'function'
+        ? window.gdfDesktop.signOutYouTube()
+        : Promise.resolve({ ok: false, removedCookies: 0 }),
   };
   window.gdfBuildVofiWsUrl = buildVofiWebSocketUrl;
   window.gdfAcquireDisplayMedia = acquireDisplayMediaUnified;

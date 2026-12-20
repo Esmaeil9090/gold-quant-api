@@ -32,7 +32,14 @@
     playerReady: false,
     playerStatus: 'UNLOADED',
     screenCaptureAuthorized: false,
+    capturePermissionState: 'NOT_REQUESTED', // NOT_REQUESTED | REQUESTING | GRANTED | DENIED | BLOCKED | CANCELLED
+    captureSourceKind: 'NONE', // NONE | APPLICATION_WINDOW | EXTERNAL_WINDOW | MONITOR | BROWSER_TAB
+    captureSourceLabel: '',
     frameAcquisitionActive: false,
+    frameAcquisitionState: 'IDLE', // IDLE | VERIFYING | ACTIVE | PAUSED | FAILED | STOPPED
+    lastVerifiedFrameDims: null,
+    lastVerifiedFrameAtIso: null,
+    youtubeAuthState: 'UNKNOWN', // UNKNOWN | SIGNED_IN | NOT_SIGNED_IN | SIGNING_IN
     capturePaused: false,
     captureSurface: null,
     geminiConnectionState: 'DISCONNECTED', // DISCONNECTED | CONNECTING | CONNECTED | RECONNECTING | ERROR
@@ -42,6 +49,9 @@
     observationsAccepted: 0,
     observationsQuarantined: 0,
     reconnectCount: 0,
+    wsReconnectAttempts: 0,
+    wsReconnectTimer: null,
+    stopRequested: false,
     lastFrameAtIso: null,
     lastEvidenceId: null,
     lastObservation: null,
@@ -597,6 +607,51 @@
     }
   }
 
+  function classifyCaptureSourceKind(pickedDesktop, displaySurface) {
+    if (pickedDesktop) {
+      if (pickedDesktop.kind === 'screen') return 'MONITOR';
+      const lowerName = String(pickedDesktop.name || '').toLowerCase();
+      if (lowerName.includes('gdf') || lowerName.includes('gold dynamic flow')) {
+        return 'APPLICATION_WINDOW';
+      }
+      return 'EXTERNAL_WINDOW';
+    }
+    const s = String(displaySurface || '').toLowerCase();
+    if (s === 'browser') return 'BROWSER_TAB';
+    if (s === 'monitor') return 'MONITOR';
+    if (s === 'window') return 'EXTERNAL_WINDOW';
+    return 'NONE';
+  }
+
+  function verifyRealVideoFrame(vid) {
+    if (!vid || !vid.videoWidth || !vid.videoHeight) {
+      return { ok: false, reason: 'Video stream has 0×0 dimensions (no decoded frame yet).' };
+    }
+    try {
+      const probeCanvas = document.createElement('canvas');
+      const w = Math.min(320, Math.max(32, vid.videoWidth));
+      const h = Math.min(180, Math.max(32, vid.videoHeight));
+      probeCanvas.width = w;
+      probeCanvas.height = h;
+      const ctx = probeCanvas.getContext('2d');
+      if (!ctx) return { ok: false, reason: '2D canvas context unavailable.' };
+      ctx.drawImage(vid, 0, 0, vid.videoWidth, vid.videoHeight, 0, 0, w, h);
+      const dataUrl = probeCanvas.toDataURL('image/jpeg', 0.72);
+      if (!dataUrl || !dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length < 160) {
+        return { ok: false, reason: 'Canvas JPEG frame encoding returned empty output.' };
+      }
+      return {
+        ok: true,
+        width: vid.videoWidth,
+        height: vid.videoHeight,
+        dims: `${vid.videoWidth}×${vid.videoHeight}`,
+        verifiedAtIso: new Date().toISOString(),
+      };
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'Frame draw/encode verification failed.' };
+    }
+  }
+
   function togglePauseResumeLiveDock() {
     if (!dockState.frameAcquisitionActive || !dockState.mediaStream) return;
     const track = dockState.mediaStream.getVideoTracks()[0];
@@ -607,6 +662,7 @@
 
     if (!dockState.capturePaused) {
       dockState.capturePaused = true;
+      dockState.frameAcquisitionState = 'PAUSED';
       if (dockState.captureTimer) {
         clearInterval(dockState.captureTimer);
         dockState.captureTimer = null;
@@ -619,6 +675,7 @@
       setDockNote('Live screen frame streaming PAUSED (0 frames transmitted while paused). Click Resume to continue.', false);
     } else {
       dockState.capturePaused = false;
+      dockState.frameAcquisitionState = 'ACTIVE';
       if (dockState.ws && dockState.ws.readyState === WebSocket.OPEN) {
         try {
           dockState.ws.send(JSON.stringify({ type: 'resume' }));
@@ -635,6 +692,13 @@
   }
 
   function stopGeminiLiveVisualIntelligence(userInitiated = true, reasonNote = '') {
+    dockState.stopRequested = true;
+    if (dockState.wsReconnectTimer) {
+      clearTimeout(dockState.wsReconnectTimer);
+      dockState.wsReconnectTimer = null;
+    }
+    dockState.wsReconnectAttempts = 0;
+
     if (dockState.captureTimer) {
       clearInterval(dockState.captureTimer);
       dockState.captureTimer = null;
@@ -662,10 +726,17 @@
       dockState.captureVideoEl = null;
     }
 
+    const wasActiveOrAuthorized = dockState.screenCaptureAuthorized || dockState.frameAcquisitionActive;
     dockState.screenCaptureAuthorized = false;
     dockState.frameAcquisitionActive = false;
     dockState.capturePaused = false;
     dockState.captureSurface = null;
+    dockState.captureSourceKind = 'NONE';
+    dockState.captureSourceLabel = '';
+    dockState.frameAcquisitionState = wasActiveOrAuthorized ? 'STOPPED' : 'IDLE';
+    if (userInitiated || wasActiveOrAuthorized) {
+      dockState.capturePermissionState = 'NOT_REQUESTED';
+    }
     dockState.geminiConnectionState = 'DISCONNECTED';
     if (window.gdfDesktop && typeof window.gdfDesktop.clearCaptureSourceSelection === 'function') {
       window.gdfDesktop.clearCaptureSourceSelection().catch(() => {});
@@ -680,98 +751,17 @@
     refreshDockSnapshot(true);
   }
 
-  async function startGeminiLiveVisualIntelligence() {
-    const src = getSelectedSource();
-    if (!src) {
-      setDockNote('Register or select a YouTube livestream source first.', true);
+  const MAX_CLIENT_WS_RECONNECTS = 3;
+
+  async function openGeminiLiveWebSocket(src) {
+    if (dockState.stopRequested || !dockState.mediaStream) return;
+    const track = dockState.mediaStream.getVideoTracks()[0];
+    if (!track || track.readyState !== 'live') {
+      stopGeminiLiveVisualIntelligence(false, 'Screen capture track ended before Gemini Live connection completed.');
       return;
     }
 
-    const cap = detectDisplayMediaSupport();
-    if (!cap.supported) {
-      setDockNote(`Screen capture unavailable on this device/browser: ${cap.reason}`, true);
-      return;
-    }
-
-    // Stop any previous active session cleanly
-    if (dockState.mediaStream || dockState.ws) {
-      stopGeminiLiveVisualIntelligence(false);
-    }
-
-    setDockNote(
-      cap.isElectron
-        ? 'Opening GDF Desktop Screen & Window Picker — choose your GDF window, an external YouTube/Bookmap browser window, or an entire monitor...'
-        : 'Requesting user screen/tab capture permission (select this GDF tab or external YouTube window)...',
-      false,
-    );
-
-    // Step 1: Request genuine user-authorized screen capture via unified desktop/browser picker
-    let stream = null;
-    try {
-      const acquireFn =
-        typeof window.gdfAcquireDisplayMedia === 'function'
-          ? window.gdfAcquireDisplayMedia
-          : (c) => navigator.mediaDevices.getDisplayMedia(c);
-      stream = await acquireFn({
-        video: {
-          frameRate: { ideal: 2, max: 5 },
-          cursor: 'never',
-        },
-        audio: false,
-        preferCurrentTab: true,
-      });
-    } catch (err) {
-      dockState.screenCaptureAuthorized = false;
-      dockState.frameAcquisitionActive = false;
-      const errMsg = err?.name === 'NotAllowedError'
-        ? 'Screen capture permission was denied or blocked by browser/iframe policy.'
-        : err?.name === 'AbortError'
-          ? 'Screen capture source selection was cancelled.'
-          : `Screen capture failed: ${err?.message || String(err)}`;
-      setDockNote(errMsg, true);
-      updateStatusChipsAndReadouts();
-      return;
-    }
-
-    const videoTrack = stream.getVideoTracks()[0];
-    if (!videoTrack || videoTrack.readyState !== 'live') {
-      try { stream.getTracks().forEach((t) => t.stop()); } catch {}
-      dockState.screenCaptureAuthorized = false;
-      dockState.frameAcquisitionActive = false;
-      setDockNote('Screen capture returned no live video track. Capture remains inactive.', true);
-      updateStatusChipsAndReadouts();
-      return;
-    }
-
-    dockState.mediaStream = stream;
-    dockState.screenCaptureAuthorized = true;
-    dockState.capturePaused = false;
-    const pickedDesktop = stream.__gdfDesktopPickedSource || null;
-    dockState.captureSurface = pickedDesktop
-      ? (pickedDesktop.kind === 'screen' ? 'monitor' : 'window')
-      : ((videoTrack.getSettings ? videoTrack.getSettings().displaySurface : null) || 'screen');
-
-    videoTrack.addEventListener('ended', () => {
-      stopGeminiLiveVisualIntelligence(false, 'Screen sharing was stopped by browser/user. Gemini Live session closed cleanly.');
-    });
-
-    const vid = document.createElement('video');
-    vid.muted = true;
-    vid.playsInline = true;
-    vid.srcObject = stream;
-    try {
-      await vid.play();
-    } catch {
-      // proceed once metadata ready
-    }
-    dockState.captureVideoEl = vid;
-    dockState.frameAcquisitionActive = true;
-    dockState.geminiConnectionState = 'CONNECTING';
-    dockState.framesSent = 0;
-    dockState.framesDropped = 0;
-    dockState.observationsAccepted = 0;
-    dockState.observationsQuarantined = 0;
-    dockState.reconnectCount = 0;
+    dockState.geminiConnectionState = dockState.wsReconnectAttempts > 0 ? 'RECONNECTING' : 'CONNECTING';
     updateStatusChipsAndReadouts();
 
     // Step 2: Request single-use short-lived WebSocket ticket from authenticated backend route
@@ -782,10 +772,17 @@
         body: JSON.stringify({ sourceId: src.sourceId }),
       });
     } catch (err) {
-      stopGeminiLiveVisualIntelligence(false, `Could not authorize Gemini Live session: ${err.message}`);
-      setDockNote(`Could not authorize Gemini Live session: ${err.message}`, true);
+      dockState.geminiConnectionState = 'ERROR';
+      const errDetail = `Could not authorize Gemini Live session: ${err.message}`;
+      if (dockState.wsReconnectAttempts === 0) {
+        stopGeminiLiveVisualIntelligence(false, errDetail);
+      }
+      setDockNote(errDetail, true, Boolean(err.requiresReauth));
+      updateStatusChipsAndReadouts();
       return;
     }
+
+    if (dockState.stopRequested || !dockState.mediaStream) return;
 
     // Step 3: Open real WebSocket bridge to server-side Gemini Live API session
     const wsUrl = buildWsUrl(tokenResp.wsPath || '/ws/vofi-live', tokenResp.ticket);
@@ -794,6 +791,7 @@
     dockState.geminiModel = tokenResp.model || 'gemini-4-live';
 
     ws.addEventListener('open', () => {
+      dockState.wsReconnectAttempts = 0;
       setDockNote('WebSocket connected to GDF broker. Initializing real Gemini Live API session...', false);
       updateStatusChipsAndReadouts();
     });
@@ -818,7 +816,12 @@
         setDockNote(msg.message || `Gemini Live: ${dockState.geminiConnectionState}`, dockState.geminiConnectionState === 'ERROR');
 
         // Start 1 FPS (or configured >=1000ms) frame streaming loop once Gemini Live reports CONNECTED
-        if (dockState.geminiConnectionState === 'CONNECTED' && !dockState.captureTimer && !dockState.capturePaused) {
+        if (
+          dockState.geminiConnectionState === 'CONNECTED' &&
+          dockState.frameAcquisitionActive &&
+          !dockState.captureTimer &&
+          !dockState.capturePaused
+        ) {
           const intervalMs = Math.max(1000, dockState.samplingIntervalMs);
           setTimeout(() => captureAndSendOneLiveFrame(true), 350);
           dockState.captureTimer = setInterval(() => {
@@ -828,9 +831,11 @@
         updateStatusChipsAndReadouts();
       } else if (msg.type === 'pause_ack') {
         dockState.capturePaused = Boolean(msg.paused);
+        dockState.frameAcquisitionState = dockState.capturePaused ? 'PAUSED' : 'ACTIVE';
         updateStatusChipsAndReadouts();
       } else if (msg.type === 'frame_ack') {
         dockState.lastFrameAtIso = msg.frameAcquiredAtIso;
+        dockState.lastVerifiedFrameAtIso = msg.frameAcquiredAtIso;
         dockState.lastEvidenceId = msg.evidenceId;
         dockState.framesSent = msg.framesSent ?? dockState.framesSent + 1;
         dockState.framesDropped = msg.framesDropped ?? dockState.framesDropped;
@@ -866,24 +871,221 @@
       }
     });
 
-    ws.addEventListener('close', () => {
-      if (dockState.ws === ws) {
-        dockState.geminiConnectionState = 'DISCONNECTED';
-        if (dockState.captureTimer) {
-          clearInterval(dockState.captureTimer);
-          dockState.captureTimer = null;
-        }
-        updateStatusChipsAndReadouts();
+    ws.addEventListener('close', (ev) => {
+      if (dockState.ws !== ws) return;
+      dockState.ws = null;
+      if (dockState.captureTimer) {
+        clearInterval(dockState.captureTimer);
+        dockState.captureTimer = null;
       }
+
+      const liveTrack = dockState.mediaStream?.getVideoTracks?.()[0];
+      const canReconnect =
+        !dockState.stopRequested &&
+        liveTrack &&
+        liveTrack.readyState === 'live' &&
+        ev.code !== 1000 &&
+        ev.code !== 1008 &&
+        dockState.wsReconnectAttempts < MAX_CLIENT_WS_RECONNECTS;
+
+      if (canReconnect) {
+        dockState.wsReconnectAttempts += 1;
+        dockState.reconnectCount += 1;
+        const delayMs = 2000 * Math.pow(2, dockState.wsReconnectAttempts - 1);
+        dockState.geminiConnectionState = 'RECONNECTING';
+        setDockNote(
+          `Gemini Live WebSocket closed (code ${ev.code || 'unknown'}). Reconnecting attempt ${dockState.wsReconnectAttempts}/${MAX_CLIENT_WS_RECONNECTS} in ${Math.round(delayMs / 1000)}s...`,
+          false,
+        );
+        updateStatusChipsAndReadouts();
+        dockState.wsReconnectTimer = setTimeout(() => {
+          dockState.wsReconnectTimer = null;
+          void openGeminiLiveWebSocket(src);
+        }, delayMs);
+        return;
+      }
+
+      dockState.geminiConnectionState = 'DISCONNECTED';
+      if (!dockState.stopRequested && ev.code !== 1000) {
+        setDockNote(
+          `Gemini Live WebSocket disconnected (code ${ev.code || 'unknown'}${ev.reason ? `: ${ev.reason}` : ''}). Click START to reconnect.`,
+          true,
+        );
+      }
+      updateStatusChipsAndReadouts();
     });
 
     ws.addEventListener('error', () => {
       if (dockState.ws === ws) {
         dockState.geminiConnectionState = 'ERROR';
-        setDockNote('WebSocket error connecting to /ws/vofi-live.', true);
+        setDockNote(
+          'WebSocket transport error connecting to /ws/vofi-live. Verify backend HTTPS connectivity in Desktop Settings.',
+          true,
+        );
         updateStatusChipsAndReadouts();
       }
     });
+  }
+
+  async function startGeminiLiveVisualIntelligence() {
+    const src = getSelectedSource();
+    if (!src) {
+      setDockNote('Register or select a YouTube livestream source first.', true);
+      return;
+    }
+
+    const cap = detectDisplayMediaSupport();
+    if (!cap.supported) {
+      dockState.capturePermissionState = 'BLOCKED';
+      dockState.frameAcquisitionState = 'FAILED';
+      setDockNote(`Screen capture unavailable on this device/browser: ${cap.reason}`, true);
+      updateStatusChipsAndReadouts();
+      return;
+    }
+
+    // Stop any previous active session cleanly
+    if (dockState.mediaStream || dockState.ws) {
+      stopGeminiLiveVisualIntelligence(false);
+    }
+
+    dockState.stopRequested = false;
+    dockState.capturePermissionState = 'REQUESTING';
+    dockState.screenCaptureAuthorized = false;
+    dockState.frameAcquisitionActive = false;
+    dockState.frameAcquisitionState = 'IDLE';
+    dockState.captureSourceKind = 'NONE';
+    dockState.captureSourceLabel = '';
+    dockState.lastVerifiedFrameDims = null;
+    updateStatusChipsAndReadouts();
+
+    setDockNote(
+      cap.isElectron
+        ? 'Opening GDF Desktop Screen & Window Picker — choose your GDF window, an external YouTube/Bookmap browser window, or an entire monitor...'
+        : 'Requesting user screen/tab capture permission (select this GDF tab or external YouTube window)...',
+      false,
+    );
+
+    // Step 1: Request genuine user-authorized screen capture via unified desktop/browser picker
+    let stream = null;
+    try {
+      const acquireFn =
+        typeof window.gdfAcquireDisplayMedia === 'function'
+          ? window.gdfAcquireDisplayMedia
+          : (c) => navigator.mediaDevices.getDisplayMedia(c);
+      stream = await acquireFn({
+        video: {
+          frameRate: { ideal: 2, max: 5 },
+          cursor: 'never',
+        },
+        audio: false,
+        preferCurrentTab: true,
+      });
+    } catch (err) {
+      dockState.screenCaptureAuthorized = false;
+      dockState.frameAcquisitionActive = false;
+      dockState.frameAcquisitionState = 'FAILED';
+      dockState.captureSourceKind = 'NONE';
+      dockState.captureSourceLabel = '';
+      if (err?.name === 'AbortError') {
+        dockState.capturePermissionState = 'CANCELLED';
+        setDockNote('Screen capture source selection was cancelled. Capture remains inactive.', false);
+      } else if (err?.desktopDiagnostic?.message) {
+        dockState.capturePermissionState = 'BLOCKED';
+        setDockNote(`Desktop screen capture blocked: ${err.desktopDiagnostic.message}`, true);
+      } else if (err?.name === 'NotAllowedError') {
+        dockState.capturePermissionState = cap.inIframe ? 'BLOCKED' : 'DENIED';
+        setDockNote(
+          cap.inIframe
+            ? 'Screen capture was blocked by embedded iframe Permissions-Policy. Open GDF in a standalone desktop browser tab or the GDF Windows Desktop App.'
+            : 'Screen capture permission was denied by the user or OS Screen Recording policy.',
+          true,
+        );
+      } else {
+        dockState.capturePermissionState = 'DENIED';
+        setDockNote(`Screen capture failed (${err?.name || 'Error'}): ${err?.message || String(err)}`, true);
+      }
+      updateStatusChipsAndReadouts();
+      return;
+    }
+
+    const videoTrack = stream.getVideoTracks()[0];
+    if (!videoTrack || videoTrack.readyState !== 'live') {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+      dockState.screenCaptureAuthorized = false;
+      dockState.capturePermissionState = 'DENIED';
+      dockState.frameAcquisitionActive = false;
+      dockState.frameAcquisitionState = 'FAILED';
+      setDockNote('Screen capture returned no live video track. Capture remains inactive.', true);
+      updateStatusChipsAndReadouts();
+      return;
+    }
+
+    dockState.mediaStream = stream;
+    dockState.screenCaptureAuthorized = true;
+    dockState.capturePermissionState = 'GRANTED';
+    dockState.capturePaused = false;
+    const pickedDesktop = stream.__gdfDesktopPickedSource || null;
+    const trackSettings = videoTrack.getSettings ? videoTrack.getSettings() : {};
+    dockState.captureSurface = pickedDesktop
+      ? (pickedDesktop.kind === 'screen' ? 'monitor' : 'window')
+      : (trackSettings.displaySurface || 'screen');
+    dockState.captureSourceKind = classifyCaptureSourceKind(pickedDesktop, dockState.captureSurface);
+    dockState.captureSourceLabel = pickedDesktop?.name || videoTrack.label || dockState.captureSurface;
+    dockState.frameAcquisitionState = 'VERIFYING';
+    dockState.frameAcquisitionActive = false;
+    updateStatusChipsAndReadouts();
+
+    videoTrack.addEventListener('ended', () => {
+      stopGeminiLiveVisualIntelligence(false, 'Screen sharing was stopped by browser/user. Gemini Live session closed cleanly.');
+    });
+
+    // Step 1b: STRICT frame verification — do NOT mark FRAME ACQUISITION ACTIVE until
+    // real decoded non-zero video frames and JPEG encoding succeed!
+    const vid = document.createElement('video');
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.srcObject = stream;
+    try {
+      await vid.play();
+    } catch {
+      // Wait for metadata below
+    }
+
+    if (!vid.videoWidth || !vid.videoHeight) {
+      await new Promise((resolve) => {
+        const done = () => resolve();
+        vid.addEventListener('loadedmetadata', done, { once: true });
+        vid.addEventListener('loadeddata', done, { once: true });
+        setTimeout(done, 2500);
+      });
+    }
+
+    const frameCheck = verifyRealVideoFrame(vid);
+    if (!frameCheck.ok) {
+      stopGeminiLiveVisualIntelligence(
+        false,
+        `Screen capture stream initialized but frame verification failed: ${frameCheck.reason}`,
+      );
+      dockState.frameAcquisitionState = 'FAILED';
+      setDockNote(`Frame acquisition failed: ${frameCheck.reason}`, true);
+      updateStatusChipsAndReadouts();
+      return;
+    }
+
+    dockState.captureVideoEl = vid;
+    dockState.frameAcquisitionActive = true;
+    dockState.frameAcquisitionState = 'ACTIVE';
+    dockState.lastVerifiedFrameDims = frameCheck.dims;
+    dockState.lastVerifiedFrameAtIso = frameCheck.verifiedAtIso;
+    dockState.framesSent = 0;
+    dockState.framesDropped = 0;
+    dockState.observationsAccepted = 0;
+    dockState.observationsQuarantined = 0;
+    dockState.reconnectCount = 0;
+    dockState.wsReconnectAttempts = 0;
+    updateStatusChipsAndReadouts();
+
+    await openGeminiLiveWebSocket(src);
   }
 
   // =========================================================================
@@ -1004,23 +1206,70 @@
   }
 
   // =========================================================================
-  // Render 8 Separate Independent Status Indicators & Telemetry Readouts
+  // Render Explicit, Non-Contradictory Status Indicators & Telemetry Readouts
   // =========================================================================
   function computeLiveEightStatuses(src) {
     const backend = src?.eightStageStatuses || {};
     const playerReady = Boolean(dockState.playerReady || backend.playerReady);
-    const screenCaptureAuthorized = Boolean(dockState.screenCaptureAuthorized);
-    const frameAcquisitionActive = Boolean(
-      dockState.frameAcquisitionActive && dockState.screenCaptureAuthorized,
+    const playerTone =
+      dockState.playerStatus === 'ERROR'
+        ? 'error'
+        : playerReady
+          ? 'active'
+          : 'inactive';
+    const playerLabel =
+      dockState.playerStatus === 'ERROR'
+        ? 'PLAYER: ERROR'
+        : dockState.playerStatus === 'PLAYING'
+          ? 'PLAYER: PLAYING'
+          : playerReady
+            ? 'PLAYER: READY'
+            : 'PLAYER: UNLOADED';
+
+    const permState = dockState.capturePermissionState || 'NOT_REQUESTED';
+    const permTone =
+      permState === 'GRANTED'
+        ? 'active'
+        : permState === 'DENIED' || permState === 'BLOCKED'
+          ? 'error'
+          : permState === 'REQUESTING' || permState === 'CANCELLED'
+            ? 'pending'
+            : 'inactive';
+
+    const srcKind = dockState.captureSourceKind || 'NONE';
+    const srcTone = srcKind !== 'NONE' && dockState.screenCaptureAuthorized ? 'active' : 'inactive';
+
+    const acqState = dockState.frameAcquisitionState || 'IDLE';
+    const acqTone =
+      acqState === 'ACTIVE' && dockState.frameAcquisitionActive
+        ? 'active'
+        : acqState === 'FAILED'
+          ? 'error'
+          : acqState === 'VERIFYING' || acqState === 'PAUSED'
+            ? 'pending'
+            : 'inactive';
+    const acqLabel =
+      acqState === 'ACTIVE' && dockState.lastVerifiedFrameDims
+        ? `FRAME ACQ: ACTIVE (${dockState.lastVerifiedFrameDims})`
+        : `FRAME ACQ: ${acqState}`;
+
+    const gemState = dockState.geminiConnectionState || 'DISCONNECTED';
+    const gemTone =
+      gemState === 'CONNECTED'
+        ? 'active'
+        : gemState === 'ERROR'
+          ? 'error'
+          : gemState === 'CONNECTING' || gemState === 'RECONNECTING'
+            ? 'pending'
+            : 'inactive';
+
+    const analysisCount = Math.max(
+      dockState.observationsAccepted,
+      src?.diagnostics?.geminiLiveObservationsAccepted ?? 0,
     );
-    const geminiSessionConnected = dockState.geminiConnectionState === 'CONNECTED';
-    const frameAnalysisSuccessful = Boolean(
-      dockState.observationsAccepted > 0 || backend.frameAnalysisSuccessful,
-    );
+    const frameAnalysisOk = Boolean(analysisCount > 0 || backend.frameAnalysisSuccessful);
     const observationReceived = Boolean(
-      dockState.lastObservation ||
-        dockState.observationsAccepted > 0 ||
-        backend.observationReceived,
+      dockState.lastObservation || analysisCount > 0 || backend.observationReceived,
     );
     const researchApproved = Boolean(src?.researchApproved);
     const validationPassed = Boolean(
@@ -1028,16 +1277,52 @@
         backend.validationPassed,
     );
 
-    return [
-      { key: 'playerReady', label: 'PLAYER READY', active: playerReady },
-      { key: 'screenCaptureAuthorized', label: 'SCREEN CAPTURE AUTHORIZED', active: screenCaptureAuthorized },
-      { key: 'frameAcquisitionActive', label: 'FRAME ACQUISITION ACTIVE', active: frameAcquisitionActive },
-      { key: 'geminiSessionConnected', label: 'GEMINI SESSION CONNECTED', active: geminiSessionConnected },
-      { key: 'frameAnalysisSuccessful', label: 'FRAME ANALYSIS SUCCESSFUL', active: frameAnalysisSuccessful },
-      { key: 'observationReceived', label: 'OBSERVATION RECEIVED', active: observationReceived },
-      { key: 'researchApproved', label: 'RESEARCH APPROVED', active: researchApproved },
-      { key: 'validationPassed', label: 'VALIDATION PASSED', active: validationPassed },
+    const chips = [
+      { key: 'playerReady', label: playerLabel, tone: playerTone },
+      { key: 'screenCaptureAuthorized', label: `CAPTURE PERM: ${permState.replace(/_/g, ' ')}`, tone: permTone },
+      { key: 'captureSource', label: `CAPTURE SOURCE: ${srcKind.replace(/_/g, ' ')}`, tone: srcTone },
+      { key: 'frameAcquisitionActive', label: acqLabel, tone: acqTone },
+      { key: 'geminiSessionConnected', label: `GEMINI LIVE: ${gemState}`, tone: gemTone },
+      {
+        key: 'frameAnalysisSuccessful',
+        label: frameAnalysisOk ? `FRAME ANALYSIS: ${analysisCount} OK` : 'FRAME ANALYSIS: NONE',
+        tone: frameAnalysisOk ? 'active' : 'inactive',
+      },
+      {
+        key: 'observationReceived',
+        label: observationReceived ? `OBSERVATION: RECEIVED (${Math.max(1, analysisCount)})` : 'OBSERVATION: NOT RECEIVED',
+        tone: observationReceived ? 'active' : 'inactive',
+      },
+      {
+        key: 'researchApproved',
+        label: researchApproved ? 'RESEARCH: APPROVED' : 'RESEARCH: OFF (ISOLATED)',
+        tone: researchApproved ? 'active' : 'inactive',
+      },
+      {
+        key: 'validationPassed',
+        label: validationPassed ? 'VALIDATION: PASSED' : 'VALIDATION: PENDING',
+        tone: validationPassed ? 'active' : 'inactive',
+      },
     ];
+
+    if (window.gdfDesktop && window.gdfDesktop.isElectronDesktop) {
+      const ytState = dockState.youtubeAuthState || 'UNKNOWN';
+      const ytTone =
+        ytState === 'SIGNED_IN'
+          ? 'active'
+          : ytState === 'SIGNING_IN'
+            ? 'pending'
+            : ytState === 'NOT_SIGNED_IN'
+              ? 'pending'
+              : 'inactive';
+      chips.unshift({
+        key: 'youtubeAuth',
+        label: `YT PROFILE: ${ytState.replace(/_/g, ' ')}`,
+        tone: ytTone,
+      });
+    }
+
+    return chips;
   }
 
   function renderLastObservationHtml(obs) {
@@ -1263,13 +1548,16 @@
     const chipContainer = document.getElementById('gdfLiveDockEightStatuses');
     if (chipContainer) {
       const statuses = computeLiveEightStatuses(src);
+      const toneStyles = {
+        active: { border: 'rgba(16,185,129,0.6)', bg: 'rgba(16,185,129,0.15)', color: '#6ee7b7', dot: '●' },
+        error: { border: 'rgba(244,63,94,0.6)', bg: 'rgba(244,63,94,0.16)', color: '#fda4af', dot: '✕' },
+        pending: { border: 'rgba(245,158,11,0.55)', bg: 'rgba(245,158,11,0.14)', color: '#fde68a', dot: '◐' },
+        inactive: { border: 'rgba(71,85,105,0.55)', bg: 'rgba(15,23,42,0.75)', color: '#94a3b8', dot: '○' },
+      };
       chipContainer.innerHTML = statuses
         .map((st) => {
-          const border = st.active ? 'rgba(16,185,129,0.55)' : 'rgba(71,85,105,0.55)';
-          const bg = st.active ? 'rgba(16,185,129,0.14)' : 'rgba(15,23,42,0.7)';
-          const color = st.active ? '#6ee7b7' : '#94a3b8';
-          const dot = st.active ? '●' : '○';
-          return `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:4px;border:1px solid ${border};background:${bg};color:${color};font-family:monospace;font-size:9.5px;font-weight:700;letter-spacing:0.3px;">${dot} ${escHtml(st.label)}</span>`;
+          const s = toneStyles[st.tone] || toneStyles.inactive;
+          return `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:4px;border:1px solid ${s.border};background:${s.bg};color:${s.color};font-family:monospace;font-size:9.5px;font-weight:700;letter-spacing:0.3px;">${s.dot} ${escHtml(st.label)}</span>`;
         })
         .join('');
     }
@@ -1294,15 +1582,27 @@
       if (!cap.supported) {
         capStatusEl.style.color = '#fbbf24';
         capStatusEl.textContent = 'UNSUPPORTED ON THIS DEVICE';
+      } else if (dockState.capturePermissionState === 'DENIED' || dockState.capturePermissionState === 'BLOCKED') {
+        capStatusEl.style.color = '#f87171';
+        capStatusEl.textContent = `${dockState.capturePermissionState} (No Active Source)`;
+      } else if (dockState.capturePermissionState === 'CANCELLED') {
+        capStatusEl.style.color = '#fbbf24';
+        capStatusEl.textContent = 'CANCELLED (No Source Selected)';
+      } else if (dockState.frameAcquisitionState === 'VERIFYING') {
+        capStatusEl.style.color = '#38bdf8';
+        capStatusEl.textContent = `VERIFYING FRAMES (${dockState.captureSourceKind.replace(/_/g, ' ')})`;
+      } else if (dockState.frameAcquisitionState === 'FAILED') {
+        capStatusEl.style.color = '#f87171';
+        capStatusEl.textContent = 'FRAME ACQUISITION FAILED';
       } else if (dockState.frameAcquisitionActive && dockState.capturePaused) {
         capStatusEl.style.color = '#fbbf24';
-        capStatusEl.textContent = `PAUSED (${dockState.captureSurface || 'stream'} held · 0 frames sent)`;
+        capStatusEl.textContent = `PAUSED (${dockState.captureSourceKind.replace(/_/g, ' ')} · 0 frames sent)`;
       } else if (dockState.frameAcquisitionActive) {
         capStatusEl.style.color = '#34d399';
-        capStatusEl.textContent = `AUTHORIZED & STREAMING (${dockState.cropMode === 'AUTO_PLAYER' ? 'Player Auto-Crop' : 'Full Capture'})`;
+        capStatusEl.textContent = `ACTIVE · ${dockState.captureSourceKind.replace(/_/g, ' ')} (${dockState.lastVerifiedFrameDims || 'verified'})`;
       } else {
         capStatusEl.style.color = '#94a3b8';
-        capStatusEl.textContent = 'INACTIVE (Awaiting User Consent)';
+        capStatusEl.textContent = 'INACTIVE (Permission Not Requested)';
       }
     }
 
@@ -1538,6 +1838,67 @@
       a.click();
       a.remove();
     });
+
+    const btnSignInYt = document.getElementById('gdfLiveDockBtnSignInYouTube');
+    if (btnSignInYt && window.gdfDesktop && window.gdfDesktop.isElectronDesktop) {
+      btnSignInYt.style.display = 'inline-block';
+      btnSignInYt.addEventListener('click', () => {
+        if (window.gdfYouTubeDesktopAuth?.openSignIn) {
+          dockState.youtubeAuthState = 'SIGNING_IN';
+          setDockNote(
+            'Opening GDF in-app YouTube Sign-In window (same persistent Chromium profile). After signing in, the embedded player will reload automatically.',
+            false,
+          );
+          updateStatusChipsAndReadouts();
+          window.gdfYouTubeDesktopAuth.openSignIn().catch((err) => {
+            setDockNote(`Could not open YouTube Sign-In window: ${err?.message || String(err)}`, true);
+          });
+        }
+      });
+    }
+
+    if (window.gdfDesktop && window.gdfDesktop.isElectronDesktop) {
+      if (typeof window.gdfDesktop.getYouTubeAuthStatus === 'function') {
+        window.gdfDesktop.getYouTubeAuthStatus().then((status) => {
+          dockState.youtubeAuthState = status?.authWindowOpen
+            ? 'SIGNING_IN'
+            : status?.signedIn
+              ? 'SIGNED_IN'
+              : 'NOT_SIGNED_IN';
+          updateStatusChipsAndReadouts();
+        }).catch(() => {});
+      }
+
+      window.addEventListener('gdf:youtube-auth-changed', (ev) => {
+        const detail = ev?.detail || {};
+        dockState.youtubeAuthState = detail.authWindowOpen
+          ? 'SIGNING_IN'
+          : detail.signedIn
+            ? 'SIGNED_IN'
+            : 'NOT_SIGNED_IN';
+        if (detail.reason === 'signin_completed' && detail.signedIn) {
+          setDockNote(
+            'YouTube Sign-In confirmed in GDF persistent profile! Reloading embedded YouTube livestream player...',
+            false,
+          );
+          dockState.mountedVideoId = null;
+          dockState.mountedEmbedMode = null;
+          mountDockedYouTubePlayer(getSelectedSource());
+        } else if (detail.reason === 'signed_out') {
+          setDockNote('Signed out of YouTube in GDF persistent desktop profile.', false);
+          dockState.mountedVideoId = null;
+          mountDockedYouTubePlayer(getSelectedSource());
+        }
+        updateStatusChipsAndReadouts();
+      });
+
+      window.addEventListener('gdf:desktop-navigation-notice', (ev) => {
+        const detail = ev?.detail || {};
+        if (detail.message) {
+          setDockNote(detail.message, detail.level === 'error' || detail.level === 'warning');
+        }
+      });
+    }
 
     window.addEventListener('gdf:youtube-embed-mode-changed', () => {
       dockState.mountedEmbedMode = null;

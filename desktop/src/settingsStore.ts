@@ -162,8 +162,8 @@ export class DesktopSettingsStore {
 
   public setApiBaseUrl(rawUrl: unknown): { ok: true; settings: DesktopSettings } | { ok: false; error: string } {
     const check = validateApiBaseUrl(rawUrl);
-    if (!check.ok) {
-      return check;
+    if ('error' in check) {
+      return { ok: false, error: check.error };
     }
     this.state = {
       ...this.state,
