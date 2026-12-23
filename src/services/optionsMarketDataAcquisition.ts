@@ -1,0 +1,964 @@
+/**
+ * @file src/services/optionsMarketDataAcquisition.ts
+ * @description Modular free real-market options & positioning data acquisition layer
+ * plus path-confined historical persistence for GDF Options Market Mathematical Intelligence.
+ *
+ * Strictly enforces:
+ * - Zero paid APIs, zero fabricated options data, zero synthetic market evidence.
+ * - Strict instrument segregation (GLD ETF vs COMEX GC futures; QQQ ETF vs ^NDX index vs CME NQ futures).
+ * - Strict HTTPS host allowlist and request timeouts.
+ * - Look-ahead-safe CFTC Friday 15:30 ET (20:30 UTC) publication alignment.
+ * - Path-confined NDJSON archival under <workspace>/data/options-intelligence-history.ndjson.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import type { OptionsContractQuote } from '../contracts/quantContracts.js';
+import type {
+  CftcOptionsOnlyPositioningRecord,
+  FreeOptionsDataSourceStatus,
+  OptionsInstrumentSpec,
+  OptionsSupportedInstrumentKey,
+  PersistedOptionsHistoryEntry,
+} from '../contracts/optionsIntelligenceContracts.js';
+
+export interface HistoricalDailyBar {
+  dateIso: string;
+  timestampMs: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface MultiExpiryOptionsAcquisitionResult {
+  instrumentSpec: OptionsInstrumentSpec;
+  fetchedAtIso: string;
+  spotPrice: number | null;
+  expirationsAvailableCount: number;
+  expirationsIngestedCount: number;
+  contracts: OptionsContractQuote[];
+  sourceStatus: FreeOptionsDataSourceStatus;
+}
+
+export interface DailyOhlcvAcquisitionResult {
+  yahooSymbol: string;
+  fetchedAtIso: string;
+  bars: HistoricalDailyBar[];
+  realizedVol20dAnnualizedPct: number | null;
+  avgDailyDollarVolume20dUsd: number | null;
+  sourceStatus: FreeOptionsDataSourceStatus;
+}
+
+export interface CftcAcquisitionResult {
+  instrumentKey: 'GC' | 'NQ';
+  contractCode: string;
+  fetchedAtIso: string;
+  records: CftcOptionsOnlyPositioningRecord[];
+  sourceStatus: FreeOptionsDataSourceStatus;
+}
+
+// ============================================================================
+// Strict Instrument Registry (Never conflates ETF, Index, Spot, or Futures)
+// ============================================================================
+export const OPTIONS_INSTRUMENT_REGISTRY: Record<OptionsSupportedInstrumentKey, OptionsInstrumentSpec> = {
+  GLD: {
+    key: 'GLD',
+    instrumentIdentity: 'GLD_ETF_OPTIONS_PROXY',
+    displayName: 'GLD (SPDR Gold Shares ETF Options Proxy)',
+    yahooOptionsSymbol: 'GLD',
+    yahooUnderlyingSymbol: 'GLD',
+    cftcContractCode: '088691',
+    cftcDatasetType: 'DISAGGREGATED',
+    assetClass: 'GOLD_ETF_PROXY',
+    underlyingKind: 'SPOT_ETF',
+    exerciseStyle: 'AMERICAN',
+    pricingModel: 'BLACK_SCHOLES',
+    contractMultiplier: 100,
+    dividendYieldDefault: 0,
+    segregationNoteEn:
+      'GLD ETF American-style equity options (100 shares/contract). Strictly segregated from COMEX GC futures options and PAXG/XAUUSD spot; accompanied by official CFTC COMEX Gold (088691) weekly options-only positioning as a separate macro reference.',
+  },
+  QQQ: {
+    key: 'QQQ',
+    instrumentIdentity: 'QQQ_ETF_OPTIONS_PROXY',
+    displayName: 'QQQ (Invesco Nasdaq-100 ETF Options Proxy)',
+    yahooOptionsSymbol: 'QQQ',
+    yahooUnderlyingSymbol: 'QQQ',
+    cftcContractCode: '209742',
+    cftcDatasetType: 'TFF',
+    assetClass: 'NASDAQ_ETF_PROXY',
+    underlyingKind: 'SPOT_ETF',
+    exerciseStyle: 'AMERICAN',
+    pricingModel: 'BLACK_SCHOLES',
+    contractMultiplier: 100,
+    dividendYieldDefault: 0.006,
+    segregationNoteEn:
+      'QQQ ETF American-style equity options (100 shares/contract, ~0.6% dividend yield). Strictly segregated from ^NDX European index options and CME NQ futures options.',
+  },
+  NDX: {
+    key: 'NDX',
+    instrumentIdentity: 'NDX_INDEX_OPTIONS',
+    displayName: '^NDX (Nasdaq-100 European Cash-Settled Index Options)',
+    yahooOptionsSymbol: '^NDX',
+    yahooUnderlyingSymbol: '^NDX',
+    cftcContractCode: '209742',
+    cftcDatasetType: 'TFF',
+    assetClass: 'NASDAQ_INDEX',
+    underlyingKind: 'SPOT_INDEX',
+    exerciseStyle: 'EUROPEAN',
+    pricingModel: 'BLACK_SCHOLES',
+    contractMultiplier: 100,
+    dividendYieldDefault: 0.007,
+    segregationNoteEn:
+      '^NDX European-style cash-settled index options ($100 multiplier, no early exercise). Strictly segregated from QQQ ETF and CME NQ futures.',
+  },
+  GC: {
+    key: 'GC',
+    instrumentIdentity: 'COMEX_GC_FUTURES_OPTIONS',
+    displayName: 'COMEX GC (Gold Futures Options — Black-76 & CFTC Official Positioning)',
+    yahooOptionsSymbol: null,
+    yahooUnderlyingSymbol: 'GC=F',
+    cftcContractCode: '088691',
+    cftcDatasetType: 'DISAGGREGATED',
+    assetClass: 'GOLD_FUTURES',
+    underlyingKind: 'FUTURES',
+    exerciseStyle: 'AMERICAN',
+    pricingModel: 'BLACK_76',
+    contractMultiplier: 100,
+    dividendYieldDefault: 0,
+    segregationNoteEn:
+      'COMEX Gold Futures (GC=F, 100 troy oz/contract). Strike-level COMEX options require a licensed CME feed (unavailable on free endpoints); official weekly delta-adjusted Options-Only OI & Swap Dealer positioning are ingested live from CFTC Disaggregated COT (088691).',
+  },
+  NQ: {
+    key: 'NQ',
+    instrumentIdentity: 'CME_NQ_FUTURES_OPTIONS',
+    displayName: 'CME NQ (E-mini Nasdaq-100 Futures Options — Black-76 & CFTC Official Positioning)',
+    yahooOptionsSymbol: null,
+    yahooUnderlyingSymbol: 'NQ=F',
+    cftcContractCode: '209742',
+    cftcDatasetType: 'TFF',
+    assetClass: 'NASDAQ_FUTURES',
+    underlyingKind: 'FUTURES',
+    exerciseStyle: 'AMERICAN',
+    pricingModel: 'BLACK_76',
+    contractMultiplier: 20,
+    dividendYieldDefault: 0,
+    segregationNoteEn:
+      'CME E-mini Nasdaq-100 Futures (NQ=F, $20/point). Strike-level CME futures options require a licensed CME feed; official weekly delta-adjusted Options-Only OI & Dealer positioning are ingested live from CFTC TFF COT (209742).',
+  },
+};
+
+export function normalizeSupportedInstrumentKey(raw: unknown): OptionsSupportedInstrumentKey {
+  const s = String(raw || 'GLD').trim().toUpperCase();
+  if (s === 'QQQ') return 'QQQ';
+  if (s === 'NDX' || s === '^NDX') return 'NDX';
+  if (s === 'GC' || s === 'GC=F' || s === 'XAU') return 'GC';
+  if (s === 'NQ' || s === 'NQ=F') return 'NQ';
+  return 'GLD';
+}
+
+// ============================================================================
+// Strict Allowlisted HTTPS Fetch Helper
+// ============================================================================
+const ALLOWED_EXTERNAL_HOSTS = new Set<string>([
+  'fc.yahoo.com',
+  'query1.finance.yahoo.com',
+  'publicreporting.cftc.gov',
+  'www.cmegroup.com',
+  'marketdata.theocc.com',
+]);
+
+async function safeAllowlistedFetch(
+  urlStr: string,
+  init: RequestInit = {},
+  timeoutMs: number = 6000
+): Promise<Response> {
+  const parsed = new URL(urlStr);
+  if (parsed.protocol !== 'https:' || !ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname)) {
+    throw new Error(`Blocked non-allowlisted outbound options data host: ${parsed.hostname}`);
+  }
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    return await fetch(parsed.toString(), {
+      ...init,
+      signal: ac.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ============================================================================
+// Yahoo Finance Crumb + Cookie Session (Cached 10 min)
+// ============================================================================
+let cachedYahooAuth: { cookie: string; crumb: string; fetchedAtMs: number } | null = null;
+const YAHOO_AUTH_TTL_MS = 10 * 60 * 1000;
+
+async function getYahooSessionAuth(forceRefresh: boolean = false): Promise<{ cookie: string; crumb: string } | null> {
+  const now = Date.now();
+  if (!forceRefresh && cachedYahooAuth && now - cachedYahooAuth.fetchedAtMs < YAHOO_AUTH_TTL_MS) {
+    return { cookie: cachedYahooAuth.cookie, crumb: cachedYahooAuth.crumb };
+  }
+  try {
+    const r0 = await safeAllowlistedFetch(
+      'https://fc.yahoo.com',
+      {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)' },
+        redirect: 'manual',
+      },
+      4500
+    );
+    const setCookies =
+      typeof (r0.headers as any).getSetCookie === 'function'
+        ? ((r0.headers as any).getSetCookie() as string[])
+        : [r0.headers.get('set-cookie') || ''];
+    const cookie = setCookies
+      .map((c) => c.split(';')[0]?.trim())
+      .filter(Boolean)
+      .join('; ');
+    if (!cookie) return null;
+
+    const r1 = await safeAllowlistedFetch(
+      'https://query1.finance.yahoo.com/v1/test/getcrumb',
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)',
+          Cookie: cookie,
+        },
+      },
+      4500
+    );
+    if (!r1.ok) return null;
+    const crumb = (await r1.text()).trim();
+    if (!crumb || crumb.includes('<') || crumb.length > 64) return null;
+    cachedYahooAuth = { cookie, crumb, fetchedAtMs: now };
+    return { cookie, crumb };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchYahooOptionsPage(
+  yahooSymbol: string,
+  auth: { cookie: string; crumb: string },
+  expirationUnixSec?: number
+): Promise<{ httpStatus: number; json: any | null; error: string | null }> {
+  try {
+    const dateParam = expirationUnixSec ? `&date=${expirationUnixSec}` : '';
+    const url = `https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(
+      yahooSymbol
+    )}?crumb=${encodeURIComponent(auth.crumb)}${dateParam}`;
+    const res = await safeAllowlistedFetch(
+      url,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)',
+          Accept: 'application/json',
+          Cookie: auth.cookie,
+        },
+      },
+      6000
+    );
+    const ct = res.headers.get('content-type') || '';
+    const text = await res.text();
+    if (!res.ok) {
+      return { httpStatus: res.status, json: null, error: `HTTP ${res.status} (${ct})` };
+    }
+    if (!ct.toLowerCase().includes('json') || text.trim().startsWith('<')) {
+      return { httpStatus: res.status, json: null, error: `Non-JSON response (${ct})` };
+    }
+    return { httpStatus: res.status, json: JSON.parse(text), error: null };
+  } catch (err: any) {
+    return { httpStatus: 0, json: null, error: err?.message || 'Network/timeout error' };
+  }
+}
+
+function parseYahooOptionContracts(
+  rawList: any[],
+  optionType: 'CALL' | 'PUT',
+  nowSec: number,
+  multiplier: number
+): OptionsContractQuote[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: OptionsContractQuote[] = [];
+  for (const item of rawList) {
+    const strike = Number(item?.strike);
+    const expSec = Number(item?.expiration);
+    const oi = Number(item?.openInterest ?? 0);
+    const vol = Number(item?.volume ?? 0);
+    const rawIv = Number(item?.impliedVolatility);
+    if (!Number.isFinite(strike) || strike <= 0 || !Number.isFinite(expSec) || expSec <= 0) continue;
+    const tYears = Math.max(1 / (365 * 24), (expSec - nowSec) / (365 * 86400));
+    const ivValid = Number.isFinite(rawIv) && rawIv >= 0.02 && rawIv <= 3.0;
+    const bidNum = Number(item?.bid);
+    const askNum = Number(item?.ask);
+    const lastNum = Number(item?.lastPrice);
+    out.push({
+      contractSymbol: String(item?.contractSymbol || `${optionType}_${strike}_${expSec}`),
+      optionType,
+      strike,
+      expirationUnixSec: expSec,
+      expirationIso: new Date(expSec * 1000).toISOString().slice(0, 10),
+      timeToExpiryYears: tYears,
+      openInterest: Number.isFinite(oi) && oi >= 0 ? oi : 0,
+      volume: Number.isFinite(vol) && vol >= 0 ? vol : 0,
+      impliedVolatility: ivValid ? rawIv : 0,
+      bid: Number.isFinite(bidNum) && bidNum >= 0 ? bidNum : null,
+      ask: Number.isFinite(askNum) && askNum >= 0 ? askNum : null,
+      lastPrice: Number.isFinite(lastNum) && lastNum >= 0 ? lastNum : null,
+      multiplier,
+      ivQuality: ivValid ? 'OBSERVED_VALID' : 'DISTORTED_OR_FLOOR_CLAMPED',
+    });
+  }
+  return out;
+}
+
+/**
+ * Selects up to 6 representative expirations spanning 0DTE/Daily, Weekly, Monthly, and Quarterly buckets.
+ */
+function selectMultiHorizonExpirations(allExps: number[], nowSec: number): number[] {
+  if (allExps.length <= 1) return [];
+  const chosen = new Set<number>();
+  const rest = allExps.slice(1);
+
+  // Always include 2nd nearest (daily/weekly) and 3rd nearest
+  for (const e of rest.slice(0, 2)) chosen.add(e);
+
+  // Pick one weekly (3-10 DTE), one monthly (18-45 DTE), one quarterly (55-120 DTE)
+  const targetBuckets: [number, number][] = [
+    [3, 10],
+    [18, 45],
+    [55, 130],
+  ];
+  for (const [minD, maxD] of targetBuckets) {
+    const match = rest.find((e) => {
+      const dte = (e - nowSec) / 86400;
+      return dte >= minD && dte <= maxD && !chosen.has(e);
+    });
+    if (match) chosen.add(match);
+  }
+
+  return Array.from(chosen).slice(0, 5); // + front expiry = max 6 expirations total
+}
+
+const OPTIONS_CHAIN_CACHE_TTL_MS = 5 * 60 * 1000;
+const optionsChainCache = new Map<OptionsSupportedInstrumentKey, { fetchedAtMs: number; result: MultiExpiryOptionsAcquisitionResult }>();
+
+export async function fetchYahooOptionsChainForInstrument(
+  key: OptionsSupportedInstrumentKey,
+  forceRefresh: boolean = false
+): Promise<MultiExpiryOptionsAcquisitionResult> {
+  const spec = OPTIONS_INSTRUMENT_REGISTRY[key];
+  const nowMs = Date.now();
+  const cached = optionsChainCache.get(key);
+  if (!forceRefresh && cached && nowMs - cached.fetchedAtMs < OPTIONS_CHAIN_CACHE_TTL_MS) {
+    return cached.result;
+  }
+
+  const fetchedAtIso = new Date(nowMs).toISOString();
+  const nowSec = Math.floor(nowMs / 1000);
+
+  // Futures (GC, NQ): probe Yahoo explicitly and report honest unavailability of strike chain
+  if (!spec.yahooOptionsSymbol) {
+    const auth = await getYahooSessionAuth(false);
+    let httpStatus: number | null = null;
+    let spotPrice: number | null = null;
+    if (auth) {
+      const check = await fetchYahooOptionsPage(spec.yahooUnderlyingSymbol, auth);
+      httpStatus = check.httpStatus;
+      const q = check.json?.optionChain?.result?.[0]?.quote;
+      const sp = Number(q?.regularMarketPrice);
+      if (Number.isFinite(sp) && sp > 0) spotPrice = sp;
+    }
+    const result: MultiExpiryOptionsAcquisitionResult = {
+      instrumentSpec: spec,
+      fetchedAtIso,
+      spotPrice,
+      expirationsAvailableCount: 0,
+      expirationsIngestedCount: 0,
+      contracts: [],
+      sourceStatus: {
+        sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
+        providerName: `Yahoo Finance Options API (${spec.yahooUnderlyingSymbol})`,
+        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Strike-level CME/COMEX futures options unavailable on free Yahoo endpoint',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus,
+        recordsIngested: 0,
+        detailEn: `Yahoo Finance returned 0 strike-level expirations for futures contract ${spec.yahooUnderlyingSymbol}${
+          spotPrice ? ` (live futures spot=$${spotPrice.toFixed(2)})` : ''
+        }. Direct COMEX/CME futures option chains require a licensed CME Market Data feed; zero contracts fabricated.`,
+      },
+    };
+    optionsChainCache.set(key, { fetchedAtMs: nowMs, result });
+    return result;
+  }
+
+  const auth = await getYahooSessionAuth(forceRefresh);
+  if (!auth) {
+    const result: MultiExpiryOptionsAcquisitionResult = {
+      instrumentSpec: spec,
+      fetchedAtIso,
+      spotPrice: null,
+      expirationsAvailableCount: 0,
+      expirationsIngestedCount: 0,
+      contracts: [],
+      sourceStatus: {
+        sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
+        providerName: `Yahoo Finance Options API (${spec.yahooOptionsSymbol})`,
+        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Delayed ~15 min public equity/index options feed',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: null,
+        recordsIngested: 0,
+        detailEn: 'Yahoo Finance crumb/cookie handshake failed; zero synthetic options contracts fabricated.',
+      },
+    };
+    return result;
+  }
+
+  const front = await fetchYahooOptionsPage(spec.yahooOptionsSymbol, auth);
+  const res0 = front.json?.optionChain?.result?.[0];
+  const spotRaw = Number(res0?.quote?.regularMarketPrice);
+  const spotPrice = Number.isFinite(spotRaw) && spotRaw > 0 ? spotRaw : null;
+  const allExps: number[] = Array.isArray(res0?.expirationDates) ? res0.expirationDates : [];
+
+  if (!front.json || !spotPrice || allExps.length === 0) {
+    const result: MultiExpiryOptionsAcquisitionResult = {
+      instrumentSpec: spec,
+      fetchedAtIso,
+      spotPrice,
+      expirationsAvailableCount: allExps.length,
+      expirationsIngestedCount: 0,
+      contracts: [],
+      sourceStatus: {
+        sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
+        providerName: `Yahoo Finance Options API (${spec.yahooOptionsSymbol})`,
+        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Delayed ~15 min public equity/index options feed',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: front.httpStatus,
+        recordsIngested: 0,
+        detailEn: front.error || `Empty options chain payload for ${spec.yahooOptionsSymbol}; zero contracts fabricated.`,
+      },
+    };
+    return result;
+  }
+
+  const frontOpt = res0?.options?.[0] || {};
+  const contracts: OptionsContractQuote[] = [
+    ...parseYahooOptionContracts(frontOpt.calls || [], 'CALL', nowSec, spec.contractMultiplier),
+    ...parseYahooOptionContracts(frontOpt.puts || [], 'PUT', nowSec, spec.contractMultiplier),
+  ];
+  let ingestedExps = 1;
+
+  const extraExps = selectMultiHorizonExpirations(allExps, nowSec);
+  if (extraExps.length > 0) {
+    const pages = await Promise.all(extraExps.map((exp) => fetchYahooOptionsPage(spec.yahooOptionsSymbol!, auth, exp)));
+    for (const p of pages) {
+      const eo = p.json?.optionChain?.result?.[0]?.options?.[0];
+      if (eo) {
+        contracts.push(
+          ...parseYahooOptionContracts(eo.calls || [], 'CALL', nowSec, spec.contractMultiplier),
+          ...parseYahooOptionContracts(eo.puts || [], 'PUT', nowSec, spec.contractMultiplier)
+        );
+        ingestedExps++;
+      }
+    }
+  }
+
+  const result: MultiExpiryOptionsAcquisitionResult = {
+    instrumentSpec: spec,
+    fetchedAtIso,
+    spotPrice,
+    expirationsAvailableCount: allExps.length,
+    expirationsIngestedCount: ingestedExps,
+    contracts,
+    sourceStatus: {
+      sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
+      providerName: `Yahoo Finance Public Options (${spec.yahooOptionsSymbol})`,
+      status: 'OPERATIONAL_VERIFIED',
+      delayDisclosure: 'Free public OPRA-derived snapshot (~15 min delayed during US market hours; EOD after close)',
+      lastCheckedAtIso: fetchedAtIso,
+      httpStatus: front.httpStatus,
+      recordsIngested: contracts.length,
+      detailEn: `Ingested ${contracts.length} real option quotes for ${spec.yahooOptionsSymbol} (spot=$${spotPrice.toFixed(
+        2
+      )}) across ${ingestedExps}/${allExps.length} multi-horizon expirations (0DTE/Weekly/Monthly/Quarterly).`,
+    },
+  };
+
+  optionsChainCache.set(key, { fetchedAtMs: nowMs, result });
+  return result;
+}
+
+// ============================================================================
+// CFTC Public Reporting Socrata API (Official Weekly Options-Only Positioning)
+// ============================================================================
+const CFTC_CACHE_TTL_MS = 30 * 60 * 1000; // Weekly data -> 30-min cache
+const cftcCache = new Map<string, { fetchedAtMs: number; result: CftcAcquisitionResult }>();
+
+function computeFridayReleaseIsoFromTuesdayReport(reportDateIso: string): string {
+  // CFTC Commitments of Traders positions are as-of Tuesday close and published Friday 15:30 ET (~20:30 UTC).
+  // Adding 3 calendar days to Tuesday yields Friday 20:30:00Z, strictly preventing look-ahead bias!
+  const base = new Date(`${reportDateIso.slice(0, 10)}T20:30:00Z`);
+  if (Number.isNaN(base.getTime())) return `${reportDateIso.slice(0, 10)}T20:30:00Z`;
+  base.setUTCDate(base.getUTCDate() + 3);
+  return base.toISOString();
+}
+
+export async function fetchCftcOptionsOnlyPositioningHistory(
+  instrumentKey: 'GC' | 'NQ',
+  limit: number = 120,
+  forceRefresh: boolean = false
+): Promise<CftcAcquisitionResult> {
+  const safeLimit = Math.max(20, Math.min(200, Math.floor(limit)));
+  const cacheKey = `${instrumentKey}_${safeLimit}`;
+  const nowMs = Date.now();
+  const cached = cftcCache.get(cacheKey);
+  if (!forceRefresh && cached && nowMs - cached.fetchedAtMs < CFTC_CACHE_TTL_MS) {
+    return cached.result;
+  }
+
+  const fetchedAtIso = new Date(nowMs).toISOString();
+  const isGc = instrumentKey === 'GC';
+  const contractCode = isGc ? '088691' : '209742';
+  const combinedResource = isGc ? 'kh3c-gbw2.json' : 'yw9f-hn96.json';
+  const futuresOnlyResource = isGc ? '72hh-3qpy.json' : 'gpe5-46if.json';
+
+  const combUrl = `https://publicreporting.cftc.gov/resource/${combinedResource}?cftc_contract_market_code=${contractCode}&$order=report_date_as_yyyy_mm_dd%20DESC&$limit=${safeLimit}`;
+  const futUrl = `https://publicreporting.cftc.gov/resource/${futuresOnlyResource}?cftc_contract_market_code=${contractCode}&$order=report_date_as_yyyy_mm_dd%20DESC&$limit=${safeLimit}`;
+
+  try {
+    const [rComb, rFut] = await Promise.all([
+      safeAllowlistedFetch(combUrl, { headers: { Accept: 'application/json' } }, 7000),
+      safeAllowlistedFetch(futUrl, { headers: { Accept: 'application/json' } }, 7000),
+    ]);
+
+    if (!rComb.ok || !rFut.ok) {
+      return {
+        instrumentKey,
+        contractCode,
+        fetchedAtIso,
+        records: [],
+        sourceStatus: {
+          sourceId: 'CFTC_PUBLIC_SOCRATA_COT',
+          providerName: `CFTC Public Reporting API (${contractCode})`,
+          status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+          delayDisclosure: 'Official weekly CFTC COT (Tuesday close, released Friday 15:30 ET)',
+          lastCheckedAtIso: fetchedAtIso,
+          httpStatus: !rComb.ok ? rComb.status : rFut.status,
+          recordsIngested: 0,
+          detailEn: `CFTC Socrata API returned HTTP ${rComb.status}/${rFut.status}; zero positioning records fabricated.`,
+        },
+      };
+    }
+
+    const combRows: any[] = await rComb.json();
+    const futRows: any[] = await rFut.json();
+    const futByDate = new Map<string, any>();
+    for (const f of Array.isArray(futRows) ? futRows : []) {
+      const d = String(f?.report_date_as_yyyy_mm_dd || '').slice(0, 10);
+      if (d) futByDate.set(d, f);
+    }
+
+    const records: CftcOptionsOnlyPositioningRecord[] = [];
+    for (const c of Array.isArray(combRows) ? combRows : []) {
+      const d = String(c?.report_date_as_yyyy_mm_dd || '').slice(0, 10);
+      const f = futByDate.get(d);
+      if (!d || !f) continue;
+
+      const combOi = Number(c?.open_interest_all);
+      const futOi = Number(f?.open_interest_all);
+      if (!Number.isFinite(combOi) || !Number.isFinite(futOi) || combOi <= 0) continue;
+
+      const optionsOnlyOi = Math.max(0, combOi - futOi);
+      const optionsSharePct = (optionsOnlyOi / combOi) * 100;
+
+      // Exact CFTC Disaggregated (Gold) vs TFF (Nasdaq-100) column mapping
+      // Note: CFTC Disaggregated uses double underscore on swap__positions_short_all!
+      const dealerCombLong = isGc ? Number(c?.swap_positions_long_all ?? 0) : Number(c?.dealer_positions_long_all ?? 0);
+      const dealerCombShort = isGc
+        ? Number(c?.swap__positions_short_all ?? c?.swap_positions_short_all ?? 0)
+        : Number(c?.dealer_positions_short_all ?? 0);
+      const dealerFutLong = isGc ? Number(f?.swap_positions_long_all ?? 0) : Number(f?.dealer_positions_long_all ?? 0);
+      const dealerFutShort = isGc
+        ? Number(f?.swap__positions_short_all ?? f?.swap_positions_short_all ?? 0)
+        : Number(f?.dealer_positions_short_all ?? 0);
+
+      const specCombLong = isGc ? Number(c?.m_money_positions_long_all ?? 0) : Number(c?.lev_money_positions_long ?? 0);
+      const specCombShort = isGc ? Number(c?.m_money_positions_short_all ?? 0) : Number(c?.lev_money_positions_short ?? 0);
+      const specFutLong = isGc ? Number(f?.m_money_positions_long_all ?? 0) : Number(f?.lev_money_positions_long ?? 0);
+      const specFutShort = isGc ? Number(f?.m_money_positions_short_all ?? 0) : Number(f?.lev_money_positions_short ?? 0);
+
+      const dealerCombinedNet = dealerCombLong - dealerCombShort;
+      const dealerFuturesOnlyNet = dealerFutLong - dealerFutShort;
+      const dealerOptionsOnlyNet = dealerCombinedNet - dealerFuturesOnlyNet;
+
+      const speculatorCombinedNet = specCombLong - specCombShort;
+      const speculatorFuturesOnlyNet = specFutLong - specFutShort;
+      const speculatorOptionsOnlyNet = speculatorCombinedNet - speculatorFuturesOnlyNet;
+
+      const dealerOptionsNetPct = optionsOnlyOi > 0 ? (dealerOptionsOnlyNet / optionsOnlyOi) * 100 : 0;
+
+      records.push({
+        reportDateIso: d,
+        effectivePublicationDateIso: computeFridayReleaseIsoFromTuesdayReport(d),
+        contractCode,
+        marketName: String(c?.market_and_exchange_names || (isGc ? 'GOLD - COMEX' : 'NASDAQ-100 E-MINI - CME')),
+        combinedOpenInterest: combOi,
+        futuresOnlyOpenInterest: futOi,
+        optionsOnlyDeltaAdjustedOi: optionsOnlyOi,
+        optionsShareOfTotalOiPct: parseFloat(optionsSharePct.toFixed(2)),
+        dealerCombinedNet,
+        dealerFuturesOnlyNet,
+        dealerOptionsOnlyNet,
+        speculatorCombinedNet,
+        speculatorFuturesOnlyNet,
+        speculatorOptionsOnlyNet,
+        dealerOptionsNetPctOfOptionsOi: parseFloat(dealerOptionsNetPct.toFixed(2)),
+      });
+    }
+
+    // Sort chronologically ascending (oldest -> newest) for causal modeling
+    records.sort((a, b) => a.reportDateIso.localeCompare(b.reportDateIso));
+
+    const latest = records[records.length - 1] || null;
+    const result: CftcAcquisitionResult = {
+      instrumentKey,
+      contractCode,
+      fetchedAtIso,
+      records,
+      sourceStatus: {
+        sourceId: 'CFTC_PUBLIC_SOCRATA_COT',
+        providerName: `CFTC Official ${isGc ? 'Disaggregated' : 'TFF'} COT (${contractCode})`,
+        status: records.length > 0 ? 'OPERATIONAL_VERIFIED' : 'PARTIAL',
+        delayDisclosure: 'Official weekly Tuesday-close positioning, released Friday 15:30 ET (strictly publication-aligned)',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: 200,
+        recordsIngested: records.length,
+        detailEn: latest
+          ? `Ingested ${records.length} weekly CFTC Combined-minus-Futures official Options-Only records (${records[0].reportDateIso} to ${latest.reportDateIso}). Latest Options-Only OI=${latest.optionsOnlyDeltaAdjustedOi.toLocaleString()} (${latest.optionsShareOfTotalOiPct}% of total OI), Dealer Options-Only Net=${latest.dealerOptionsOnlyNet.toLocaleString()}.`
+          : 'No aligned Combined/Futures-Only CFTC rows found.',
+      },
+    };
+    cftcCache.set(cacheKey, { fetchedAtMs: nowMs, result });
+    return result;
+  } catch (err: any) {
+    return {
+      instrumentKey,
+      contractCode,
+      fetchedAtIso,
+      records: [],
+      sourceStatus: {
+        sourceId: 'CFTC_PUBLIC_SOCRATA_COT',
+        providerName: `CFTC Public Reporting API (${contractCode})`,
+        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Official weekly CFTC COT (Tuesday close, released Friday 15:30 ET)',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: 0,
+        recordsIngested: 0,
+        detailEn: `CFTC fetch failed (${err?.message || 'network error'}); zero synthetic records fabricated.`,
+      },
+    };
+  }
+}
+
+// ============================================================================
+// Yahoo Finance Historical Daily OHLCV (Realized Vol, ADV, Causal Validation)
+// ============================================================================
+const DAILY_BARS_CACHE_TTL_MS = 15 * 60 * 1000;
+const dailyBarsCache = new Map<string, { fetchedAtMs: number; result: DailyOhlcvAcquisitionResult }>();
+
+export async function fetchYahooHistoricalDailyBars(
+  yahooSymbol: string,
+  range: '6mo' | '1y' | '2y' = '2y',
+  forceRefresh: boolean = false
+): Promise<DailyOhlcvAcquisitionResult> {
+  const cacheKey = `${yahooSymbol}_${range}`;
+  const nowMs = Date.now();
+  const cached = dailyBarsCache.get(cacheKey);
+  if (!forceRefresh && cached && nowMs - cached.fetchedAtMs < DAILY_BARS_CACHE_TTL_MS) {
+    return cached.result;
+  }
+
+  const fetchedAtIso = new Date(nowMs).toISOString();
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    yahooSymbol
+  )}?range=${encodeURIComponent(range)}&interval=1d`;
+
+  try {
+    const res = await safeAllowlistedFetch(
+      url,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)',
+          Accept: 'application/json',
+        },
+      },
+      6000
+    );
+    if (!res.ok) {
+      return {
+        yahooSymbol,
+        fetchedAtIso,
+        bars: [],
+        realizedVol20dAnnualizedPct: null,
+        avgDailyDollarVolume20dUsd: null,
+        sourceStatus: {
+          sourceId: 'YAHOO_FINANCE_HISTORICAL_OHLCV',
+          providerName: `Yahoo Finance Daily Chart (${yahooSymbol})`,
+          status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+          delayDisclosure: 'Free historical daily OHLCV',
+          lastCheckedAtIso: fetchedAtIso,
+          httpStatus: res.status,
+          recordsIngested: 0,
+          detailEn: `HTTP ${res.status} fetching ${yahooSymbol} historical daily bars.`,
+        },
+      };
+    }
+
+    const data: any = await res.json();
+    const r0 = data?.chart?.result?.[0];
+    const ts: number[] = Array.isArray(r0?.timestamp) ? r0.timestamp : [];
+    const q = r0?.indicators?.quote?.[0] || {};
+    const bars: HistoricalDailyBar[] = [];
+
+    for (let i = 0; i < ts.length; i++) {
+      const c = Number(q.close?.[i]);
+      const o = Number(q.open?.[i] ?? c);
+      const h = Number(q.high?.[i] ?? c);
+      const l = Number(q.low?.[i] ?? c);
+      const v = Number(q.volume?.[i] ?? 0);
+      if (!Number.isFinite(c) || c <= 0) continue;
+      const tMs = ts[i] * 1000;
+      bars.push({
+        dateIso: new Date(tMs).toISOString().slice(0, 10),
+        timestampMs: tMs,
+        open: Number.isFinite(o) && o > 0 ? o : c,
+        high: Number.isFinite(h) && h > 0 ? h : c,
+        low: Number.isFinite(l) && l > 0 ? l : c,
+        close: c,
+        volume: Number.isFinite(v) && v >= 0 ? v : 0,
+      });
+    }
+
+    // 20-day annualized realized vol (252 trading days)
+    let realizedVol20dAnnualizedPct: number | null = null;
+    if (bars.length >= 21) {
+      const recent = bars.slice(-21);
+      const rets: number[] = [];
+      for (let i = 1; i < recent.length; i++) {
+        rets.push(Math.log(recent[i].close / recent[i - 1].close));
+      }
+      const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+      const variance = rets.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, rets.length - 1);
+      realizedVol20dAnnualizedPct = parseFloat((Math.sqrt(variance * 252) * 100).toFixed(2));
+    }
+
+    // 20-day Average Daily Dollar Volume (non-zero volume days)
+    const volDays = bars.slice(-20).filter((b) => b.volume > 0);
+    const contractMult = yahooSymbol === 'GC=F' ? 100 : yahooSymbol === 'NQ=F' ? 20 : 1;
+    const avgDailyDollarVolume20dUsd =
+      volDays.length >= 5
+        ? parseFloat(
+            (volDays.reduce((a, b) => a + b.close * b.volume * contractMult, 0) / volDays.length).toFixed(0)
+          )
+        : null;
+
+    const result: DailyOhlcvAcquisitionResult = {
+      yahooSymbol,
+      fetchedAtIso,
+      bars,
+      realizedVol20dAnnualizedPct,
+      avgDailyDollarVolume20dUsd,
+      sourceStatus: {
+        sourceId: 'YAHOO_FINANCE_HISTORICAL_OHLCV',
+        providerName: `Yahoo Finance Daily OHLCV (${yahooSymbol})`,
+        status: bars.length > 0 ? 'OPERATIONAL_VERIFIED' : 'PARTIAL',
+        delayDisclosure: 'Free historical daily OHLCV (252 trading days/yr convention)',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: 200,
+        recordsIngested: bars.length,
+        detailEn:
+          bars.length > 0
+            ? `Ingested ${bars.length} real daily bars (${bars[0].dateIso} to ${bars[bars.length - 1].dateIso}); 20d RV=${
+                realizedVol20dAnnualizedPct ?? 'N/A'
+              }%, 20d ADV=${avgDailyDollarVolume20dUsd ? '$' + Math.round(avgDailyDollarVolume20dUsd / 1e6) + 'M' : 'N/A'}.`
+            : `No daily bars returned for ${yahooSymbol}.`,
+      },
+    };
+    dailyBarsCache.set(cacheKey, { fetchedAtMs: nowMs, result });
+    return result;
+  } catch (err: any) {
+    return {
+      yahooSymbol,
+      fetchedAtIso,
+      bars: [],
+      realizedVol20dAnnualizedPct: null,
+      avgDailyDollarVolume20dUsd: null,
+      sourceStatus: {
+        sourceId: 'YAHOO_FINANCE_HISTORICAL_OHLCV',
+        providerName: `Yahoo Finance Daily OHLCV (${yahooSymbol})`,
+        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Free historical daily OHLCV',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: 0,
+        recordsIngested: 0,
+        detailEn: `Fetch failed (${err?.message || 'network error'}).`,
+      },
+    };
+  }
+}
+
+// ============================================================================
+// Honest Availability Probe for CME Direct Delayed & OCC Public Endpoints
+// ============================================================================
+let cachedCmeOccStatuses: { fetchedAtMs: number; statuses: FreeOptionsDataSourceStatus[] } | null = null;
+const PROBE_CACHE_TTL_MS = 15 * 60 * 1000;
+
+export async function probeCmeAndOccAvailability(forceRefresh: boolean = false): Promise<FreeOptionsDataSourceStatus[]> {
+  const nowMs = Date.now();
+  if (!forceRefresh && cachedCmeOccStatuses && nowMs - cachedCmeOccStatuses.fetchedAtMs < PROBE_CACHE_TTL_MS) {
+    return cachedCmeOccStatuses.statuses;
+  }
+  const checkedIso = new Date(nowMs).toISOString();
+
+  const probeUrl = async (url: string): Promise<number | null> => {
+    try {
+      const r = await safeAllowlistedFetch(
+        url,
+        { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)', Accept: 'application/json' } },
+        3500
+      );
+      return r.status;
+    } catch {
+      return null;
+    }
+  };
+
+  const [cmeStatus, occStatus] = await Promise.all([
+    probeUrl('https://www.cmegroup.com/CmeWS/mvc/Quotes/Option/437/G'),
+    probeUrl('https://marketdata.theocc.com/mdapi/daily-volume-totals'),
+  ]);
+
+  const statuses: FreeOptionsDataSourceStatus[] = [
+    {
+      sourceId: 'CME_GROUP_PUBLIC_DELAYED',
+      providerName: 'CME Group Direct Futures Options Quotes',
+      status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+      delayDisclosure: 'Requires licensed CME Market Data / DataMine API subscription',
+      lastCheckedAtIso: checkedIso,
+      httpStatus: cmeStatus,
+      recordsIngested: 0,
+      detailEn: `Direct CME futures-options endpoint returned HTTP ${
+        cmeStatus ?? 'TIMEOUT'
+      }. Strike-level COMEX GC / CME NQ chains are honestly flagged unavailable without paid CME license.`,
+    },
+    {
+      sourceId: 'OCC_PUBLIC_VOLUME_OI',
+      providerName: 'OCC Public Daily Volume / OI API',
+      status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+      delayDisclosure: 'OCC public mdapi blocks automated server requests without browser challenge',
+      lastCheckedAtIso: checkedIso,
+      httpStatus: occStatus,
+      recordsIngested: 0,
+      detailEn: `OCC public endpoint returned HTTP ${
+        occStatus ?? 'TIMEOUT'
+      } (WAF/parameter challenge). Listed equity/index OI is sourced instead from Yahoo Finance public OPRA chains.`,
+    },
+  ];
+
+  cachedCmeOccStatuses = { fetchedAtMs: nowMs, statuses };
+  return statuses;
+}
+
+// ============================================================================
+// Path-Confined Historical Persistence (data/options-intelligence-history.ndjson)
+// ============================================================================
+const DATA_DIR_ROOT = path.resolve(process.cwd(), 'data');
+const HISTORY_FILE_PATH = path.resolve(DATA_DIR_ROOT, 'options-intelligence-history.ndjson');
+const MAX_HISTORY_LINES = 2000;
+
+function ensureConfinedHistoryFile(): string {
+  const rel = path.relative(DATA_DIR_ROOT, HISTORY_FILE_PATH);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error('Path traversal rejected for options intelligence history store.');
+  }
+  if (!fs.existsSync(DATA_DIR_ROOT)) {
+    fs.mkdirSync(DATA_DIR_ROOT, { recursive: true });
+  }
+  return HISTORY_FILE_PATH;
+}
+
+export function readPersistedOptionsHistory(
+  instrumentKey?: OptionsSupportedInstrumentKey,
+  limit: number = 60
+): PersistedOptionsHistoryEntry[] {
+  try {
+    const filePath = ensureConfinedHistoryFile();
+    if (!fs.existsSync(filePath)) return [];
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const lines = raw.split('\n').filter((l) => l.trim().length > 0);
+    const parsed: PersistedOptionsHistoryEntry[] = [];
+    for (const line of lines) {
+      try {
+        const obj = JSON.parse(line) as PersistedOptionsHistoryEntry;
+        if (!obj || typeof obj.timestampIso !== 'string' || typeof obj.instrumentKey !== 'string') continue;
+        if (instrumentKey && obj.instrumentKey !== instrumentKey) continue;
+        parsed.push(obj);
+      } catch {
+        // Ignore corrupt single line
+      }
+    }
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    return parsed.slice(-safeLimit);
+  } catch {
+    return [];
+  }
+}
+
+export function getLatestPriorPersistedSnapshot(
+  instrumentKey: OptionsSupportedInstrumentKey,
+  beforeMs?: number
+): PersistedOptionsHistoryEntry | null {
+  const rows = readPersistedOptionsHistory(instrumentKey, 50);
+  if (rows.length === 0) return null;
+  if (!beforeMs) return rows[rows.length - 1];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const t = Date.parse(rows[i].timestampIso);
+    if (Number.isFinite(t) && t < beforeMs - 1000) {
+      return rows[i];
+    }
+  }
+  return null;
+}
+
+export function appendPersistedOptionsHistory(entry: PersistedOptionsHistoryEntry): number {
+  try {
+    const filePath = ensureConfinedHistoryFile();
+    const existing = readPersistedOptionsHistory(undefined, MAX_HISTORY_LINES);
+    const entryMs = Date.parse(entry.timestampIso);
+
+    // Deduplicate writes within 60 seconds for the same instrument
+    for (let i = existing.length - 1; i >= 0; i--) {
+      if (existing[i].instrumentKey === entry.instrumentKey) {
+        const prevMs = Date.parse(existing[i].timestampIso);
+        if (Number.isFinite(prevMs) && Number.isFinite(entryMs) && Math.abs(entryMs - prevMs) < 60_000) {
+          return existing.filter((e) => e.instrumentKey === entry.instrumentKey).length;
+        }
+        break;
+      }
+    }
+
+    const updated = [...existing, entry].slice(-MAX_HISTORY_LINES);
+    const payload = updated.map((e) => JSON.stringify(e)).join('\n') + '\n';
+    fs.writeFileSync(filePath, payload, 'utf8');
+    return updated.filter((e) => e.instrumentKey === entry.instrumentKey).length;
+  } catch {
+    return 0;
+  }
+}

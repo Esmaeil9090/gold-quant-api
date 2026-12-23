@@ -2685,6 +2685,8 @@ export interface GdfDualGammaInteractionTelemetry {
   auditStatus: DualGammaAuditStatus;
 }
 
+import type { GdfOptionsMarketIntelligenceSnapshot } from './optionsIntelligenceContracts.js';
+
 export interface GdfDualGammaIntelligenceBundle {
   schemaVersion: string;
   generatedAtIso: string;
@@ -2693,6 +2695,8 @@ export interface GdfDualGammaIntelligenceBundle {
   mathematicalGamma: GdfMathematicalGammaTelemetry;
   optionsGamma: GdfOptionsGammaTelemetry;
   interactionResearch: GdfDualGammaInteractionTelemetry;
+  optionsMarketIntelligence?: GdfOptionsMarketIntelligenceSnapshot;
 }
 
 export * from './vofiContracts.js';
+export * from './optionsIntelligenceContracts.js';

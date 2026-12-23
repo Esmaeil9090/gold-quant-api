@@ -4886,16 +4886,27 @@ input:checked + .toggle-slider:before {
               <h3 class="recharts-title">Dual Gamma Scientific Research Console (Independent Systems + Controlled H1–H6 Interface)</h3>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <select id="optIntelInstrumentSelect" aria-label="Options Instrument Selector" style="background: rgba(15, 23, 42, 0.92); color: #f5d76e; border: 1px solid rgba(245, 215, 110, 0.45); border-radius: 5px; padding: 5px 8px; font-size: 11px; font-family: monospace; font-weight: 700;">
+                <option value="GLD">GLD · Gold ETF Options (BS American)</option>
+                <option value="QQQ">QQQ · Nasdaq-100 ETF Options (BS American)</option>
+                <option value="NDX">^NDX · Nasdaq-100 Index Options (BS European)</option>
+                <option value="GC">GC · COMEX Gold Futures (Black-76 + CFTC)</option>
+                <option value="NQ">NQ · CME E-mini Nasdaq Futures (Black-76 + CFTC)</option>
+              </select>
               <button type="button" class="btn" id="btnDualGammaRefresh" style="border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; font-size: 11px; padding: 6px 11px;">↻ Refresh Dual Gamma Telemetry</button>
               <span id="dualGammaAuditBadge" style="font-family: monospace; font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 5px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc;">INITIALIZING</span>
             </div>
           </div>
 
           <!-- Segregated Sub-Section Tabs -->
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;" id="dualGammaTabBar">
-            <button type="button" class="btn" data-dg-tab="math" style="border-color: rgba(0, 229, 255, 0.65); background: rgba(0, 229, 255, 0.15); color: #00e5ff; font-size: 11px; font-weight: 800;">System A · Mathematical Gamma (GDF_MATHEMATICAL_GAMMA)</button>
-            <button type="button" class="btn" data-dg-tab="options" style="border-color: rgba(245, 215, 110, 0.45); background: rgba(245, 215, 110, 0.08); color: #f5d76e; font-size: 11px; font-weight: 800;">System B · Options Gamma / GEX (GDF_OPTIONS_GAMMA)</button>
-            <button type="button" class="btn" data-dg-tab="interaction" style="border-color: rgba(224, 64, 251, 0.45); background: rgba(224, 64, 251, 0.08); color: #f381ff; font-size: 11px; font-weight: 800;">Controlled Interface · Interaction Research (H1–H6)</button>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;" id="dualGammaTabBar">
+            <button type="button" class="btn" data-dg-tab="math" style="border-color: rgba(0, 229, 255, 0.65); background: rgba(0, 229, 255, 0.15); color: #00e5ff; font-size: 11px; font-weight: 800;">System A · Mathematical Gamma (γ_M)</button>
+            <button type="button" class="btn" data-dg-tab="options" style="border-color: rgba(245, 215, 110, 0.45); background: rgba(245, 215, 110, 0.08); color: #f5d76e; font-size: 11px; font-weight: 800;">System B · Legacy GEX &amp; 5 Scenarios</button>
+            <button type="button" class="btn" data-dg-tab="interaction" style="border-color: rgba(224, 64, 251, 0.45); background: rgba(224, 64, 251, 0.08); color: #f381ff; font-size: 11px; font-weight: 800;">Controlled Interface (H1–H6)</button>
+            <button type="button" class="btn" data-dg-tab="opt_structure" style="border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.09); color: #6ee7b7; font-size: 11px; font-weight: 800;">Options Structure &amp; IV Surface</button>
+            <button type="button" class="btn" data-dg-tab="opt_hedging" style="border-color: rgba(251, 146, 60, 0.5); background: rgba(251, 146, 60, 0.09); color: #fdba74; font-size: 11px; font-weight: 800;">State-Space &amp; Hedging Pressure</button>
+            <button type="button" class="btn" data-dg-tab="opt_predictive" style="border-color: rgba(129, 140, 248, 0.5); background: rgba(129, 140, 248, 0.09); color: #a5b4fc; font-size: 11px; font-weight: 800;">Predictive &amp; GDF Interactions</button>
+            <button type="button" class="btn" data-dg-tab="opt_validation" style="border-color: rgba(244, 114, 182, 0.5); background: rgba(244, 114, 182, 0.09); color: #f9a8d4; font-size: 11px; font-weight: 800;">Validation (A–D) &amp; Self-Research</button>
           </div>
 
           <div id="dualGammaContentArea" style="font-size: 11.5px; color: #dbe7f6;">
@@ -20399,15 +20410,248 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // Dual Gamma Intelligence Console Controller
+  // Dual Gamma & Options Market Mathematical Intelligence Console Controller
   let dualGammaBundle = null;
   let activeDgTab = 'math';
+  let activeOptInstrument = 'GLD';
+  const optIntelSnapshotCache = {};
+  const optIntelValidationCache = {};
 
   function statusBadgeColor(st) {
-    if (st === 'PASS' || st === 'LIVE_GLD_PROXY_VERIFIED') return '#00e676';
-    if (st === 'FAIL') return '#ff5252';
-    if (st === 'BLOCKED' || st === 'DATA_UNAVAILABLE_BLOCKED') return '#ffab00';
+    if (st === 'PASS' || st === 'LIVE_GLD_PROXY_VERIFIED' || st === 'OPERATIONAL_VERIFIED' || st === 'OPERATIONAL_WITH_VERIFIED_DATA' || st === 'VALIDATED_FOR_PRODUCTION_CONSIDERATION' || st === 'EVALUATED_REAL_HISTORICAL') return '#00e676';
+    if (st === 'FAIL' || st === 'REJECTED_OOS') return '#ff5252';
+    if (st === 'BLOCKED' || st === 'DATA_UNAVAILABLE_BLOCKED' || st === 'UNAVAILABLE_LICENSED_OR_BLOCKED' || st === 'HOLD_RESEARCH_ONLY' || st === 'NO_RELIABLE_DIRECTIONAL_SIGNAL') return '#ffab00';
     return '#7dd3fc';
+  }
+
+  function fmtUsdCompact(v) {
+    if (v === null || v === undefined || !Number.isFinite(Number(v))) return 'N/A';
+    const n = Number(v);
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '-' : '';
+    if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}K`;
+    return `${sign}$${abs.toFixed(0)}`;
+  }
+
+  function highlightActiveDgTab() {
+    document.querySelectorAll('#dualGammaTabBar button[data-dg-tab]').forEach((b) => {
+      const isAct = b.getAttribute('data-dg-tab') === activeDgTab;
+      b.style.boxShadow = isAct ? '0 0 0 1px rgba(255,255,255,0.45) inset' : 'none';
+      b.style.opacity = isAct ? '1' : '0.78';
+    });
+  }
+
+  function renderOptionsIntelTabs(area) {
+    const snap = optIntelSnapshotCache[activeOptInstrument] || (activeOptInstrument === 'GLD' ? dualGammaBundle?.optionsMarketIntelligence : null);
+    if (activeDgTab === 'opt_validation') {
+      const valKey = (activeOptInstrument === 'NQ' || activeOptInstrument === 'QQQ' || activeOptInstrument === 'NDX') ? 'NQ' : 'GC';
+      const val = optIntelValidationCache[valKey];
+      if (!val) {
+        area.innerHTML = `<div style="padding:10px;color:#7dd3fc;font-family:monospace;font-size:11px;">Running causal 2-year historical Model A–D ablation on real CFTC + Yahoo daily data (${escHtml(valKey)})...</div>`;
+        loadOptionsValidation(valKey, false);
+        return;
+      }
+      const sr = val.selfResearch || {};
+      area.innerHTML =
+        `<div style="padding:10px 12px;border:1px solid rgba(244,114,182,0.45);border-radius:8px;background:rgba(16,12,28,0.92);margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div style="font-weight:800;color:#f9a8d4;">Causal 2-Year Historical Validation (MODEL A–D Ablation) · ${escHtml(val.instrumentKey)} (${escHtml(val.underlyingSymbol)} + CFTC ${escHtml(val.cftcContractCode)})</div>
+            <div style="font-family:monospace;font-size:10px;font-weight:800;color:${statusBadgeColor(sr.promotionGateDecision)};">GATE: ${escHtml(sr.promotionGateDecision)} · OOS N=${escHtml(val.outOfSampleObservations)}</div>
+          </div>
+          <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:4px;">${escHtml(val.dataProvenanceEn)}</div>
+          <div style="font-size:10px;color:#9cb0cc;margin-bottom:4px;"><b>Look-Ahead Protection:</b> ${escHtml(val.lookAheadBiasProtectionEn)}</div>
+          <div style="font-size:10.5px;color:#f5d76e;">${escHtml(val.ablationSummaryEn)}</div>
+        </div>
+        <div style="overflow-x:auto;margin-bottom:10px;"><table class="mtf-table" style="font-size:10.5px;">
+          <thead><tr><th>Model Variant</th><th>Dir Acc %</th><th>Ret RMSE %</th><th>Vol RMSE %</th><th>Exp/Real Corr</th><th>Regime Hit %</th><th>Liq Corr</th><th>90% Calib %</th><th>BIC</th><th>DM t vs A</th><th>Maturity</th></tr></thead>
+          <tbody>${(val.models || []).map((m) =>
+            `<tr><td><b>${escHtml(m.modelLabel)}</b></td><td>${escHtml(m.directionalAccuracyPct)}%</td><td>${escHtml(m.returnRmsePct)}%</td><td>${escHtml(m.volatilityRmsePct)}%</td><td>${escHtml(m.expectedVsRealizedCorr)}</td><td>${escHtml(m.regimeDetectionHitRatePct)}%</td><td>${escHtml(m.liquidityChangePredictionCorr)}</td><td>${escHtml(m.confidenceCalibration90Pct)}%</td><td style="font-family:monospace;">${escHtml(m.bic)}</td><td style="font-family:monospace;">${m.dieboldMarianoTStatVsModelA !== null ? escHtml(m.dieboldMarianoTStatVsModelA) : 'BASE'}</td><td><code style="color:${statusBadgeColor(m.maturityStage)};">${escHtml(m.maturityStage)}</code></td></tr>`
+          ).join('')}</tbody>
+        </table></div>
+        <div style="padding:10px 12px;border:1px solid rgba(56,189,248,0.38);border-radius:8px;background:rgba(8,14,26,0.92);margin-bottom:10px;">
+          <div style="font-weight:800;color:#7dd3fc;margin-bottom:4px;">Isolated Self-Research Engine (Residuals, CUSUM Change-Point, Bayesian Model Comparison)</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;font-family:monospace;font-size:10.5px;margin-bottom:6px;">
+            <div>Mean OOS Resid: <b>${escHtml(sr.meanResidual ?? 'N/A')}</b></div>
+            <div>Systematic Bias: <b style="color:${sr.systematicBiasDetected ? '#ffab00' : '#00e676'};">${sr.systematicBiasDetected ? 'DETECTED' : 'NONE'}</b></div>
+            <div>CUSUM Max Stat: <b>${escHtml(sr.cusumMaxStat ?? 'N/A')}</b></div>
+            <div>Change-Point: <b style="color:${sr.structuralChangePointDetected ? '#ffab00' : '#00e676'};">${sr.structuralChangePointDetected ? escHtml(sr.changePointDateIso || 'DETECTED') : 'NONE'}</b></div>
+          </div>
+          <div style="font-size:10.5px;color:#dbe7f6;margin-bottom:6px;">${escHtml(sr.recommendationEn)}</div>
+          <div style="overflow-x:auto;"><table class="mtf-table" style="font-size:10px;">
+            <thead><tr><th>Isolated Candidate</th><th>OOS RMSE %</th><th>BIC</th><th>Log Bayes Factor vs A</th><th>Status</th></tr></thead>
+            <tbody>${(sr.candidateModelComparisons || []).map((c) =>
+              `<tr><td><b>${escHtml(c.descriptionEn)}</b><div style="color:#9cb0cc;">${escHtml(c.parameterAssumptions)}</div></td><td>${escHtml(c.oosRmse)}%</td><td>${escHtml(c.bic)}</td><td style="font-family:monospace;">${escHtml(c.logBayesFactorVsBaseline)}</td><td><code style="color:${statusBadgeColor(c.isolatedExperimentStatus)};">${escHtml(c.isolatedExperimentStatus)}</code></td></tr>`
+            ).join('')}</tbody>
+          </table></div>
+        </div>`;
+      return;
+    }
+
+    if (!snap) {
+      area.innerHTML = `<div style="padding:10px;color:#7dd3fc;font-family:monospace;font-size:11px;">Loading Options Market Mathematical Intelligence for ${escHtml(activeOptInstrument)}...</div>`;
+      loadOptionsIntelligenceSnapshot(activeOptInstrument, false);
+      return;
+    }
+
+    const spec = snap.instrumentSpec || {};
+    const dgs = snap.dynamicGammaStructure || {};
+    const iv = snap.ivSurfaceDynamics || {};
+    const liq = snap.liquidityMechanics || {};
+    const ss = snap.stateSpaceEstimate || {};
+    const hp = snap.futureHedgingPressure || {};
+    const inter = snap.gdfInteractions || {};
+    const pred = snap.predictiveContribution || {};
+    const cftc = snap.cftcOptionsPositioningLatest;
+
+    if (activeDgTab === 'opt_structure') {
+      area.innerHTML =
+        `<div style="padding:10px 12px;border:1px solid rgba(16,185,129,0.45);border-radius:8px;background:rgba(8,18,26,0.92);margin-bottom:10px;">
+          <div style="font-weight:800;color:#6ee7b7;margin-bottom:4px;">${escHtml(spec.displayName)} · Model: <code>${escHtml(spec.pricingModel)}</code> (${escHtml(spec.exerciseStyle)}) · Spot: <b>${snap.spotPrice !== null ? '$' + escHtml(snap.spotPrice.toFixed(2)) : 'N/A'}</b> · Valid Contracts: <b>${escHtml(snap.contractsValidCount)}</b> (${escHtml(snap.expirationsIngestedCount)}/${escHtml(snap.expirationsAvailableCount)} exp)</div>
+          <div style="font-size:10px;color:#9cb0cc;margin-bottom:6px;">${escHtml(spec.segregationNoteEn)}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;font-family:monospace;font-size:10.5px;">
+            <div>Net Conv GEX/1%: <b style="color:#f5d76e;">${escHtml(fmtUsdCompact(dgs.netConventionGexPer1PctUsd))}</b></div>
+            <div>Gross GEX/1%: <b>${escHtml(fmtUsdCompact(dgs.grossGexPer1PctUsd))}</b></div>
+            <div>Gamma Flip: <b style="color:#00e5ff;">${dgs.gammaFlipPrice !== null ? '$' + escHtml(dgs.gammaFlipPrice) : 'N/A'}</b></div>
+            <div>Call / Put Wall: <b>${dgs.callWallStrike !== null ? '$' + escHtml(dgs.callWallStrike) : 'N/A'} / ${dgs.putWallStrike !== null ? '$' + escHtml(dgs.putWallStrike) : 'N/A'}</b></div>
+            <div>Net Vanna (1v): <b>${escHtml(fmtUsdCompact(dgs.netVannaPer1VolPtUsd))}</b></div>
+            <div>Net Charm (1d): <b>${escHtml(fmtUsdCompact(dgs.netCharmPerDayUsd))}</b></div>
+            <div>Net Color (1d): <b>${escHtml(fmtUsdCompact(dgs.netColorPerDayGexUsd))}</b></div>
+            <div>Net Speed (1%²): <b>${escHtml(fmtUsdCompact(dgs.netSpeedPer1PctSqUsd))}</b></div>
+          </div>
+          <div style="font-size:10px;color:#cbd5e1;margin-top:6px;"><b>Sensitivities:</b> Spot+1% ΔGEX=${escHtml(dgs.gammaSensitivityToSpotPct ?? 'N/A')}% · IV+5v ΔGEX=${escHtml(dgs.gammaSensitivityToIvPct ?? 'N/A')}% · 1d Decay ΔGEX=${escHtml(dgs.gammaSensitivityToTime1dPct ?? 'N/A')}% · <b>Migration:</b> ${escHtml(dgs.gammaMigrationFromPriorSnapshot?.migrationSummaryEn || '')}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:10px;">
+          <div style="padding:9px 11px;border:1px solid rgba(56,189,248,0.35);border-radius:8px;background:rgba(10,16,28,0.9);">
+            <div style="font-weight:800;color:#7dd3fc;margin-bottom:5px;font-size:11px;">IV Surface Dynamics (${escHtml(iv.status)})</div>
+            <div style="font-family:monospace;font-size:10.5px;line-height:1.55;">
+              ATM IV: <b>${escHtml(iv.atmIvPct ?? 'N/A')}%</b> · 20d Realized Vol: <b>${escHtml(iv.realizedVol20dAnnualizedPct ?? 'N/A')}%</b> (IV-RV: <b>${escHtml(iv.ivMinusRealizedVolPct ?? 'N/A')}v</b>)<br>
+              Front / Back ATM IV: <b>${escHtml(iv.frontExpiryAtmIvPct ?? 'N/A')}% / ${escHtml(iv.backExpiryAtmIvPct ?? 'N/A')}%</b> (${escHtml(iv.termStructureRegime)}, slope ${escHtml(iv.termStructureSlopePct ?? 'N/A')}v)<br>
+              25Δ Put / Call IV: <b>${escHtml(iv.put25DeltaIvPct ?? 'N/A')}% / ${escHtml(iv.call25DeltaIvPct ?? 'N/A')}%</b> · 25Δ Skew: <b>${escHtml(iv.skew25DeltaPct ?? 'N/A')}v</b><br>
+              Butterfly Smile Curvature: <b>${escHtml(iv.smileCurvatureButterflyPct ?? 'N/A')}v</b> · IV Deform Δ: <b>${escHtml(iv.ivSurfaceDeformationVelocityPct ?? 'N/A')}v</b>
+            </div>
+            <div style="font-size:10px;color:#9cb0cc;margin-top:4px;">${escHtml(iv.eventVolatilityContextEn)}</div>
+          </div>
+          <div style="padding:9px 11px;border:1px solid rgba(245,215,110,0.35);border-radius:8px;background:rgba(10,16,28,0.9);">
+            <div style="font-weight:800;color:#f5d76e;margin-bottom:5px;font-size:11px;">Liquidity Mechanics &amp; Official CFTC Reference</div>
+            <div style="font-family:monospace;font-size:10.5px;line-height:1.55;">
+              Valid OI / Vol: <b>${escHtml((liq.totalValidOpenInterest || 0).toLocaleString())} / ${escHtml((liq.totalValidVolume || 0).toLocaleString())}</b> (Turn: ${escHtml(liq.volumeToOiTurnoverRatio ?? 'N/A')})<br>
+              Strike HHI: <b>${escHtml(liq.strikeConcentrationHhi ?? 'N/A')}</b> · Near-Expiry Share: <b>${escHtml(liq.nearExpiryGrossGexSharePct ?? 'N/A')}%</b> · Med Spread: <b>${escHtml(liq.medianBidAskSpreadPct ?? 'N/A')}%</b><br>
+              Hedge / 20d ADV: <b>${escHtml(liq.hedgingDemandToDailyLiquidityPct ?? 'N/A')}%</b> · Regime: <code>${escHtml(liq.marketDepthSensitivityRegime)}</code>
+              ${cftc ? `<br>CFTC ${escHtml(cftc.contractCode)} (${escHtml(cftc.reportDateIso)}): Opt-Only OI=<b>${escHtml(cftc.optionsOnlyDeltaAdjustedOi.toLocaleString())}</b> (${escHtml(cftc.optionsShareOfTotalOiPct)}%), Dealer Net=<b>${escHtml(cftc.dealerOptionsNetPctOfOptionsOi)}%</b>` : ''}
+            </div>
+            <div style="font-size:10px;color:#9cb0cc;margin-top:4px;">${escHtml(liq.liquidityAssessmentEn)}</div>
+          </div>
+        </div>
+        <div style="font-weight:800;color:#6ee7b7;margin-bottom:5px;font-size:11px;">Expiration Horizon Buckets (0DTE / Daily / Weekly / Monthly / Quarterly)</div>
+        <div style="overflow-x:auto;margin-bottom:10px;"><table class="mtf-table" style="font-size:10.5px;">
+          <thead><tr><th>Bucket</th><th>Contracts</th><th>Call / Put OI</th><th>Gross GEX / 1%</th><th>Net Conv GEX</th><th>Net Vanna (1v)</th><th>Net Charm (1d)</th><th>Gross Share %</th></tr></thead>
+          <tbody>${(dgs.expirationBuckets || []).map((b) =>
+            `<tr><td><b>${escHtml(b.label)}</b></td><td>${escHtml(b.contractCount)}</td><td>${escHtml(b.callOpenInterest.toLocaleString())} / ${escHtml(b.putOpenInterest.toLocaleString())}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(b.grossGexPer1PctUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(b.netConventionGexPer1PctUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(b.netVannaPer1VolPtUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(b.netCharmPerDayUsd))}</td><td>${escHtml(b.shareOfTotalGrossGexPct)}%</td></tr>`
+          ).join('')}</tbody>
+        </table></div>
+        <div style="font-weight:800;color:#7dd3fc;margin-bottom:5px;font-size:11px;">Free Real Data Sources, Delays &amp; Honest Unavailability Disclosure (Archive Snapshots: ${escHtml(snap.historicalArchiveCount)})</div>
+        <div style="overflow-x:auto;"><table class="mtf-table" style="font-size:10px;">
+          <thead><tr><th>Provider</th><th>Status</th><th>HTTP</th><th>Records</th><th>Delay &amp; Detail</th></tr></thead>
+          <tbody>${(snap.dataSources || []).map((ds) =>
+            `<tr><td><b>${escHtml(ds.providerName)}</b></td><td><code style="color:${statusBadgeColor(ds.status)};">${escHtml(ds.status)}</code></td><td>${escHtml(ds.httpStatus ?? 'N/A')}</td><td>${escHtml(ds.recordsIngested)}</td><td><div>${escHtml(ds.delayDisclosure)}</div><div style="color:#9cb0cc;">${escHtml(ds.detailEn)}</div></td></tr>`
+          ).join('')}</tbody>
+        </table></div>`;
+      return;
+    }
+
+    if (activeDgTab === 'opt_hedging') {
+      const sv = ss.stateVector || {};
+      const rp = ss.regimePosteriors || {};
+      const cd = hp.componentDecompositionUsd || {};
+      const sens = hp.sensitivities || {};
+      const eb = hp.epistemicBoundary || {};
+      area.innerHTML =
+        `<div style="padding:10px 12px;border:1px solid rgba(251,146,60,0.45);border-radius:8px;background:rgba(18,14,24,0.92);margin-bottom:10px;">
+          <div style="font-weight:800;color:#fdba74;margin-bottom:4px;">Dynamic State-Space Model · Dominant Regime: <code>${escHtml(ss.dominantRegime)}</code> · Reliability: <b>${escHtml(sv.dataReliabilityScore)}</b> · Kalman Z: <b>${escHtml(ss.kalmanInnovationZScore ?? 'N/A')}</b></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;font-family:monospace;font-size:10.5px;margin-bottom:6px;">
+            <div>+Gamma Stabilizing: <b>${escHtml(((rp.positiveGammaStabilizingProb || 0) * 100).toFixed(1))}%</b></div>
+            <div>-Gamma Amplifying: <b>${escHtml(((rp.negativeGammaAmplifyingProb || 0) * 100).toFixed(1))}%</b></div>
+            <div>Gamma Flip Transition: <b>${escHtml(((rp.gammaFlipTransitionProb || 0) * 100).toFixed(1))}%</b></div>
+            <div>Expiration Pinning: <b>${escHtml(((rp.expirationPinningProb || 0) * 100).toFixed(1))}%</b></div>
+            <div>Bayesian Pos Bias: <b>${escHtml(sv.estimatedDealerPositioningBias)}</b></div>
+            <div>Pos Uncertainty σ: <b style="color:#ffab00;">${escHtml(sv.positioningUncertaintyStd)}</b></div>
+          </div>
+          <div style="font-size:10px;color:#9cb0cc;"><b>Bayesian Evidence:</b> ${escHtml(ss.bayesianPositioningEvidenceSource)} · ${escHtml(ss.stateStabilityNoteEn)}</div>
+        </div>
+        <div style="padding:10px 12px;border:1px solid rgba(56,189,248,0.4);border-radius:8px;background:rgba(8,14,26,0.92);margin-bottom:10px;">
+          <div style="font-weight:800;color:#7dd3fc;margin-bottom:4px;">Future Hedging Pressure Estimator (${escHtml(hp.status)}) · Direction: <code>${escHtml(hp.expectedDirectionLabel)}</code></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;font-family:monospace;font-size:10.5px;margin-bottom:6px;">
+            <div>Potential Buying: <b style="color:#00e676;">${escHtml(fmtUsdCompact(hp.potentialBuyingDemandUsd))}</b></div>
+            <div>Potential Selling: <b style="color:#ff5252;">${escHtml(fmtUsdCompact(hp.potentialSellingDemandUsd))}</b></div>
+            <div>Expected Net Hedge: <b>${escHtml(fmtUsdCompact(hp.expectedNetHedgeAdjustmentUsd))}</b></div>
+            <div>Scenario Disagreement σ: <b style="color:#ffab00;">${escHtml(fmtUsdCompact(hp.scenarioDisagreementStdUsd))}</b></div>
+            <div>On Spot +1% / -1%: <b>${escHtml(fmtUsdCompact(sens.priceMovePlus1PctUsd))} / ${escHtml(fmtUsdCompact(sens.priceMoveMinus1PctUsd))}</b></div>
+            <div>On IV +3v / 1d Decay: <b>${escHtml(fmtUsdCompact(sens.ivShiftPlus3VolPtsUsd))} / ${escHtml(fmtUsdCompact(sens.timeDecay1DayUsd))}</b></div>
+          </div>
+          <div style="font-family:monospace;font-size:10px;color:#cbd5e1;margin-bottom:6px;">Channels: Gamma=${escHtml(fmtUsdCompact(cd.gammaChannelUsd))} · Speed=${escHtml(fmtUsdCompact(cd.speedChannelUsd))} · Vanna=${escHtml(fmtUsdCompact(cd.vannaChannelUsd))} · Charm=${escHtml(fmtUsdCompact(cd.charmChannelUsd))} · Liquidity Impact Score=${escHtml(hp.liquidityScaledImpactScore)}</div>
+          <div style="font-size:10px;color:#9cb0cc;">
+            <b>Stabilization Zones:</b> ${escHtml((hp.relevantPriceRegions?.stabilizationZones || []).map((z) => '$' + z).join(', ') || 'N/A')} ·
+            <b>Acceleration Zones:</b> ${escHtml((hp.relevantPriceRegions?.accelerationZones || []).map((z) => '$' + z).join(', ') || 'N/A')} ·
+            <b>High-Charm Pin Strikes:</b> ${escHtml((hp.relevantPriceRegions?.highCharmPinStrikes || []).map((z) => '$' + z).join(', ') || 'N/A')}
+          </div>
+        </div>
+        <div style="overflow-x:auto;margin-bottom:10px;"><table class="mtf-table" style="font-size:10px;">
+          <thead><tr><th>Positioning Scenario</th><th>Weight</th><th>Spot +1% Hedge</th><th>Spot -1% Hedge</th><th>IV +3v Hedge</th><th>1d Charm Hedge</th><th>Net Expected</th></tr></thead>
+          <tbody>${(hp.scenarioBreakdown || []).map((s) =>
+            `<tr><td><b>${escHtml(s.scenarioLabel)}</b></td><td>${escHtml((s.positioningWeight * 100).toFixed(1))}%</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(s.onSpotUp1PctHedgeUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(s.onSpotDown1PctHedgeUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(s.onIvUp3VolPtsHedgeUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(s.onTimeDecay1DayHedgeUsd))}</td><td style="font-family:monospace;">${escHtml(fmtUsdCompact(s.netExpectedNearTermHedgeUsd))}</td></tr>`
+          ).join('')}</tbody>
+        </table></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;font-size:10px;">
+          <div style="padding:7px;border:1px solid rgba(56,189,248,0.3);border-radius:6px;"><b>1. Theoretical Hedge:</b> ${escHtml(eb.theoreticalHedgeRequirementNote)}</div>
+          <div style="padding:7px;border:1px solid rgba(251,146,60,0.3);border-radius:6px;"><b>2. Estimated Dealer Demand:</b> ${escHtml(eb.estimatedDealerDemandNote)}</div>
+          <div style="padding:7px;border:1px solid rgba(16,185,129,0.3);border-radius:6px;"><b>3. Observed Underlying:</b> ${escHtml(eb.observedUnderlyingTransactionNote)}</div>
+          <div style="padding:7px;border:1px solid rgba(244,114,182,0.3);border-radius:6px;"><b>4. Actual Order Flow:</b> ${escHtml(eb.actualOrderFlowEvidenceNote)}</div>
+        </div>`;
+      return;
+    }
+
+    // Predictive & Cross-Engine GDF Interactions Tab
+    area.innerHTML =
+      `<div style="padding:10px 12px;border:1px solid rgba(129,140,248,0.45);border-radius:8px;background:rgba(12,14,30,0.92);margin-bottom:10px;">
+        <div style="font-weight:800;color:#a5b4fc;margin-bottom:4px;">Multi-Horizon Predictive Options Contributor · <code>RESEARCH_ONLY · PRODUCTION FORECAST UNMODIFIED</code></div>
+        <div style="font-size:10.5px;color:${pred.hasReliableDirectionalSignal ? '#00e676' : '#ffab00'};">${escHtml(pred.overallSummaryEn)}</div>
+      </div>
+      <div style="overflow-x:auto;margin-bottom:10px;"><table class="mtf-table" style="font-size:10px;">
+        <thead><tr><th>Horizon</th><th>Expected Direction</th><th>Vol Effect</th><th>Buy / Sell Score</th><th>Conf / Uncert</th><th>Assump Sens</th><th>Maturity</th><th>Mechanism &amp; Expiry Note</th></tr></thead>
+        <tbody>${(pred.horizons || []).map((h) =>
+          `<tr><td><b>${escHtml(h.horizon)}</b></td><td><code style="color:${statusBadgeColor(h.expectedDirection)};">${escHtml(h.expectedDirection)}</code></td><td><code>${escHtml(h.volatilityEffect)}</code></td><td style="font-family:monospace;">${escHtml(h.potentialBuyingPressureScore)} / ${escHtml(h.potentialSellingPressureScore)}</td><td style="font-family:monospace;">${escHtml(h.confidence)} / ${escHtml(h.uncertainty)}</td><td>${escHtml(h.assumptionSensitivity)}</td><td><code style="color:${statusBadgeColor(h.maturityStage)};">${escHtml(h.maturityStage)}</code></td><td><div>${escHtml(h.expectedMechanism)}</div><div style="color:#9cb0cc;">${escHtml(h.expirationEffectNote)}</div></td></tr>`
+        ).join('')}</tbody>
+      </table></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-bottom:10px;font-size:10.5px;">
+        <div style="padding:8px;border:1px solid rgba(56,189,248,0.35);border-radius:7px;background:rgba(8,14,26,0.9);">
+          <div style="font-weight:800;color:#7dd3fc;">Order Flow Interaction</div>
+          <div>Alignment: <code>${escHtml(inter.orderFlowInteraction?.aggressiveFlowAlignment)}</code> · Absorption: <b>${inter.orderFlowInteraction?.absorptionDetected ? 'YES' : 'NO'}</b></div>
+          <div style="font-size:10px;color:#9cb0cc;margin-top:3px;">${escHtml(inter.orderFlowInteraction?.summaryEn)}</div>
+        </div>
+        <div style="padding:8px;border:1px solid rgba(245,215,110,0.35);border-radius:7px;background:rgba(8,14,26,0.9);">
+          <div style="font-weight:800;color:#f5d76e;">Underlying Liquidity Interaction</div>
+          <div>Impact Multiplier: <b>${escHtml(inter.liquidityInteraction?.hedgingImpactMultiplier)}x</b></div>
+          <div style="font-size:10px;color:#9cb0cc;margin-top:3px;">${escHtml(inter.liquidityInteraction?.summaryEn)}</div>
+        </div>
+        <div style="padding:8px;border:1px solid rgba(224,64,251,0.35);border-radius:7px;background:rgba(8,14,26,0.9);">
+          <div style="font-weight:800;color:#f381ff;">Latent Current / γ_M (Strictly Segregated)</div>
+          <div style="font-size:10px;color:#9cb0cc;margin-top:3px;">${escHtml(inter.latentCurrentInteraction?.strictSeparationDisclaimerEn)}</div>
+        </div>
+        <div style="padding:8px;border:1px solid rgba(16,185,129,0.35);border-radius:7px;background:rgba(8,14,26,0.9);">
+          <div style="font-weight:800;color:#6ee7b7;">Macro Calendar &amp; Scientific Core Export</div>
+          <div>Upcoming High-Impact Events (72h): <b>${escHtml(inter.eventAndNewsInteraction?.upcomingHighImpactEventsCount ?? 0)}</b> · Exported Features: <b>${escHtml(inter.scientificCoreExport?.exposedFeatureCount ?? 0)}</b></div>
+          <div style="font-size:10px;color:#9cb0cc;margin-top:3px;">${escHtml(inter.scientificCoreExport?.causalCautionNoteEn)}</div>
+        </div>
+      </div>
+      <div style="font-weight:800;color:#a5b4fc;margin-bottom:5px;font-size:11px;">Scientific Maturity Classification</div>
+      <div style="overflow-x:auto;"><table class="mtf-table" style="font-size:10px;">
+        <thead><tr><th>Capability</th><th>Maturity Stage</th><th>Notes</th></tr></thead>
+        <tbody>${(snap.maturityBreakdown || []).map((m) =>
+          `<tr><td><b>${escHtml(m.capability)}</b></td><td><code style="color:${statusBadgeColor(m.stage)};">${escHtml(m.stage)}</code></td><td>${escHtml(m.note)}</td></tr>`
+        ).join('')}</tbody>
+      </table></div>`;
   }
 
   function renderDualGammaContent() {
@@ -20415,6 +20659,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const pill = document.getElementById('dualGammaStatusPill');
     const badge = document.getElementById('dualGammaAuditBadge');
     if (!area) return;
+    highlightActiveDgTab();
+
+    if (activeDgTab.startsWith('opt_')) {
+      renderOptionsIntelTabs(area);
+      return;
+    }
+
     if (!dualGammaBundle) return;
 
     const mg = dualGammaBundle.mathematicalGamma;
@@ -20523,6 +20774,47 @@ document.addEventListener('DOMContentLoaded', () => {
       </table></div>`;
   }
 
+  async function loadOptionsIntelligenceSnapshot(instrumentKey, forceRefresh) {
+    const badge = document.getElementById('dualGammaAuditBadge');
+    const area = document.getElementById('dualGammaContentArea');
+    if (badge) badge.textContent = `LOADING ${instrumentKey}...`;
+    try {
+      const tf = typeof currentTimeframe !== 'undefined' ? currentTimeframe : '15m';
+      const qs = `?instrument=${encodeURIComponent(instrumentKey)}&interval=${encodeURIComponent(tf)}${forceRefresh ? '&refresh=1' : ''}&_t=${Date.now()}`;
+      const resp = await window.gdfSafeFetchJsonApi(
+        (typeof buildApiUrl === 'function' ? buildApiUrl('/api/options-intelligence/snapshot' + qs) : '/api/options-intelligence/snapshot' + qs),
+        { cache: 'no-store' },
+        { timeoutMs: 16000, expectedKeys: ['snapshot'] }
+      );
+      optIntelSnapshotCache[instrumentKey] = resp.snapshot;
+      if (badge) badge.textContent = `OPT-MATH · ${instrumentKey}`;
+      renderDualGammaContent();
+    } catch (err) {
+      if (badge) badge.textContent = 'UNAVAILABLE';
+      if (area && activeDgTab.startsWith('opt_')) {
+        area.innerHTML = `<div style="padding:10px;border:1px solid rgba(255,61,90,0.5);border-radius:8px;color:#ff8a80;font-family:monospace;font-size:11px;">Options intelligence unavailable: ${escHtml(err?.message || String(err))}</div>`;
+      }
+    }
+  }
+
+  async function loadOptionsValidation(valKey, forceRefresh) {
+    const area = document.getElementById('dualGammaContentArea');
+    try {
+      const qs = `?instrument=${encodeURIComponent(valKey)}${forceRefresh ? '&refresh=1' : ''}&_t=${Date.now()}`;
+      const resp = await window.gdfSafeFetchJsonApi(
+        (typeof buildApiUrl === 'function' ? buildApiUrl('/api/options-intelligence/validation' + qs) : '/api/options-intelligence/validation' + qs),
+        { cache: 'no-store' },
+        { timeoutMs: 18000, expectedKeys: ['validation'] }
+      );
+      optIntelValidationCache[valKey] = resp.validation;
+      if (activeDgTab === 'opt_validation') renderDualGammaContent();
+    } catch (err) {
+      if (area && activeDgTab === 'opt_validation') {
+        area.innerHTML = `<div style="padding:10px;border:1px solid rgba(255,61,90,0.5);border-radius:8px;color:#ff8a80;font-family:monospace;font-size:11px;">Historical validation unavailable: ${escHtml(err?.message || String(err))}</div>`;
+      }
+    }
+  }
+
   async function loadDualGammaTelemetry(forceRefresh) {
     const area = document.getElementById('dualGammaContentArea');
     const badge = document.getElementById('dualGammaAuditBadge');
@@ -20533,9 +20825,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const resp = await window.gdfSafeFetchJsonApi(
         (typeof buildApiUrl === 'function' ? buildApiUrl('/api/dual-gamma/telemetry' + qs) : '/api/dual-gamma/telemetry' + qs),
         { cache: 'no-store' },
-        { timeoutMs: 12000, expectedKeys: ['dualGamma'] }
+        { timeoutMs: 16000, expectedKeys: ['dualGamma'] }
       );
       dualGammaBundle = resp.dualGamma;
+      if (dualGammaBundle?.optionsMarketIntelligence) {
+        optIntelSnapshotCache['GLD'] = dualGammaBundle.optionsMarketIntelligence;
+      }
       renderDualGammaContent();
     } catch (err) {
       if (badge) badge.textContent = 'UNAVAILABLE';
@@ -20545,13 +20840,42 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  document.getElementById('btnDualGammaRefresh')?.addEventListener('click', () => loadDualGammaTelemetry(true));
+  document.getElementById('btnDualGammaRefresh')?.addEventListener('click', () => {
+    if (activeDgTab === 'opt_validation') {
+      const valKey = (activeOptInstrument === 'NQ' || activeOptInstrument === 'QQQ' || activeOptInstrument === 'NDX') ? 'NQ' : 'GC';
+      loadOptionsValidation(valKey, true);
+    } else if (activeDgTab.startsWith('opt_')) {
+      loadOptionsIntelligenceSnapshot(activeOptInstrument, true);
+    } else {
+      loadDualGammaTelemetry(true);
+    }
+  });
+
+  document.getElementById('optIntelInstrumentSelect')?.addEventListener('change', (e) => {
+    activeOptInstrument = e.target.value || 'GLD';
+    if (!activeDgTab.startsWith('opt_')) activeDgTab = 'opt_structure';
+    if (activeDgTab === 'opt_validation') {
+      const valKey = (activeOptInstrument === 'NQ' || activeOptInstrument === 'QQQ' || activeOptInstrument === 'NDX') ? 'NQ' : 'GC';
+      if (optIntelValidationCache[valKey]) renderDualGammaContent();
+      else loadOptionsValidation(valKey, false);
+    } else if (optIntelSnapshotCache[activeOptInstrument]) {
+      renderDualGammaContent();
+    } else {
+      loadOptionsIntelligenceSnapshot(activeOptInstrument, false);
+    }
+  });
+
   document.getElementById('dualGammaTabBar')?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-dg-tab]');
     if (!btn) return;
     activeDgTab = btn.getAttribute('data-dg-tab') || 'math';
-    if (dualGammaBundle) renderDualGammaContent();
-    else loadDualGammaTelemetry(false);
+    if (activeDgTab.startsWith('opt_')) {
+      renderDualGammaContent();
+    } else if (dualGammaBundle) {
+      renderDualGammaContent();
+    } else {
+      loadDualGammaTelemetry(false);
+    }
   });
 
   // Load lazily when the user opens the collapsed Dual Gamma Tier-3 panel

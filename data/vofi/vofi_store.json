@@ -1,6 +1,6 @@
 {
   "schemaVersion": "VOFI-1.0.0",
-  "updatedAtIso": "2026-12-20T14:25:30.962Z",
+  "updatedAtIso": "2026-12-23T19:38:00.588Z",
   "sources": [
     {
       "sourceId": "vofi_yt_mxvxtbwf_bc5d4fb7",
@@ -79,9 +79,9 @@
         "trustWarningEn": "Unverified YouTube source. Confirm channel identity, instrument, and permitted visual capture before approving."
       },
       "diagnostics": {
-        "framesIngested": 1,
+        "framesIngested": 2,
         "framesFailed": 0,
-        "lastFrameAtIso": "2026-12-20T14:25:09.813Z",
+        "lastFrameAtIso": "2026-12-23T19:38:00.576Z",
         "lastProcessingLatencyMs": null,
         "avgProcessingLatencyMs": null,
         "estimatedVideoDelaySec": null,
@@ -90,7 +90,7 @@
         "isolatedFailureActive": false,
         "queueDepth": 0,
         "geminiLiveState": "DISCONNECTED",
-        "geminiLiveFramesSent": 1,
+        "geminiLiveFramesSent": 2,
         "geminiLiveFramesDropped": 0,
         "geminiLiveObservationsAccepted": 0,
         "geminiLiveObservationsQuarantined": 0,
@@ -103,7 +103,7 @@
         "updatedAtIso": "2026-12-20T14:24:34.389Z"
       },
       "createdAtIso": "2026-12-20T14:24:34.389Z",
-      "updatedAtIso": "2026-12-20T14:25:09.823Z"
+      "updatedAtIso": "2026-12-23T19:38:00.588Z"
     }
   ],
   "observations": [

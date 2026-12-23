@@ -190,6 +190,256 @@ export function computeBlack76FuturesGreeks(params: {
 }
 
 // ============================================================================
+// Extended Analytical Higher-Order Greeks (Black-Scholes & Black-76)
+// Delta, Gamma, Vega, Theta, Rho, Vanna, Volga/Vomma, Charm, Color, Speed
+// + Barone-Adesi-Whaley (1987) American Early-Exercise Premium Diagnostic
+// ============================================================================
+function estimateAmericanEarlyExercisePremium(params: {
+  optionType: 'CALL' | 'PUT';
+  S: number;
+  K: number;
+  T: number;
+  r: number;
+  q: number;
+  sigma: number;
+  europeanPrice: number;
+  exerciseStyle: 'EUROPEAN' | 'AMERICAN';
+  modelUsed: 'BLACK_SCHOLES' | 'BLACK_76';
+}): { premium: number; note: string | null } {
+  if (params.exerciseStyle !== 'AMERICAN') {
+    return { premium: 0, note: null };
+  }
+  const { optionType, S, K, T, r, q, sigma, europeanPrice, modelUsed } = params;
+  // Intrinsic value bound: American option >= max(European, Intrinsic)
+  const intrinsic = optionType === 'CALL' ? Math.max(0, S - K) : Math.max(0, K - S);
+  const intrinsicExcess = Math.max(0, intrinsic - europeanPrice);
+
+  // Non-dividend-paying American call on spot ETF (q <= 0) has zero early-exercise premium (Merton theorem)
+  if (modelUsed === 'BLACK_SCHOLES' && optionType === 'CALL' && q <= 1e-8) {
+    return { premium: intrinsicExcess, note: null };
+  }
+
+  // Barone-Adesi-Whaley (1987) quadratic approximation for American put / futures option / dividend call
+  const b = modelUsed === 'BLACK_76' ? 0 : r - q;
+  const sig2 = sigma * sigma;
+  const M = (2 * r) / Math.max(1e-8, sig2);
+  const N = (2 * b) / Math.max(1e-8, sig2);
+  const Ktau = 1 - Math.exp(-r * T);
+  if (Ktau < 1e-7) {
+    return { premium: intrinsicExcess, note: null };
+  }
+
+  const disc = (N - 1) * (N - 1) + (4 * M) / Ktau;
+  if (disc <= 0) {
+    return { premium: intrinsicExcess, note: null };
+  }
+
+  // For American put: q1 < 0; solve critical boundary S* approximately via 4 Newton iterations
+  if (optionType === 'PUT') {
+    const q1 = 0.5 * (-(N - 1) - Math.sqrt(disc));
+    const q1Inf = 0.5 * (-(N - 1) - Math.sqrt((N - 1) * (N - 1) + 4 * M));
+    const sInf = K / (1 - 1 / q1Inf);
+    const h1 = (b * T - 2 * sigma * Math.sqrt(T)) * (K / Math.max(1e-6, K - sInf));
+    let sStar = sInf + (K - sInf) * Math.exp(h1);
+    sStar = Math.max(1e-4, Math.min(K * 0.9999, sStar));
+
+    const sqrtT = Math.sqrt(T);
+    for (let iter = 0; iter < 4; iter++) {
+      const d1s = (Math.log(sStar / K) + (b + 0.5 * sig2) * T) / (sigma * sqrtT);
+      const d2s = d1s - sigma * sqrtT;
+      const pEuroS =
+        K * Math.exp(-r * T) * standardNormalCdf(-d2s) -
+        sStar * Math.exp((b - r) * T) * standardNormalCdf(-d1s);
+      const rhs = pEuroS - (1 - Math.exp((b - r) * T) * standardNormalCdf(-d1s)) * (sStar / q1);
+      const bi =
+        -Math.exp((b - r) * T) * standardNormalCdf(-d1s) * (1 - 1 / q1) -
+        (1 + (Math.exp((b - r) * T) * standardNormalPdf(d1s)) / (sigma * sqrtT)) / q1;
+      const denom = 1 - bi;
+      if (Math.abs(denom) < 1e-8) break;
+      const next = (K - rhs + bi * sStar) / denom;
+      if (!Number.isFinite(next) || next <= 0 || next >= K) break;
+      if (Math.abs(next - sStar) < 1e-5 * K) {
+        sStar = next;
+        break;
+      }
+      sStar = next;
+    }
+
+    if (S <= sStar) {
+      return {
+        premium: Math.max(intrinsicExcess, intrinsic - europeanPrice),
+        note: `Spot ($${S.toFixed(2)}) is at/below estimated American put early-exercise boundary S*≈$${sStar.toFixed(2)}; delta approaches -1 and charm distorts near early exercise.`,
+      };
+    }
+
+    const d1Star = (Math.log(sStar / K) + (b + 0.5 * sig2) * T) / (sigma * Math.sqrt(T));
+    const A1 = -(sStar / q1) * (1 - Math.exp((b - r) * T) * standardNormalCdf(-d1Star));
+    const bawPremium = Math.max(intrinsicExcess, A1 * Math.pow(S / sStar, q1));
+    const note =
+      bawPremium > 0.01 * europeanPrice && europeanPrice > 0.05
+        ? `Estimated American early-exercise premium ≈ $${bawPremium.toFixed(3)} (boundary S*≈$${sStar.toFixed(2)}).`
+        : null;
+    return { premium: Number.isFinite(bawPremium) ? bawPremium : intrinsicExcess, note };
+  }
+
+  return { premium: intrinsicExcess, note: null };
+}
+
+export function computeExtendedOptionGreeks(params: {
+  modelUsed: 'BLACK_SCHOLES' | 'BLACK_76';
+  exerciseStyle: 'EUROPEAN' | 'AMERICAN';
+  underlyingKind: 'SPOT_ETF' | 'SPOT_INDEX' | 'FUTURES';
+  optionType: 'CALL' | 'PUT';
+  underlyingPrice: number;
+  strike: number;
+  timeToExpiryYears: number;
+  riskFreeRate: number;
+  dividendYield?: number;
+  impliedVolatility: number;
+  openInterest: number;
+  multiplier: number;
+}): import('../contracts/optionsIntelligenceContracts.js').ExtendedOptionContractGreeks {
+  const S = Math.max(1e-6, params.underlyingPrice);
+  const K = Math.max(1e-6, params.strike);
+  const T = Math.max(1e-6, params.timeToExpiryYears);
+  const r = params.riskFreeRate;
+  const q = params.modelUsed === 'BLACK_76' ? r : (params.dividendYield ?? 0);
+  const sigma = Math.max(1e-4, Math.min(5.0, params.impliedVolatility));
+  const sqrtT = Math.sqrt(T);
+  const b = params.modelUsed === 'BLACK_76' ? 0 : r - q;
+
+  // Unified generalized Black-Scholes / Black-76 parameterization:
+  //   Black-Scholes spot/ETF/index: b = r - q, discCarry = exp(-q*T)
+  //   Black-76 futures option:      b = 0,     discCarry = exp(-r*T)
+  const d1 = (Math.log(S / K) + (b + 0.5 * sigma * sigma) * T) / (sigma * sqrtT);
+  const d2 = d1 - sigma * sqrtT;
+  const discR = Math.exp(-r * T);
+  const discCarry = Math.exp((b - r) * T);
+  const pdfD1 = standardNormalPdf(d1);
+  const cdfD1 = standardNormalCdf(d1);
+  const cdfD2 = standardNormalCdf(d2);
+  const cdfNegD1 = standardNormalCdf(-d1);
+  const cdfNegD2 = standardNormalCdf(-d2);
+
+  let theoreticalPrice: number;
+  let delta: number;
+  let thetaAnnual: number;
+  let rhoAnnual: number;
+
+  if (params.optionType === 'CALL') {
+    theoreticalPrice = S * discCarry * cdfD1 - K * discR * cdfD2;
+    delta = discCarry * cdfD1;
+    thetaAnnual =
+      (-S * discCarry * pdfD1 * sigma) / (2 * sqrtT) -
+      (b - r) * S * discCarry * cdfD1 -
+      r * K * discR * cdfD2;
+    rhoAnnual =
+      params.modelUsed === 'BLACK_76'
+        ? -T * theoreticalPrice
+        : K * T * discR * cdfD2;
+  } else {
+    theoreticalPrice = K * discR * cdfNegD2 - S * discCarry * cdfNegD1;
+    delta = discCarry * (cdfD1 - 1);
+    thetaAnnual =
+      (-S * discCarry * pdfD1 * sigma) / (2 * sqrtT) +
+      (b - r) * S * discCarry * cdfNegD1 +
+      r * K * discR * cdfNegD2;
+    rhoAnnual =
+      params.modelUsed === 'BLACK_76'
+        ? -T * theoreticalPrice
+        : -K * T * discR * cdfNegD2;
+  }
+
+  // Exact analytical 2nd-order Greeks
+  const gamma = (discCarry * pdfD1) / (S * sigma * sqrtT);
+  const vegaRaw = S * discCarry * pdfD1 * sqrtT; // per +1.00 (100 vol pts)
+  const vegaPer1VolPt = vegaRaw * 0.01;
+  const thetaPerDay = thetaAnnual / 365;
+  const rhoPer1RatePt = rhoAnnual * 0.01;
+
+  // Vanna = d(Delta)/d(sigma) = d(Vega)/dS = -discCarry * phi(d1) * d2 / sigma
+  const vannaRaw = (-discCarry * pdfD1 * d2) / sigma;
+  const vannaPer1VolPt = vannaRaw * 0.01;
+
+  // Volga / Vomma = d^2(V)/d(sigma)^2 = Vega * d1 * d2 / sigma (scaled per (0.01)^2 = 1e-4)
+  const volgaRaw = (vegaRaw * d1 * d2) / sigma;
+  const volgaPer1VolPtSq = volgaRaw * 0.0001;
+
+  // Charm = -d(Delta)/dt (calendar-time change in Delta as t increases / T decreases by dT = -dt)
+  // Since Delta_call = exp((b-r)*T) * N(d1):
+  //   d(Delta_call)/dT = (b-r)*exp((b-r)*T)*N(d1) + exp((b-r)*T)*phi(d1) * (2*b*T - d2*sigma*sqrtT)/(2*T*sigma*sqrtT)
+  //   Charm = -d(Delta)/dt = -d(Delta)/d(-T) -> wait: as 1 day passes, T decreases by 1/365:
+  //   Delta(T - dt) - Delta(T) = -(dDelta/dT) * dt
+  const dDeltaCommon = (discCarry * pdfD1 * (2 * b * T - d2 * sigma * sqrtT)) / (2 * T * sigma * sqrtT);
+  const dDeltaCall_dT = (b - r) * discCarry * cdfD1 + dDeltaCommon;
+  const dDeltaPut_dT = -(b - r) * discCarry * cdfNegD1 + dDeltaCommon;
+  const charmAnnual = params.optionType === 'CALL' ? -dDeltaCall_dT : -dDeltaPut_dT;
+  const charmPerDay = charmAnnual / 365;
+
+  // Color = d(Gamma)/dt = -(dGamma/dT) (change in Gamma as 1 calendar day passes, T -> T - dt)
+  // Exact analytical derivative:
+  //   dGamma/dT = Gamma * [ (b - r) - 1/(2*T) - d1 * (2*b*T - d2*sigma*sqrtT)/(2*T*sigma*sqrtT) ]
+  //   dGamma/dt = -dGamma/dT
+  const dGamma_dT =
+    gamma * ((b - r) - 1 / (2 * T) - (d1 * (2 * b * T - d2 * sigma * sqrtT)) / (2 * T * sigma * sqrtT));
+  const colorPerDay = -dGamma_dT / 365;
+
+  // Speed = d(Gamma)/dS = -(Gamma / S) * (d1 / (sigma * sqrtT) + 1)
+  const speed = (-gamma / S) * (d1 / (sigma * sqrtT) + 1);
+
+  const americanCheck = estimateAmericanEarlyExercisePremium({
+    optionType: params.optionType,
+    S,
+    K,
+    T,
+    r,
+    q,
+    sigma,
+    europeanPrice: theoreticalPrice,
+    exerciseStyle: params.exerciseStyle,
+    modelUsed: params.modelUsed,
+  });
+
+  const oi = Math.max(0, params.openInterest);
+  const mult = Math.max(1, params.multiplier);
+  const dS1Pct = S * 0.01;
+
+  const unsignedDeltaNotionalUsd = Math.abs(delta) * oi * mult * S;
+  const unsignedGexPer1PctMoveUsd = gamma * oi * mult * S * dS1Pct;
+  const unsignedGexPer1DollarMoveUsd = gamma * oi * mult * S;
+  const unsignedVannaNotionalPer1VolPtUsd = Math.abs(vannaPer1VolPt) * oi * mult * S;
+  const unsignedCharmNotionalPerDayUsd = Math.abs(charmPerDay) * oi * mult * S;
+  const unsignedColorGexPerDayUsd = Math.abs(colorPerDay) * oi * mult * S * dS1Pct;
+  const unsignedSpeedNotionalPer1PctSqUsd = 0.5 * Math.abs(speed) * oi * mult * S * dS1Pct * dS1Pct;
+
+  return {
+    modelUsed: params.modelUsed,
+    exerciseStyle: params.exerciseStyle,
+    underlyingKind: params.underlyingKind,
+    theoreticalPrice,
+    americanEarlyExercisePremiumEstimate: parseFloat(americanCheck.premium.toFixed(6)),
+    earlyExerciseBoundaryNote: americanCheck.note,
+    delta,
+    vegaPer1VolPt,
+    thetaPerDay,
+    rhoPer1RatePt,
+    gamma,
+    vannaPer1VolPt,
+    volgaPer1VolPtSq,
+    charmPerDay,
+    colorPerDay,
+    speed,
+    unsignedDeltaNotionalUsd,
+    unsignedGexPer1PctMoveUsd,
+    unsignedGexPer1DollarMoveUsd,
+    unsignedVannaNotionalPer1VolPtUsd,
+    unsignedCharmNotionalPerDayUsd,
+    unsignedColorGexPerDayUsd,
+    unsignedSpeedNotionalPer1PctSqUsd,
+  };
+}
+
+// ============================================================================
 // Real Live Options Chain Acquisition (Yahoo Finance Crumb+Cookie Session)
 // ============================================================================
 interface CachedLiveOptionsChain {

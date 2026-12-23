@@ -149,6 +149,12 @@ const {
   resolveAuthoritativeHealthState,
 } = await import('./src/services/unifiedDiagnosticsService.js');
 const { buildDualGammaIntelligenceBundle } = await import('./src/engine/gammaInteractionResearchLayer.js');
+const { evaluateLiveOptionsMarketIntelligence } = await import('./src/engine/optionsMarketDynamicsEngine.js');
+const { runLiveHistoricalOptionsValidation } = await import('./src/engine/optionsValidationAndSelfResearch.js');
+const {
+  normalizeSupportedInstrumentKey,
+  readPersistedOptionsHistory,
+} = await import('./src/services/optionsMarketDataAcquisition.js');
 
 
 const {
@@ -1901,6 +1907,91 @@ app.get('/api/dual-gamma/telemetry', async (req: Request, res: Response) => {
       timestampIso: new Date().toISOString(),
     });
   }
+});
+
+// =========================================================================
+// GDF Options Market Mathematical Intelligence Endpoints (Read-Only Research)
+// Supports multi-instrument free real data: GLD | QQQ | NDX | GC | NQ
+// =========================================================================
+app.get('/api/options-intelligence/snapshot', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const instrumentKey = normalizeSupportedInstrumentKey(req.query.instrument);
+    const intervalQuery = (req.query.interval as string) || '15m';
+    const interval = VALID_INTERVALS[intervalQuery] ? intervalQuery : '15m';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+    // Attach verified GDF gold candles only when viewing gold instruments (strict segregation!)
+    let underlyingCandles: any[] | undefined;
+    let referenceGoldSpotUsd: number | null = null;
+    if (instrumentKey === 'GLD' || instrumentKey === 'GC') {
+      const wf = getLatestWaterfallSnapshot(interval) || (await fetchVerifiedMarketWaterfall(interval));
+      underlyingCandles = wf.candles;
+      referenceGoldSpotUsd = wf.candles.length > 0 ? wf.candles[wf.candles.length - 1].close : null;
+    }
+
+    const snapshot = await evaluateLiveOptionsMarketIntelligence({
+      instrumentKey,
+      referenceGoldSpotUsd,
+      underlyingCandles,
+      forceRefresh,
+      persistSnapshot: true,
+    });
+
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      instrumentKey,
+      productionForecastUnmodified: true,
+      snapshot,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to evaluate Options Market Mathematical Intelligence snapshot.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
+});
+
+app.get('/api/options-intelligence/validation', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const rawInst = String(req.query.instrument || 'GC').trim().toUpperCase();
+    const validationKey: 'GC' | 'NQ' = rawInst === 'NQ' || rawInst === 'QQQ' || rawInst === 'NDX' ? 'NQ' : 'GC';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const report = await runLiveHistoricalOptionsValidation(validationKey, forceRefresh);
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      instrumentKey: validationKey,
+      productionForecastUnmodified: true,
+      validation: report,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to execute causal historical Options Model A–D validation.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
+});
+
+app.get('/api/options-intelligence/history', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const instrumentKey = req.query.instrument ? normalizeSupportedInstrumentKey(req.query.instrument) : undefined;
+  const rawLimit = Number(req.query.limit ?? 30);
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.floor(rawLimit))) : 30;
+  const history = readPersistedOptionsHistory(instrumentKey, limit);
+  res.json({
+    status: 'SUCCESS',
+    instrumentKey: instrumentKey ?? 'ALL',
+    count: history.length,
+    history,
+  });
 });
 
 // =========================================================================

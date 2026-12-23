@@ -10,6 +10,7 @@ import type {
 } from '../contracts/quantContracts.js';
 import { evaluateMathematicalGammaEngine } from './mathematicalGammaEngine.js';
 import { evaluateLiveOptionsGammaEngine } from './optionsGammaIntelligenceEngine.js';
+import { evaluateLiveOptionsMarketIntelligence } from './optionsMarketDynamicsEngine.js';
 
 /**
  * CONTROLLED DUAL GAMMA INTERACTION RESEARCH LAYER
@@ -79,7 +80,7 @@ export function evaluateDualGammaInteractionLayer(params: {
       statementEn: 'Options Gamma (GEX) independently explains future realized volatility / return regimes.',
       status: hasLiveOptionsSnapshot ? 'NOT VERIFIED' : 'BLOCKED',
       evidenceSummaryEn: hasLiveOptionsSnapshot
-        ? `Live GLD options snapshot verified (${og.uncertainty.validContractsCount} contracts), but multi-session historical options-chain archive is required to run causal OOS predictive regression for H2.`
+        ? `Live GLD options snapshot verified (${og.uncertainty.validContractsCount} contracts), but multi-session historical options-chain archive is required to run causal OOS predictive regression for H2 (see 2-year CFTC Model A–D panel in Options Validation tab).`
         : 'Live options chain unavailable; H2 blocked.',
       blockingReasonOrLimitation:
         'Requires archived historical daily/intraday options chains (N >= 60 independent sessions) to avoid single-snapshot lookahead bias.',
@@ -154,7 +155,7 @@ export function evaluateDualGammaInteractionLayer(params: {
       oosMaeUsd: null,
       bicScore: null,
       noteEn: hasLiveOptionsSnapshot
-        ? 'Live GLD proxy chain ingested, but historical options panel required for causal OOS RMSE ablation.'
+        ? 'Live GLD proxy chain ingested; 2-year weekly CFTC Model A–D causal validation available in Options Validation tab.'
         : 'Blocked — live options chain unavailable.',
     },
     {
@@ -208,13 +209,24 @@ export async function buildDualGammaIntelligenceBundle(params: {
     baselineEchoResilienceGamma: params.baselineEchoResilienceGamma,
   });
 
-  const optionsGamma = await evaluateLiveOptionsGammaEngine({
-    goldSpotReferenceUsd: params.goldSpotReferenceUsd,
-    referenceSpotInstrumentIdentity: params.instrumentIdentity,
-    riskFreeRate: params.riskFreeRate,
-    legacyMorseManifold: params.legacyMorseManifold,
-    forceRefresh: params.forceRefreshOptions,
-  });
+  const [optionsGamma, optionsMarketIntelligence] = await Promise.all([
+    evaluateLiveOptionsGammaEngine({
+      goldSpotReferenceUsd: params.goldSpotReferenceUsd,
+      referenceSpotInstrumentIdentity: params.instrumentIdentity,
+      riskFreeRate: params.riskFreeRate,
+      legacyMorseManifold: params.legacyMorseManifold,
+      forceRefresh: params.forceRefreshOptions,
+    }),
+    evaluateLiveOptionsMarketIntelligence({
+      instrumentKey: 'GLD',
+      referenceGoldSpotUsd: params.goldSpotReferenceUsd,
+      underlyingCandles: params.candles,
+      mathematicalGammaTelemetry: mathematicalGamma,
+      riskFreeRate: params.riskFreeRate,
+      forceRefresh: params.forceRefreshOptions,
+      persistSnapshot: true,
+    }).catch(() => undefined),
+  ]);
 
   const interactionResearch = evaluateDualGammaInteractionLayer({
     mathematicalGamma,
@@ -231,5 +243,6 @@ export async function buildDualGammaIntelligenceBundle(params: {
     mathematicalGamma,
     optionsGamma,
     interactionResearch,
+    optionsMarketIntelligence,
   };
 }
