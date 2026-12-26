@@ -143,6 +143,13 @@ const {
   liveMicrostructureRecorder,
 } = await import('./src/services/liveMicrostructureRecorder.js');
 const {
+  FREE_ONLY_DATA_POLICY,
+  getFreeMarketDataControlPanelSnapshot,
+} = await import('./src/services/freeMarketDataRegistry.js');
+const {
+  fetchFreeGoldMultiIdentityQuorum,
+} = await import('./src/services/freeGoldQuorumService.js');
+const {
   getUnifiedDiagnosticsSnapshot,
   markUnifiedDiagnosticsInitialized,
   recordUnifiedDiagnosticEvent,
@@ -1992,6 +1999,93 @@ app.get('/api/options-intelligence/history', (req: Request, res: Response) => {
     count: history.length,
     history,
   });
+});
+
+// =========================================================================
+// GDF Free-Only Global Market Data Control Panel, Gold Quorum & Options Health
+// Strictly enforces FREE_ONLY_MODE = true (zero paid/trial/unknown providers)
+// =========================================================================
+app.get('/api/free-data/control-panel', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  const category = typeof req.query.category === 'string' ? req.query.category : 'ALL';
+  const controlPanel = getFreeMarketDataControlPanelSnapshot(category);
+  res.json({
+    status: 'SUCCESS',
+    version: APP_VERSION,
+    policy: FREE_ONLY_DATA_POLICY,
+    controlPanel,
+  });
+});
+
+app.get('/api/free-data/gold-quorum', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const quorum = await fetchFreeGoldMultiIdentityQuorum(forceRefresh);
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      quorum,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'DATA_UNAVAILABLE',
+      error: err?.message || 'Failed to collect Free-Only Gold Multi-Identity Quorum.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
+});
+
+app.get('/api/free-data/options-health', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const instrumentKey = normalizeSupportedInstrumentKey(req.query.instrument);
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const snapshot = await evaluateLiveOptionsMarketIntelligence({
+      instrumentKey,
+      forceRefresh,
+      persistSnapshot: false,
+    });
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      policy: FREE_ONLY_DATA_POLICY,
+      instrumentKey,
+      evaluatedAtIso: snapshot.evaluatedAtIso,
+      spotPrice: snapshot.spotPrice,
+      contractsValidCount: snapshot.contractsValidCount,
+      contractsFilteredCount: snapshot.contractsFilteredCount,
+      expirationsIngestedCount: snapshot.expirationsIngestedCount,
+      expirationsAvailableCount: snapshot.expirationsAvailableCount,
+      keyLevels: {
+        zeroGammaPrice: snapshot.dynamicGammaStructure.zeroGammaPrice,
+        gammaFlipPrice: snapshot.dynamicGammaStructure.gammaFlipPrice,
+        maxPainStrike: snapshot.dynamicGammaStructure.maxPainStrike,
+        maxPainTotalPayoutAtMinimumUsd: snapshot.dynamicGammaStructure.maxPainTotalPayoutAtMinimumUsd,
+        callWallStrike: snapshot.dynamicGammaStructure.callWallStrike,
+        putWallStrike: snapshot.dynamicGammaStructure.putWallStrike,
+        netConventionGexPer1PctUsd: snapshot.dynamicGammaStructure.netConventionGexPer1PctUsd,
+        grossGexPer1PctUsd: snapshot.dynamicGammaStructure.grossGexPer1PctUsd,
+        netDeltaExposureUsd: snapshot.dynamicGammaStructure.netDeltaExposureUsd,
+        netDexSharesEquivalent: snapshot.dynamicGammaStructure.netDexSharesEquivalent,
+        netVannaPer1VolPtUsd: snapshot.dynamicGammaStructure.netVannaPer1VolPtUsd,
+        netCharmPerDayUsd: snapshot.dynamicGammaStructure.netCharmPerDayUsd,
+      },
+      cboeMarketContext: snapshot.cboeMarketContext,
+      optionsDataHealth: snapshot.optionsDataHealth,
+      calculationAuditMetadata: snapshot.dynamicGammaStructure.calculationAuditMetadata,
+      dataSources: snapshot.dataSources,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'DATA_UNAVAILABLE',
+      error: err?.message || 'Failed to compute Options Data Health & Gamma Audit.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
 });
 
 // =========================================================================

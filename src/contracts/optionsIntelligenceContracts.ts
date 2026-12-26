@@ -152,6 +152,58 @@ export interface OptionsLiquidityMechanics {
   liquidityAssessmentEn: string;
 }
 
+export interface OptionsCalculationAuditEntry {
+  metricId: string;
+  metricName: string;
+  formula: string;
+  inputsSummary: string;
+  units: string;
+  underlyingPrice: number | null;
+  multiplier: number;
+  positioningAssumption: string;
+  provenanceClassification:
+    | 'ACTUAL_OBSERVED'
+    | 'HISTORICAL_OBSERVATION'
+    | 'CALCULATED_LOCAL'
+    | 'STATISTICAL_ESTIMATE'
+    | 'HYPOTHESIS_OR_INFERRED'
+    | 'UNAVAILABLE';
+  confidenceAndLimitations: string;
+}
+
+export interface OptionsFieldAvailabilityRow {
+  fieldName: string;
+  category: 'CONTRACT_SPEC' | 'MARKET_QUOTE' | 'VOLATILITY' | 'FIRST_ORDER_GREEK' | 'SECOND_ORDER_GREEK' | 'POSITIONING';
+  status: 'OBSERVED_RAW' | 'CALCULATED_LOCALLY' | 'PARTIAL' | 'UNAVAILABLE';
+  coveragePct: number;
+  source: string;
+  note: string;
+}
+
+export interface OptionsDataHealthReport {
+  instrumentKey: OptionsSupportedInstrumentKey;
+  evaluatedAtIso: string;
+  overallObservedOrCalculatedCoveragePct: number;
+  observedRawFieldsCount: number;
+  locallyCalculatedFieldsCount: number;
+  unavailableFieldsCount: number;
+  totalTrackedFieldsCount: number;
+  providerVsLocalSeparationNote: string;
+  dealerPositioningExplicitWarning: string;
+  fields: OptionsFieldAvailabilityRow[];
+}
+
+export interface CboePublicMarketContext {
+  fetchedAtIso: string;
+  vixLastClose: number | null;
+  vixLastDateIso: string | null;
+  totalPutCallRatio: number | null;
+  equityPutCallRatio: number | null;
+  indexPutCallRatio: number | null;
+  providerName: string;
+  delayDisclosure: string;
+}
+
 export interface DynamicGammaExposureStructure {
   status: 'AVAILABLE' | 'POSITIONING_ONLY_NO_STRIKE_CHAIN' | 'UNAVAILABLE';
   netConventionGexPer1PctUsd: number | null;
@@ -160,9 +212,13 @@ export interface DynamicGammaExposureStructure {
   positiveGammaConcentrationUsd: number | null;
   negativeGammaConcentrationUsd: number | null;
   gammaFlipPrice: number | null;
+  zeroGammaPrice: number | null;
+  maxPainStrike: number | null;
+  maxPainTotalPayoutAtMinimumUsd: number | null;
   callWallStrike: number | null;
   putWallStrike: number | null;
   netDeltaExposureUsd: number | null;
+  netDexSharesEquivalent: number | null;
   netVannaPer1VolPtUsd: number | null;
   netCharmPerDayUsd: number | null;
   netColorPerDayGexUsd: number | null;
@@ -181,6 +237,7 @@ export interface DynamicGammaExposureStructure {
   };
   strikeProfile: OptionsStrikeDynamicProfile[];
   expirationBuckets: OptionsExpirationBucketMetrics[];
+  calculationAuditMetadata: OptionsCalculationAuditEntry[];
 }
 
 export interface CftcOptionsOnlyPositioningRecord {
@@ -205,6 +262,7 @@ export interface FreeOptionsDataSourceStatus {
   sourceId:
     | 'YAHOO_FINANCE_OPTIONS_CHAIN'
     | 'CFTC_PUBLIC_SOCRATA_COT'
+    | 'CBOE_PUBLIC_OPTIONS_STATS'
     | 'YAHOO_FINANCE_HISTORICAL_OHLCV'
     | 'CME_GROUP_PUBLIC_DELAYED'
     | 'OCC_PUBLIC_VOLUME_OI';
@@ -466,6 +524,8 @@ export interface GdfOptionsMarketIntelligenceSnapshot {
   ivSurfaceDynamics: ImpliedVolatilitySurfaceDynamics;
   liquidityMechanics: OptionsLiquidityMechanics;
   cftcOptionsPositioningLatest: CftcOptionsOnlyPositioningRecord | null;
+  cboeMarketContext: CboePublicMarketContext | null;
+  optionsDataHealth: OptionsDataHealthReport;
   stateSpaceEstimate: OptionsStateSpaceEstimate;
   futureHedgingPressure: FutureHedgingPressureEstimate;
   gdfInteractions: OptionsGdfCrossEngineInteractions;

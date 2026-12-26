@@ -15,6 +15,11 @@ import {
   type BtcDerivativesObservationPoint,
   type BtcScientificCoreOutput,
 } from './btcScientificCore.js';
+import {
+  authorizeProviderRequest,
+  recordRegistryObservedCall,
+  resolveAuthorizedProviderIdForUrl,
+} from '../services/freeMarketDataRegistry.js';
 
 export interface RunBtcForecastEngineParams {
   candles: Candle[];
@@ -52,6 +57,10 @@ let cachedLiveDerivatives: CachedDerivativesObservation | null = null;
 let previousOpenInterestContracts: number | null = null;
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 2400): Promise<any> {
+  const providerId = resolveAuthorizedProviderIdForUrl(url) || 'UNREGISTERED_UNKNOWN_HOST';
+  authorizeProviderRequest(providerId, url);
+
+  const startedMs = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -59,10 +68,26 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 2400): Promise<any>
       signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
+    recordRegistryObservedCall({
+      url,
+      ok: res.ok,
+      httpStatus: res.status,
+      latencyMs: Date.now() - startedMs,
+      errorReason: res.ok ? null : `HTTP ${res.status}`,
+    });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     return await res.json();
+  } catch (err: any) {
+    recordRegistryObservedCall({
+      url,
+      ok: false,
+      httpStatus: null,
+      latencyMs: Date.now() - startedMs,
+      errorReason: err?.message || 'Network/Timeout',
+    });
+    throw err;
   } finally {
     clearTimeout(timer);
   }

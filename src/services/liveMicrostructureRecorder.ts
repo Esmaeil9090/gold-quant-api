@@ -16,6 +16,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {
+  authorizeProviderRequest,
+  recordRegistryObservedCall,
+  resolveAuthorizedProviderIdForUrl,
+  updateWebSocketFeedHealth,
+  validateWebSocketUrlAgainstFreePolicy,
+} from './freeMarketDataRegistry.js';
 
 export interface LiveL2Depth20Record {
   recordType: 'L2_DEPTH_20_100MS';
@@ -241,10 +248,11 @@ export class PersistentLiveMicrostructureRecorder {
     for (const sym of symbols) {
       try {
         // 1. L2 Depth 20 levels
-        const depthRes = await fetch(
-          `https://data-api.binance.vision/api/v3/depth?symbol=${sym}&limit=20`,
-          { signal: AbortSignal.timeout(6000) }
-        );
+        const depthUrl = `https://data-api.binance.vision/api/v3/depth?symbol=${sym}&limit=20`;
+        authorizeProviderRequest(resolveAuthorizedProviderIdForUrl(depthUrl) || 'BINANCE_PUBLIC_VISION', depthUrl);
+        const t0 = Date.now();
+        const depthRes = await fetch(depthUrl, { signal: AbortSignal.timeout(6000) });
+        recordRegistryObservedCall({ url: depthUrl, ok: depthRes.ok, httpStatus: depthRes.status, latencyMs: Date.now() - t0 });
         if (depthRes.ok) {
           const depthJson = (await depthRes.json()) as {
             lastUpdateId: number;
@@ -265,10 +273,11 @@ export class PersistentLiveMicrostructureRecorder {
 
       try {
         // 2. Recent trades with buyer-maker aggressor flag
-        const tradesRes = await fetch(
-          `https://data-api.binance.vision/api/v3/trades?symbol=${sym}&limit=5`,
-          { signal: AbortSignal.timeout(6000) }
-        );
+        const tradesUrl = `https://data-api.binance.vision/api/v3/trades?symbol=${sym}&limit=5`;
+        authorizeProviderRequest(resolveAuthorizedProviderIdForUrl(tradesUrl) || 'BINANCE_PUBLIC_VISION', tradesUrl);
+        const t1 = Date.now();
+        const tradesRes = await fetch(tradesUrl, { signal: AbortSignal.timeout(6000) });
+        recordRegistryObservedCall({ url: tradesUrl, ok: tradesRes.ok, httpStatus: tradesRes.status, latencyMs: Date.now() - t1 });
         if (tradesRes.ok) {
           const tradesJson = (await tradesRes.json()) as Array<{
             id: number;
@@ -298,10 +307,11 @@ export class PersistentLiveMicrostructureRecorder {
     // 3. Bybit V5 Linear Perp Funding, Open Interest & Mark-Spot Basis
     for (const sym of symbols) {
       try {
-        const tickerRes = await fetch(
-          `https://api.bybit.com/v5/market/tickers?category=linear&symbol=${sym}`,
-          { signal: AbortSignal.timeout(6000) }
-        );
+        const tickerUrl = `https://api.bybit.com/v5/market/tickers?category=linear&symbol=${sym}`;
+        authorizeProviderRequest(resolveAuthorizedProviderIdForUrl(tickerUrl) || 'OKX_BYBIT_PUBLIC_EXCHANGES', tickerUrl);
+        const t2 = Date.now();
+        const tickerRes = await fetch(tickerUrl, { signal: AbortSignal.timeout(6000) });
+        recordRegistryObservedCall({ url: tickerUrl, ok: tickerRes.ok, httpStatus: tickerRes.status, latencyMs: Date.now() - t2 });
         if (tickerRes.ok) {
           const tickerJson = (await tickerRes.json()) as {
             result?: {
@@ -445,21 +455,27 @@ export class PersistentLiveMicrostructureRecorder {
     // Immediately run a verified capture cycle so the append-only logs are populated on startup
     void this.captureVerifiedSnapshotCycle();
 
-    // Connect to Binance Vision combined WebSocket stream (depth20@100ms + trade)
+    // Connect to Binance Vision combined WebSocket stream (depth20@1000ms + trade)
     if (typeof WebSocket !== 'undefined') {
       try {
         const wsUrl =
           'wss://data-stream.binance.vision/stream?streams=paxgusdt@depth20@1000ms/paxgusdt@trade/btcusdt@depth20@1000ms/btcusdt@trade';
+        if (!validateWebSocketUrlAgainstFreePolicy('BINANCE_PUBLIC_VISION', wsUrl)) {
+          updateWebSocketFeedHealth('BINANCE_VISION_PAXG_WS', 'BLOCKED_POLICY');
+          throw new Error('Blocked by FREE_ONLY_MODE WebSocket policy');
+        }
         const ws = new WebSocket(wsUrl);
         this.binanceWs = ws;
 
         ws.addEventListener('open', () => {
           this.wsConnected = true;
+          updateWebSocketFeedHealth('BINANCE_VISION_PAXG_WS', 'CONNECTED');
           this.writeManifest();
         });
 
         ws.addEventListener('message', event => {
           try {
+            updateWebSocketFeedHealth('BINANCE_VISION_PAXG_WS', 'CONNECTED', 1);
             const msg = JSON.parse(String(event.data)) as {
               stream?: string;
               data?: Record<string, unknown>;
@@ -509,11 +525,13 @@ export class PersistentLiveMicrostructureRecorder {
 
         ws.addEventListener('close', () => {
           this.wsConnected = false;
+          updateWebSocketFeedHealth('BINANCE_VISION_PAXG_WS', 'DISCONNECTED');
           this.writeManifest();
         });
 
         ws.addEventListener('error', () => {
           this.wsConnected = false;
+          updateWebSocketFeedHealth('BINANCE_VISION_PAXG_WS', 'DISCONNECTED');
         });
       } catch {
         this.wsConnected = false;
@@ -521,10 +539,16 @@ export class PersistentLiveMicrostructureRecorder {
 
       // Connect to Bybit V5 Public Linear WebSocket for real-time funding & OI ticker updates
       try {
-        const bybitWs = new WebSocket('wss://stream.bybit.com/v5/public/linear');
+        const bybitWsUrl = 'wss://stream.bybit.com/v5/public/linear';
+        if (!validateWebSocketUrlAgainstFreePolicy('OKX_BYBIT_PUBLIC_EXCHANGES', bybitWsUrl)) {
+          updateWebSocketFeedHealth('BYBIT_LINEAR_BTC_WS', 'BLOCKED_POLICY');
+          throw new Error('Blocked by FREE_ONLY_MODE WebSocket policy');
+        }
+        const bybitWs = new WebSocket(bybitWsUrl);
         this.bybitWs = bybitWs;
         bybitWs.addEventListener('open', () => {
           this.bybitWsConnected = true;
+          updateWebSocketFeedHealth('BYBIT_LINEAR_BTC_WS', 'CONNECTED');
           bybitWs.send(
             JSON.stringify({
               op: 'subscribe',
@@ -535,6 +559,7 @@ export class PersistentLiveMicrostructureRecorder {
         });
         bybitWs.addEventListener('message', event => {
           try {
+            updateWebSocketFeedHealth('BYBIT_LINEAR_BTC_WS', 'CONNECTED', 1);
             const msg = JSON.parse(String(event.data)) as {
               topic?: string;
               data?: Record<string, string>;
@@ -580,9 +605,11 @@ export class PersistentLiveMicrostructureRecorder {
         });
         bybitWs.addEventListener('close', () => {
           this.bybitWsConnected = false;
+          updateWebSocketFeedHealth('BYBIT_LINEAR_BTC_WS', 'DISCONNECTED');
         });
         bybitWs.addEventListener('error', () => {
           this.bybitWsConnected = false;
+          updateWebSocketFeedHealth('BYBIT_LINEAR_BTC_WS', 'DISCONNECTED');
         });
       } catch {
         this.bybitWsConnected = false;

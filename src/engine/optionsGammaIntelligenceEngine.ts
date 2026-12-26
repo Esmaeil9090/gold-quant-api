@@ -12,6 +12,10 @@ import {
   markUnifiedDiagnosticsInitialized,
   recordUnifiedDiagnosticEvent,
 } from '../services/unifiedDiagnosticsService.js';
+import {
+  authorizeProviderRequest,
+  recordRegistryObservedCall,
+} from '../services/freeMarketDataRegistry.js';
 
 /**
  * SYSTEM B — GDF_OPTIONS_GAMMA (Options Greeks & Dealer Gamma Exposure Intelligence Engine)
@@ -454,6 +458,8 @@ const OPTIONS_CACHE_TTL_MS = 5 * 60 * 1000; // 5-minute TTL
 let cachedLiveOptions: CachedLiveOptionsChain | null = null;
 
 async function fetchYahooCrumbAndCookie(timeoutMs: number = 4500): Promise<{ cookie: string; crumb: string } | null> {
+  authorizeProviderRequest('YAHOO_FINANCE_PUBLIC_OPTIONS', 'https://fc.yahoo.com');
+  authorizeProviderRequest('YAHOO_FINANCE_PUBLIC_OPTIONS', 'https://query1.finance.yahoo.com/v1/test/getcrumb');
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
@@ -496,13 +502,15 @@ async function fetchYahooOptionsJson(
   expirationUnixSec?: number,
   timeoutMs: number = 5000
 ): Promise<{ httpStatus: number; json: any | null; error: string | null }> {
+  const dateParam = expirationUnixSec ? `&date=${expirationUnixSec}` : '';
+  const url = `https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(
+    symbol
+  )}?crumb=${encodeURIComponent(auth.crumb)}${dateParam}`;
+  authorizeProviderRequest('YAHOO_FINANCE_PUBLIC_OPTIONS', url);
+  const startMs = Date.now();
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const dateParam = expirationUnixSec ? `&date=${expirationUnixSec}` : '';
-    const url = `https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(
-      symbol
-    )}?crumb=${encodeURIComponent(auth.crumb)}${dateParam}`;
     const res = await fetch(url, {
       signal: ac.signal,
       headers: {
@@ -513,6 +521,13 @@ async function fetchYahooOptionsJson(
     });
     const ct = res.headers.get('content-type') || '';
     const text = await res.text();
+    recordRegistryObservedCall({
+      url,
+      ok: res.ok,
+      httpStatus: res.status,
+      latencyMs: Date.now() - startMs,
+      errorReason: res.ok ? null : `HTTP ${res.status}`,
+    });
     if (!res.ok) {
       return { httpStatus: res.status, json: null, error: `HTTP ${res.status} (${ct})` };
     }
@@ -521,6 +536,13 @@ async function fetchYahooOptionsJson(
     }
     return { httpStatus: res.status, json: JSON.parse(text), error: null };
   } catch (err: any) {
+    recordRegistryObservedCall({
+      url,
+      ok: false,
+      httpStatus: null,
+      latencyMs: Date.now() - startMs,
+      errorReason: err?.message || 'Network/timeout error',
+    });
     return { httpStatus: 0, json: null, error: err?.message || 'Network/timeout error' };
   } finally {
     clearTimeout(timer);

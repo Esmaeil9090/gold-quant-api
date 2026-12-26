@@ -21,6 +21,12 @@ import type {
   OptionsSupportedInstrumentKey,
   PersistedOptionsHistoryEntry,
 } from '../contracts/optionsIntelligenceContracts.js';
+import {
+  authorizedFreeFetch,
+  authorizeProviderRequest,
+  getFreeProviderDefinition,
+  recordRegistryObservedCall,
+} from './freeMarketDataRegistry.js';
 
 export interface HistoricalDailyBar {
   dateIso: string;
@@ -160,39 +166,45 @@ export function normalizeSupportedInstrumentKey(raw: unknown): OptionsSupportedI
 }
 
 // ============================================================================
-// Strict Allowlisted HTTPS Fetch Helper
+// Centralized Free-Only Registry Fetch Bridge (Zero Unverified / Paid Egress)
 // ============================================================================
-const ALLOWED_EXTERNAL_HOSTS = new Set<string>([
-  'fc.yahoo.com',
-  'query1.finance.yahoo.com',
-  'publicreporting.cftc.gov',
-  'www.cmegroup.com',
-  'marketdata.theocc.com',
-]);
-
-async function safeAllowlistedFetch(
+async function safeRegistryFetch(
+  providerId: string,
   urlStr: string,
   init: RequestInit = {},
   timeoutMs: number = 6000
 ): Promise<Response> {
-  const parsed = new URL(urlStr);
-  if (parsed.protocol !== 'https:' || !ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname)) {
-    throw new Error(`Blocked non-allowlisted outbound options data host: ${parsed.hostname}`);
-  }
+  authorizeProviderRequest(providerId, urlStr);
+  const startMs = Date.now();
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    return await fetch(parsed.toString(), {
+    const res = await fetch(urlStr, {
       ...init,
       signal: ac.signal,
     });
-  } finally {
-    clearTimeout(timer);
+    recordRegistryObservedCall({
+      url: urlStr,
+      ok: res.ok,
+      httpStatus: res.status,
+      latencyMs: Date.now() - startMs,
+      errorReason: res.ok ? null : `HTTP ${res.status}`,
+    });
+    return res;
+  } catch (err: any) {
+    recordRegistryObservedCall({
+      url: urlStr,
+      ok: false,
+      httpStatus: null,
+      latencyMs: Date.now() - startMs,
+      errorReason: err?.message || 'Network/timeout error',
+    });
+    throw err;
   }
 }
 
 // ============================================================================
-// Yahoo Finance Crumb + Cookie Session (Cached 10 min)
+// Yahoo Finance Crumb + Cookie Session (Cached 10 min · Centralized Free Guard)
 // ============================================================================
 let cachedYahooAuth: { cookie: string; crumb: string; fetchedAtMs: number } | null = null;
 const YAHOO_AUTH_TTL_MS = 10 * 60 * 1000;
@@ -203,7 +215,8 @@ async function getYahooSessionAuth(forceRefresh: boolean = false): Promise<{ coo
     return { cookie: cachedYahooAuth.cookie, crumb: cachedYahooAuth.crumb };
   }
   try {
-    const r0 = await safeAllowlistedFetch(
+    const r0 = await safeRegistryFetch(
+      'YAHOO_FINANCE_PUBLIC_OPTIONS',
       'https://fc.yahoo.com',
       {
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)' },
@@ -221,7 +234,8 @@ async function getYahooSessionAuth(forceRefresh: boolean = false): Promise<{ coo
       .join('; ');
     if (!cookie) return null;
 
-    const r1 = await safeAllowlistedFetch(
+    const r1 = await safeRegistryFetch(
+      'YAHOO_FINANCE_PUBLIC_OPTIONS',
       'https://query1.finance.yahoo.com/v1/test/getcrumb',
       {
         headers: {
@@ -251,7 +265,8 @@ async function fetchYahooOptionsPage(
     const url = `https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(
       yahooSymbol
     )}?crumb=${encodeURIComponent(auth.crumb)}${dateParam}`;
-    const res = await safeAllowlistedFetch(
+    const res = await safeRegistryFetch(
+      'YAHOO_FINANCE_PUBLIC_OPTIONS',
       url,
       {
         headers: {
@@ -534,8 +549,8 @@ export async function fetchCftcOptionsOnlyPositioningHistory(
 
   try {
     const [rComb, rFut] = await Promise.all([
-      safeAllowlistedFetch(combUrl, { headers: { Accept: 'application/json' } }, 7000),
-      safeAllowlistedFetch(futUrl, { headers: { Accept: 'application/json' } }, 7000),
+      safeRegistryFetch('CFTC_PUBLIC_SOCRATA_COT', combUrl, { headers: { Accept: 'application/json' } }, 7000),
+      safeRegistryFetch('CFTC_PUBLIC_SOCRATA_COT', futUrl, { headers: { Accept: 'application/json' } }, 7000),
     ]);
 
     if (!rComb.ok || !rFut.ok) {
@@ -691,7 +706,8 @@ export async function fetchYahooHistoricalDailyBars(
   )}?range=${encodeURIComponent(range)}&interval=1d`;
 
   try {
-    const res = await safeAllowlistedFetch(
+    const res = await safeRegistryFetch(
+      'YAHOO_FINANCE_PUBLIC_CHART',
       url,
       {
         headers: {
@@ -815,65 +831,134 @@ export async function fetchYahooHistoricalDailyBars(
 }
 
 // ============================================================================
-// Honest Availability Probe for CME Direct Delayed & OCC Public Endpoints
+// Policy-Disabled Paid / Unverified Options Sources (ZERO Outgoing Requests!)
+// + Verified Free Cboe Public VIX & Put/Call Statistics Adapter
 // ============================================================================
-let cachedCmeOccStatuses: { fetchedAtMs: number; statuses: FreeOptionsDataSourceStatus[] } | null = null;
-const PROBE_CACHE_TTL_MS = 15 * 60 * 1000;
+export interface CboePublicOptionsStatsSnapshot {
+  fetchedAtIso: string;
+  vixLastClose: number | null;
+  vixLastDateIso: string | null;
+  totalPutCallRatio: number | null;
+  equityPutCallRatio: number | null;
+  indexPutCallRatio: number | null;
+  sourceStatus: FreeOptionsDataSourceStatus;
+}
 
-export async function probeCmeAndOccAvailability(forceRefresh: boolean = false): Promise<FreeOptionsDataSourceStatus[]> {
-  const nowMs = Date.now();
-  if (!forceRefresh && cachedCmeOccStatuses && nowMs - cachedCmeOccStatuses.fetchedAtMs < PROBE_CACHE_TTL_MS) {
-    return cachedCmeOccStatuses.statuses;
-  }
-  const checkedIso = new Date(nowMs).toISOString();
+export async function fetchCboePublicOptionsStats(): Promise<CboePublicOptionsStatsSnapshot> {
+  const nowIso = new Date().toISOString();
+  let vixLastClose: number | null = null;
+  let vixLastDateIso: string | null = null;
+  let totalPcr: number | null = null;
+  let equityPcr: number | null = null;
+  let indexPcr: number | null = null;
+  let httpStatus: number | null = null;
 
-  const probeUrl = async (url: string): Promise<number | null> => {
-    try {
-      const r = await safeAllowlistedFetch(
-        url,
-        { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)', Accept: 'application/json' } },
-        3500
-      );
-      return r.status;
-    } catch {
-      return null;
+  try {
+    const vixRes = await authorizedFreeFetch({
+      providerId: 'CBOE_PUBLIC_OPTIONS_STATS',
+      url: 'https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv',
+      cacheTtlMs: 30 * 60 * 1000,
+      timeoutMs: 5000,
+    });
+    httpStatus = vixRes.status;
+    if (vixRes.ok && vixRes.bodyText.includes('DATE,OPEN')) {
+      const lines = vixRes.bodyText.trim().split('\n');
+      const last = lines[lines.length - 1]?.split(',');
+      if (last && last.length >= 5) {
+        vixLastDateIso = last[0]?.trim() || null;
+        const c = Number(last[4]);
+        if (Number.isFinite(c) && c > 0) vixLastClose = parseFloat(c.toFixed(2));
+      }
     }
+  } catch {
+    // Graceful degradation
+  }
+
+  // Try latest recent weekday for Cboe official daily put/call JSON
+  for (let offsetDays = 1; offsetDays <= 4; offsetDays++) {
+    const dt = new Date(Date.now() - offsetDays * 86400_000);
+    const day = dt.getUTCDay();
+    if (day === 0 || day === 6) continue;
+    const dStr = dt.toISOString().slice(0, 10);
+    try {
+      const pcrRes = await authorizedFreeFetch({
+        providerId: 'CBOE_PUBLIC_OPTIONS_STATS',
+        url: `https://cdn.cboe.com/data/us/options/market_statistics/daily/${dStr}_daily_options`,
+        cacheTtlMs: 30 * 60 * 1000,
+        timeoutMs: 4500,
+      });
+      if (pcrRes.ok) {
+        const parsed: any = JSON.parse(pcrRes.bodyText);
+        const ratios: any[] = Array.isArray(parsed?.ratios) ? parsed.ratios : [];
+        for (const r of ratios) {
+          const nm = String(r?.name || '').toUpperCase();
+          const val = Number(r?.value);
+          if (!Number.isFinite(val)) continue;
+          if (nm.includes('TOTAL PUT/CALL')) totalPcr = val;
+          else if (nm.includes('EQUITY PUT/CALL')) equityPcr = val;
+          else if (nm.includes('INDEX PUT/CALL')) indexPcr = val;
+        }
+        if (totalPcr !== null) break;
+      }
+    } catch {
+      // Try prior business day
+    }
+  }
+
+  return {
+    fetchedAtIso: nowIso,
+    vixLastClose,
+    vixLastDateIso,
+    totalPutCallRatio: totalPcr,
+    equityPutCallRatio: equityPcr,
+    indexPutCallRatio: indexPcr,
+    sourceStatus: {
+      sourceId: 'CBOE_PUBLIC_OPTIONS_STATS',
+      providerName: 'Cboe Public Options Statistics (VIX History & Daily Put/Call Ratios)',
+      status: vixLastClose !== null || totalPcr !== null ? 'OPERATIONAL_VERIFIED' : 'PARTIAL',
+      delayDisclosure: 'Official Cboe EOD daily statistics (FREE)',
+      lastCheckedAtIso: nowIso,
+      httpStatus,
+      recordsIngested: (vixLastClose !== null ? 1 : 0) + (totalPcr !== null ? 1 : 0),
+      detailEn: `Cboe official EOD VIX=${vixLastClose ?? 'N/A'} (${vixLastDateIso ?? 'N/A'}), Total P/C=${totalPcr ?? 'N/A'}, Equity P/C=${equityPcr ?? 'N/A'}, Index P/C=${indexPcr ?? 'N/A'}.`,
+    },
   };
+}
 
-  const [cmeStatus, occStatus] = await Promise.all([
-    probeUrl('https://www.cmegroup.com/CmeWS/mvc/Quotes/Option/437/G'),
-    probeUrl('https://marketdata.theocc.com/mdapi/daily-volume-totals'),
-  ]);
+/**
+ * FREE_ONLY_MODE compliance:
+ * NEVER sends outgoing HTTP requests to PAID (CME Direct) or UNKNOWN/WAF-blocked (OCC mdapi) endpoints.
+ * Reports their policy-disabled provenance strictly from the centralized Free Market Data Registry.
+ */
+export async function probeCmeAndOccAvailability(_forceRefresh: boolean = false): Promise<FreeOptionsDataSourceStatus[]> {
+  const checkedIso = new Date().toISOString();
+  const cmeDef = getFreeProviderDefinition('CME_DIRECT_FUTURES_OPTIONS_PAID');
+  const occDef = getFreeProviderDefinition('OCC_PUBLIC_MDAPI_BLOCKED');
 
-  const statuses: FreeOptionsDataSourceStatus[] = [
+  return [
     {
       sourceId: 'CME_GROUP_PUBLIC_DELAYED',
-      providerName: 'CME Group Direct Futures Options Quotes',
+      providerName: cmeDef?.providerName || 'CME Group Direct Futures Options Quotes (DISABLED — PAID)',
       status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
-      delayDisclosure: 'Requires licensed CME Market Data / DataMine API subscription',
+      delayDisclosure: 'DISABLED by FREE_ONLY_MODE (ALLOW_PAID_APIS = false); zero outgoing requests sent',
       lastCheckedAtIso: checkedIso,
-      httpStatus: cmeStatus,
+      httpStatus: null,
       recordsIngested: 0,
-      detailEn: `Direct CME futures-options endpoint returned HTTP ${
-        cmeStatus ?? 'TIMEOUT'
-      }. Strike-level COMEX GC / CME NQ chains are honestly flagged unavailable without paid CME license.`,
+      detailEn:
+        'Permanently disabled by GDF Free-Only Policy (classified PAID). Direct strike-level COMEX GC / CME NQ chains require a paid CME license; GDF uses official free CFTC Options-Only COT instead.',
     },
     {
       sourceId: 'OCC_PUBLIC_VOLUME_OI',
-      providerName: 'OCC Public Daily Volume / OI API',
+      providerName: occDef?.providerName || 'OCC Public Daily Volume / OI API (DISABLED — UNKNOWN/WAF)',
       status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
-      delayDisclosure: 'OCC public mdapi blocks automated server requests without browser challenge',
+      delayDisclosure: 'DISABLED by ALLOW_UNVERIFIED_PROVIDERS = false; zero outgoing requests sent',
       lastCheckedAtIso: checkedIso,
-      httpStatus: occStatus,
+      httpStatus: null,
       recordsIngested: 0,
-      detailEn: `OCC public endpoint returned HTTP ${
-        occStatus ?? 'TIMEOUT'
-      } (WAF/parameter challenge). Listed equity/index OI is sourced instead from Yahoo Finance public OPRA chains.`,
+      detailEn:
+        'Permanently disabled by GDF Free-Only Policy (classified UNKNOWN after HTTP 406 WAF challenge). Listed equity/index options use verified free Yahoo Finance + Cboe public statistics.',
     },
   ];
-
-  cachedCmeOccStatuses = { fetchedAtMs: nowMs, statuses };
-  return statuses;
 }
 
 // ============================================================================

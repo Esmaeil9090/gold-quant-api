@@ -4953,6 +4953,41 @@ input:checked + .toggle-slider:before {
         </div>
       </div>
     </div>
+
+    <!-- Panel 15: Data Sources & Free API Control Panel + Gold Quorum + Options Data Health -->
+    <div class="collapsible-panel" id="panelFreeDataControl">
+      <div class="panel-accordion-header" data-panel="panelFreeDataControl">
+        <div class="accordion-title-left">
+          <span class="accordion-icon">▶</span>
+          <span class="accordion-title">Data Sources &amp; Free API Control Panel · Gold Quorum · Options Data Health</span>
+          <span class="epistemic-badge" style="background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45);">[FREE-ONLY POLICY]</span>
+        </div>
+        <div class="accordion-header-right">
+          <span class="accordion-status-pill" id="freeDataHeaderStatusPill" style="color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45);">FREE_ONLY_MODE · ZERO PAID APIS · ZERO SYNTHETIC DATA</span>
+          <span class="accordion-arrow">▼</span>
+        </div>
+      </div>
+      <div class="panel-accordion-body">
+        <div class="recharts-card" style="margin-bottom: 0; border-color: rgba(16, 185, 129, 0.38);">
+          <div class="recharts-header" style="margin-bottom: 10px;">
+            <div class="recharts-title-box">
+              <span class="recharts-badge" style="color: #6ee7b7;">GDF → Panel 15 → Centralized Free Market Data Registry · 10 Asset Categories · Multi-Identity Gold Quorum · Options Field Health</span>
+              <h3 class="recharts-title">Data Sources &amp; Free API Control Panel (Server-Enforced Free-Only Policy)</h3>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn" id="btnFreeDataRefresh" style="border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; font-size: 11px; padding: 6px 11px;">↻ Sync Free Sources</button>
+              <span id="freeDataHeaderAuditBadge" style="font-family: monospace; font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 5px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7;">FREE-ONLY LOCKED</span>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;" id="freeDataTabBar"></div>
+
+          <div id="freeDataContentArea" style="font-size: 11.5px; color: #dbe7f6;">
+            Expand this panel or click "Sync Free Sources" to inspect all authorized Free / Delayed-Free / Free-Tier market data providers, quotas, Gold multi-identity quorum, and Options field availability.
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -20890,6 +20925,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="/js/gdfDesktopBridge.js"></script>
 <script src="/js/vofiYouTubeObservatory.js"></script>
 <script src="/js/vofiGeminiLiveDock.js"></script>
+<script src="/js/freeDataControlPanel.js"></script>
 
 </body>
 </html>

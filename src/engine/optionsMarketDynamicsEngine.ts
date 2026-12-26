@@ -26,6 +26,7 @@ import type {
   StructuredMacroEvent,
 } from '../contracts/quantContracts.js';
 import type {
+  CboePublicMarketContext,
   CftcOptionsOnlyPositioningRecord,
   DynamicGammaExposureStructure,
   ExpirationBucketKey,
@@ -35,8 +36,11 @@ import type {
   GdfOptionsMarketIntelligenceSnapshot,
   HedgingScenarioPressureRow,
   ImpliedVolatilitySurfaceDynamics,
+  OptionsCalculationAuditEntry,
   OptionsCapabilityMaturity,
+  OptionsDataHealthReport,
   OptionsExpirationBucketMetrics,
+  OptionsFieldAvailabilityRow,
   OptionsGdfCrossEngineInteractions,
   OptionsHorizonPrediction,
   OptionsInstrumentSpec,
@@ -57,6 +61,7 @@ import { evaluateOrderFlowIntelligence } from './orderFlowIntelligence.js';
 import { OFFICIAL_STRUCTURED_MACRO_CALENDAR_EVENTS } from '../services/macroCalendarService.js';
 import {
   appendPersistedOptionsHistory,
+  fetchCboePublicOptionsStats,
   fetchCftcOptionsOnlyPositioningHistory,
   fetchYahooHistoricalDailyBars,
   fetchYahooOptionsChainForInstrument,
@@ -154,6 +159,179 @@ function computeNetConventionGexUnderShift(
   return netGex;
 }
 
+/**
+ * Exact deterministic Max Pain computation across observed option strikes.
+ * Formula: K* = argmin_{K_c} [ sum_{calls} max(0, K_c - K_i)*OI_i*M + sum_{puts} max(0, K_i - K_c)*OI_i*M ]
+ * Strictly relies ONLY on observed strike & open interest; returns null when chain has no positive OI.
+ */
+export function computeOptionsMaxPain(
+  quotes: OptionsContractQuote[]
+): { maxPainStrike: number | null; totalPayoutAtMinimumUsd: number | null; candidateStrikesEvaluated: number } {
+  const active = quotes.filter((q) => Number.isFinite(q.strike) && q.strike > 0 && q.openInterest > 0);
+  if (active.length === 0) {
+    return { maxPainStrike: null, totalPayoutAtMinimumUsd: null, candidateStrikesEvaluated: 0 };
+  }
+  const uniqueStrikes = Array.from(new Set(active.map((q) => q.strike))).sort((a, b) => a - b);
+  let bestStrike: number | null = null;
+  let minPayoutUsd = Number.POSITIVE_INFINITY;
+
+  for (const candidateK of uniqueStrikes) {
+    let totalPayout = 0;
+    for (const q of active) {
+      const intrinsic =
+        q.optionType === 'CALL'
+          ? Math.max(0, candidateK - q.strike)
+          : Math.max(0, q.strike - candidateK);
+      if (intrinsic > 0) {
+        totalPayout += intrinsic * q.openInterest * q.multiplier;
+      }
+    }
+    if (totalPayout < minPayoutUsd) {
+      minPayoutUsd = totalPayout;
+      bestStrike = candidateK;
+    }
+  }
+
+  return {
+    maxPainStrike: bestStrike,
+    totalPayoutAtMinimumUsd: Number.isFinite(minPayoutUsd) ? round2(minPayoutUsd) : null,
+    candidateStrikesEvaluated: uniqueStrikes.length,
+  };
+}
+
+function buildOptionsDataHealthReport(params: {
+  spec: OptionsInstrumentSpec;
+  evaluatedAtIso: string;
+  allContracts: OptionsContractQuote[];
+  validContractsCount: number;
+  hasStrikeChain: boolean;
+  realizedVolAvailable: boolean;
+}): OptionsDataHealthReport {
+  const { spec, evaluatedAtIso, allContracts, validContractsCount, hasStrikeChain, realizedVolAvailable } = params;
+  const total = allContracts.length;
+  const pct = (count: number) => (total > 0 ? round2((count / total) * 100) : 0);
+
+  const strikeCov = pct(allContracts.filter((c) => Number.isFinite(c.strike) && c.strike > 0).length);
+  const expCov = pct(allContracts.filter((c) => Boolean(c.expirationIso) && c.timeToExpiryYears > 0).length);
+  const bidCov = pct(allContracts.filter((c) => c.bid !== null && Number.isFinite(c.bid)).length);
+  const askCov = pct(allContracts.filter((c) => c.ask !== null && Number.isFinite(c.ask)).length);
+  const lastCov = pct(allContracts.filter((c) => c.lastPrice !== null && Number.isFinite(c.lastPrice)).length);
+  const volCov = pct(allContracts.filter((c) => Number.isFinite(c.volume) && c.volume > 0).length);
+  const oiCov = pct(allContracts.filter((c) => Number.isFinite(c.openInterest) && c.openInterest > 0).length);
+  const ivCov = pct(allContracts.filter((c) => c.ivQuality === 'OBSERVED_VALID' && c.impliedVolatility >= 0.02).length);
+  const localGreekCov = total > 0 && hasStrikeChain ? round2((validContractsCount / total) * 100) : 0;
+
+  const rawSource = spec.yahooOptionsSymbol
+    ? `Yahoo Finance Public Options (${spec.yahooOptionsSymbol}, ~15m delayed)`
+    : 'Unavailable on free feed (futures options require paid CME license)';
+  const localModelSource = `GDF Analytical ${spec.pricingModel} Engine (locally calculated from observed IV/spot/strike/T)`;
+
+  const rawField = (
+    fieldName: string,
+    category: OptionsFieldAvailabilityRow['category'],
+    coverage: number,
+    note: string
+  ): OptionsFieldAvailabilityRow => ({
+    fieldName,
+    category,
+    status: !hasStrikeChain || coverage === 0 ? 'UNAVAILABLE' : coverage >= 50 ? 'OBSERVED_RAW' : 'PARTIAL',
+    coveragePct: hasStrikeChain ? coverage : 0,
+    source: rawSource,
+    note,
+  });
+
+  const localGreekField = (
+    fieldName: string,
+    category: 'FIRST_ORDER_GREEK' | 'SECOND_ORDER_GREEK',
+    note: string
+  ): OptionsFieldAvailabilityRow => ({
+    fieldName,
+    category,
+    status: hasStrikeChain && localGreekCov > 0 ? 'CALCULATED_LOCALLY' : 'UNAVAILABLE',
+    coveragePct: localGreekCov,
+    source: localModelSource,
+    note: hasStrikeChain
+      ? `Not returned raw by Yahoo public chain; ${note}`
+      : 'Cannot compute without active strike-level options chain.',
+  });
+
+  const fields: OptionsFieldAvailabilityRow[] = [
+    rawField('strike', 'CONTRACT_SPEC', strikeCov, 'Exchange-listed option strike price.'),
+    rawField('expiration', 'CONTRACT_SPEC', expCov, 'Contract expiration date and exact year-fraction T.'),
+    {
+      fieldName: 'contractMultiplier',
+      category: 'CONTRACT_SPEC',
+      status: hasStrikeChain ? 'OBSERVED_RAW' : 'PARTIAL',
+      coveragePct: 100,
+      source: 'Instrument Contract Specification Registry',
+      note: `Contract multiplier = ${spec.contractMultiplier} (${spec.instrumentIdentity}).`,
+    },
+    {
+      fieldName: 'exerciseAndSettlementStyle',
+      category: 'CONTRACT_SPEC',
+      status: 'OBSERVED_RAW',
+      coveragePct: 100,
+      source: 'Instrument Contract Specification Registry',
+      note: `${spec.exerciseStyle} exercise, ${spec.underlyingKind} underlying, priced with ${spec.pricingModel}.`,
+    },
+    rawField('bid', 'MARKET_QUOTE', bidCov, 'Delayed public bid quote.'),
+    rawField('ask', 'MARKET_QUOTE', askCov, 'Delayed public ask quote.'),
+    rawField('lastPrice', 'MARKET_QUOTE', lastCov, 'Last traded option premium.'),
+    rawField('volume', 'MARKET_QUOTE', volCov, 'Intraday/session contract volume (>0 contracts).'),
+    rawField('openInterest', 'MARKET_QUOTE', oiCov, 'Prior-session official open interest (>0 contracts).'),
+    rawField('impliedVolatility', 'VOLATILITY', ivCov, 'Provider-reported implied volatility filtered for valid bounds.'),
+    {
+      fieldName: 'historicalVolatility',
+      category: 'VOLATILITY',
+      status: realizedVolAvailable ? 'CALCULATED_LOCALLY' : 'UNAVAILABLE',
+      coveragePct: realizedVolAvailable ? 100 : 0,
+      source: 'GDF 20-Day Annualized Realized Volatility (Yahoo Daily OHLCV)',
+      note: realizedVolAvailable
+        ? 'Locally calculated 20-day close-to-close log-return volatility.'
+        : 'Underlying daily history unavailable.',
+    },
+    localGreekField('delta', 'FIRST_ORDER_GREEK', 'analytically calculated ∂V/∂S.'),
+    localGreekField('gamma', 'SECOND_ORDER_GREEK', 'analytically calculated ∂²V/∂S².'),
+    localGreekField('theta', 'FIRST_ORDER_GREEK', 'analytically calculated ∂V/∂t per calendar day.'),
+    localGreekField('vega', 'FIRST_ORDER_GREEK', 'analytically calculated ∂V/∂σ per +1 vol pt.'),
+    localGreekField('rho', 'FIRST_ORDER_GREEK', 'analytically calculated ∂V/∂r per +1% rate.'),
+    localGreekField('vanna', 'SECOND_ORDER_GREEK', 'analytically calculated ∂Δ/∂σ per +1 vol pt.'),
+    localGreekField('charm', 'SECOND_ORDER_GREEK', 'analytically calculated -∂Δ/∂t per calendar day.'),
+    localGreekField('vomma', 'SECOND_ORDER_GREEK', 'analytically calculated ∂²V/∂σ² (Volga).'),
+    {
+      fieldName: 'dealerPositioningSign',
+      category: 'POSITIONING',
+      status: 'UNAVAILABLE',
+      coveragePct: 0,
+      source: 'UNOBSERVED IN PUBLIC MARKET DATA',
+      note: 'Public open interest does NOT reveal whether dealers are long or short each strike. GDF models 5 competing scenarios + weekly CFTC Options-Only COT.',
+    },
+  ];
+
+  const observedRawFieldsCount = fields.filter((f) => f.status === 'OBSERVED_RAW' || f.status === 'PARTIAL').length;
+  const locallyCalculatedFieldsCount = fields.filter((f) => f.status === 'CALCULATED_LOCALLY').length;
+  const unavailableFieldsCount = fields.filter((f) => f.status === 'UNAVAILABLE').length;
+  const totalTrackedFieldsCount = fields.length;
+  const overallObservedOrCalculatedCoveragePct = round2(
+    ((observedRawFieldsCount + locallyCalculatedFieldsCount) / totalTrackedFieldsCount) * 100
+  );
+
+  return {
+    instrumentKey: spec.key,
+    evaluatedAtIso,
+    overallObservedOrCalculatedCoveragePct,
+    observedRawFieldsCount,
+    locallyCalculatedFieldsCount,
+    unavailableFieldsCount,
+    totalTrackedFieldsCount,
+    providerVsLocalSeparationNote:
+      'STRICT SEPARATION: Raw strikes, expiries, bid/ask, last, volume, open interest, and implied volatility come from delayed public exchange feeds; ALL Greeks (Delta, Gamma, Theta, Vega, Rho, Vanna, Charm, Vomma), GEX, DEX, Zero Gamma, and Max Pain are locally calculated by GDF.',
+    dealerPositioningExplicitWarning:
+      'DEALER POSITIONING UNOBSERVED: Strike-level dealer inventory sign (long vs short) is NOT reported by any free public options feed. All signed GEX/DEX/hedging figures are explicitly tagged as assumption-based scenarios, never direct observations.',
+    fields,
+  };
+}
+
 export interface EvaluateOptionsMarketDynamicsParams {
   instrumentSpec: OptionsInstrumentSpec;
   spotPrice: number | null;
@@ -167,6 +345,7 @@ export interface EvaluateOptionsMarketDynamicsParams {
   underlyingDailyDollarVolumeUsd?: number | null;
   underlyingCandles?: Candle[];
   cftcOptionsPositioningLatest?: CftcOptionsOnlyPositioningRecord | null;
+  cboeMarketContext?: CboePublicMarketContext | null;
   priorPersistedSnapshot?: PersistedOptionsHistoryEntry | null;
   mathematicalGammaTelemetry?: GdfMathematicalGammaTelemetry | null;
   macroEvents?: StructuredMacroEvent[];
@@ -436,6 +615,14 @@ export function evaluateOptionsMarketDynamics(
   const gammaFlipPrice = hasStrikeChain
     ? findGammaFlipPrice(validQuotes, spot!, r, 0, 1, -1, spec.pricingModel)
     : null;
+  const zeroGammaPrice = gammaFlipPrice;
+
+  const maxPainResult = hasStrikeChain
+    ? computeOptionsMaxPain(validQuotes)
+    : { maxPainStrike: null, totalPayoutAtMinimumUsd: null, candidateStrikesEvaluated: 0 };
+
+  const netDexSharesEquivalent =
+    hasStrikeChain && spot !== null && spot > 0 ? round2(netDeltaTotal / spot) : null;
 
   // Dynamic GEX sensitivities (spot +1%, IV +5v, 1d time decay)
   let gammaSensSpotPct: number | null = null;
@@ -474,6 +661,193 @@ export function evaluateOptionsMarketDynamics(
       ? round2(putWallStrike - prior.putWallStrike)
       : null;
 
+  const mult = spec.contractMultiplier;
+  const convAssumption =
+    'Standard convention (+1 Calls, -1 Puts); competing Inverted / Long-All / Short-All / Mixed scenarios computed separately because dealer inventory sign is unobserved.';
+
+  const calculationAuditMetadata: OptionsCalculationAuditEntry[] = [
+    {
+      metricId: 'NET_GEX',
+      metricName: 'Net Gamma Exposure (Net GEX per +1% move)',
+      formula: 'Σ_i sign_i * Γ_i * OI_i * M * S^2 * 0.01',
+      inputsSummary: `S=${spot ?? 'N/A'}, M=${mult}, r=${r}, validContracts=${evaluatedRows.length}`,
+      units: 'USD per +1% underlying move',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: convAssumption,
+      provenanceClassification: hasStrikeChain ? 'HYPOTHESIS_OR_INFERRED' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Sign depends on assumed dealer inventory; gross magnitude is positioning-agnostic.',
+    },
+    {
+      metricId: 'GAMMA_BY_STRIKE',
+      metricName: 'Gamma Exposure by Strike',
+      formula: 'GEX(K) = Σ_{i: K_i=K} sign_i * Γ_i * OI_i * M * S^2 * 0.01',
+      inputsSummary: `${strikeEntries.length} unique strikes evaluated; top 12 returned`,
+      units: 'USD per +1% move per strike',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Both unsigned Gross GEX and Convention/Inverted Net GEX reported per strike.',
+      provenanceClassification: hasStrikeChain ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Based on ~15m delayed public OI and locally computed analytical Gamma.',
+    },
+    {
+      metricId: 'GAMMA_BY_EXPIRATION',
+      metricName: 'Gamma Exposure by Expiration Bucket',
+      formula: 'GEX(bucket) = Σ_{i ∈ bucket} Γ_i * OI_i * M * S^2 * 0.01',
+      inputsSummary: 'Buckets: 0DTE, 1–2D, Weekly 3–10D, Monthly 11–45D, Quarterly 46D+',
+      units: 'USD per +1% move & % share of Gross GEX',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Both Gross and Convention Net GEX reported per expiration bucket.',
+      provenanceClassification: hasStrikeChain ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Ingests up to 6 multi-horizon expirations from public free chain.',
+    },
+    {
+      metricId: 'ZERO_GAMMA',
+      metricName: 'Zero Gamma Level',
+      formula: 'S* such that NetGEX_convention(S*) = 0 via bracketing & bisection',
+      inputsSummary: `Bracketed around spot S=${spot ?? 'N/A'} across valid chain`,
+      units: 'Underlying price (USD)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Convention (+1 Calls, -1 Puts); shifts if actual dealer sign differs.',
+      provenanceClassification: zeroGammaPrice !== null ? 'HYPOTHESIS_OR_INFERRED' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Null if Net GEX does not cross zero within ±35% of spot.',
+    },
+    {
+      metricId: 'GAMMA_FLIP',
+      metricName: 'Gamma Flip Level',
+      formula: 'Regime transition boundary where NetGEX(S) changes sign (identically S* = Zero Gamma)',
+      inputsSummary: `Zero crossing S*=${gammaFlipPrice ?? 'N/A'}`,
+      units: 'Underlying price (USD)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: convAssumption,
+      provenanceClassification: gammaFlipPrice !== null ? 'HYPOTHESIS_OR_INFERRED' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Sensitive to dealer positioning assumption and OI staleness.',
+    },
+    {
+      metricId: 'CALL_WALL',
+      metricName: 'Call Wall Strike',
+      formula: 'argmax_{K >= 0.99*S} Σ_{calls at K} Γ_i * OI_i * M * S^2 * 0.01',
+      inputsSummary: `Evaluated across ${strikeEntries.length} strikes; Call Wall=${callWallStrike ?? 'N/A'}`,
+      units: 'Strike price (USD)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Unsigned Call Gamma concentration (positioning-agnostic magnitude).',
+      provenanceClassification: callWallStrike !== null ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Highlights highest call gamma strike, not guaranteed resistance.',
+    },
+    {
+      metricId: 'PUT_WALL',
+      metricName: 'Put Wall Strike',
+      formula: 'argmax_{K <= 1.01*S} Σ_{puts at K} Γ_i * OI_i * M * S^2 * 0.01',
+      inputsSummary: `Evaluated across ${strikeEntries.length} strikes; Put Wall=${putWallStrike ?? 'N/A'}`,
+      units: 'Strike price (USD)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Unsigned Put Gamma concentration (positioning-agnostic magnitude).',
+      provenanceClassification: putWallStrike !== null ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Highlights highest put gamma strike, not guaranteed support.',
+    },
+    {
+      metricId: 'MAX_PAIN',
+      metricName: 'Max Pain Strike',
+      formula: 'argmin_{K_c} [ Σ_{calls} max(0, K_c - K_i)*OI_i*M + Σ_{puts} max(0, K_i - K_c)*OI_i*M ]',
+      inputsSummary: `Evaluated ${maxPainResult.candidateStrikesEvaluated} candidate strikes; Max Pain=${maxPainResult.maxPainStrike ?? 'N/A'}`,
+      units: 'Strike price (USD) & minimum total intrinsic payout (USD)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Positioning-agnostic settlement payout minimization across observed OI.',
+      provenanceClassification: maxPainResult.maxPainStrike !== null ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Purely arithmetic OI payoff minimum; NOT a deterministic price magnet.',
+    },
+    {
+      metricId: 'DELTA_EXPOSURE_DEX',
+      metricName: 'Delta Exposure (DEX)',
+      formula: 'NetDEX_USD = Σ_i sign_i * Δ_i * OI_i * M * S; NetDEX_Shares = NetDEX_USD / S',
+      inputsSummary: `NetDEX_USD=${hasStrikeChain ? round2(netDeltaTotal) : 'N/A'}, SharesEq=${netDexSharesEquivalent ?? 'N/A'}`,
+      units: 'USD notional & underlying shares/contracts equivalent',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: convAssumption,
+      provenanceClassification: hasStrikeChain ? 'HYPOTHESIS_OR_INFERRED' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Sign requires assumed dealer inventory; unhedged raw delta differs from delta-hedged dealer book.',
+    },
+    {
+      metricId: 'VANNA_EXPOSURE',
+      metricName: 'Vanna Exposure (∂Δ/∂σ)',
+      formula: 'NetVanna = Σ_i sign_i * (∂Δ_i/∂σ * 0.01) * OI_i * M * S',
+      inputsSummary: `Scaled per +1 implied volatility point (+0.01)`,
+      units: 'USD delta change per +1 vol pt',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: convAssumption,
+      provenanceClassification: hasStrikeChain ? 'HYPOTHESIS_OR_INFERRED' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Second-order Black-Scholes/Black-76 analytical derivative; sensitive to skew & dealer sign.',
+    },
+    {
+      metricId: 'CHARM_EXPOSURE',
+      metricName: 'Charm Exposure (-∂Δ/∂t)',
+      formula: 'NetCharm = Σ_i sign_i * (-∂Δ_i/∂t * 1/365) * OI_i * M * S',
+      inputsSummary: 'Scaled per 1 calendar day passage of time',
+      units: 'USD delta drift per calendar day',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: convAssumption,
+      provenanceClassification: hasStrikeChain ? 'HYPOTHESIS_OR_INFERRED' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Accelerates sharply near 0DTE/weekly expirations.',
+    },
+    {
+      metricId: 'IV_SKEW_AND_TERM',
+      metricName: 'IV Skew (25Δ) & Term Structure Slope',
+      formula: 'Skew25D = IV(Put 25Δ) - IV(Call 25Δ); TermSlope = ATM_IV(Back) - ATM_IV(Front)',
+      inputsSummary: `Observed provider IV filtered across ${evaluatedRows.length} valid contracts`,
+      units: 'Implied volatility points (%)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Positioning-agnostic market-implied surface metric.',
+      provenanceClassification: hasStrikeChain ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Derived from delayed public IV quotes; thin far-OTM strikes filtered out.',
+    },
+    {
+      metricId: 'GAMMA_CONCENTRATION_HHI',
+      metricName: 'Strike Gamma Concentration (HHI)',
+      formula: 'HHI = Σ_K (GrossGEX(K) / TotalGrossGEX)^2',
+      inputsSummary: `Computed across ${strikeEntries.length} strikes`,
+      units: 'Dimensionless index [0, 1]',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Positioning-agnostic concentration index.',
+      provenanceClassification: hasStrikeChain ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Higher HHI implies gamma clustered on fewer strikes.',
+    },
+    {
+      metricId: 'EXPIRATION_GAMMA_CHANGES',
+      metricName: 'Expiration-Related Gamma Roll & 1-Day Decay Sensitivity',
+      formula: 'ΔNetGEX(t+1d) = NetGEX(T - 1/365) - NetGEX(T), dropping expired contracts',
+      inputsSummary: 'Full chain re-valuation after 1 calendar day decay',
+      units: '% change in Net GEX & USD Color per day',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: convAssumption,
+      provenanceClassification: hasStrikeChain ? 'CALCULATED_LOCAL' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Assumes constant OI and IV during 1-day roll.',
+    },
+    {
+      metricId: 'DEALER_POSITIONING_SCENARIOS',
+      metricName: '5-Scenario Dealer Positioning & Bayesian Belief Weighting',
+      formula: 'E[ΔH] = Σ_{s=1..5} w_s(CFTC, Flow) * ΔH_s(ΔS, Δσ, Δt)',
+      inputsSummary: 'Scenarios: Convention, Inverted, Long-All, Short-All, Mixed 25%',
+      units: 'USD hedging demand & scenario disagreement std (USD)',
+      underlyingPrice: spot,
+      multiplier: mult,
+      positioningAssumption: 'Explicit multi-scenario epistemic uncertainty — direct dealer sign is UNAVAILABLE.',
+      provenanceClassification: hasStrikeChain ? 'STATISTICAL_ESTIMATE' : 'UNAVAILABLE',
+      confidenceAndLimitations: 'Strictly research-only; never claims observed dealer inventory.',
+    },
+  ];
+
   const dynamicGammaStructure: DynamicGammaExposureStructure = {
     status: hasStrikeChain
       ? 'AVAILABLE'
@@ -486,9 +860,13 @@ export function evaluateOptionsMarketDynamics(
     positiveGammaConcentrationUsd: hasStrikeChain ? round2(posGammaConc) : null,
     negativeGammaConcentrationUsd: hasStrikeChain ? round2(negGammaConc) : null,
     gammaFlipPrice,
+    zeroGammaPrice,
+    maxPainStrike: maxPainResult.maxPainStrike,
+    maxPainTotalPayoutAtMinimumUsd: maxPainResult.totalPayoutAtMinimumUsd,
     callWallStrike,
     putWallStrike,
     netDeltaExposureUsd: hasStrikeChain ? round2(netDeltaTotal) : null,
+    netDexSharesEquivalent,
     netVannaPer1VolPtUsd: hasStrikeChain ? round2(netVannaTotal) : null,
     netCharmPerDayUsd: hasStrikeChain ? round2(netCharmTotal) : null,
     netColorPerDayGexUsd: hasStrikeChain ? round2(netColorTotal) : null,
@@ -511,6 +889,7 @@ export function evaluateOptionsMarketDynamics(
     },
     strikeProfile,
     expirationBuckets,
+    calculationAuditMetadata,
   };
 
   // ============================================================================
@@ -1342,6 +1721,15 @@ export function evaluateOptionsMarketDynamics(
     },
   ];
 
+  const optionsDataHealth = buildOptionsDataHealthReport({
+    spec,
+    evaluatedAtIso,
+    allContracts: params.contracts,
+    validContractsCount: evaluatedRows.length,
+    hasStrikeChain,
+    realizedVolAvailable: rv20 !== null,
+  });
+
   return {
     schemaVersion: OPTIONS_MARKET_INTELLIGENCE_SCHEMA_VERSION,
     evaluatedAtIso,
@@ -1357,6 +1745,8 @@ export function evaluateOptionsMarketDynamics(
     ivSurfaceDynamics,
     liquidityMechanics,
     cftcOptionsPositioningLatest: cftc,
+    cboeMarketContext: params.cboeMarketContext ?? null,
+    optionsDataHealth,
     stateSpaceEstimate,
     futureHedgingPressure,
     gdfInteractions,
@@ -1383,10 +1773,11 @@ export async function evaluateLiveOptionsMarketIntelligence(params: {
   const spec = OPTIONS_INSTRUMENT_REGISTRY[key];
   const cftcInstrument: 'GC' | 'NQ' = spec.cftcContractCode === '209742' ? 'NQ' : 'GC';
 
-  const [chainRes, dailyRes, cftcRes, cmeOccStatuses] = await Promise.all([
+  const [chainRes, dailyRes, cftcRes, cboeRes, cmeOccStatuses] = await Promise.all([
     fetchYahooOptionsChainForInstrument(key, Boolean(params.forceRefresh)),
     fetchYahooHistoricalDailyBars(spec.yahooUnderlyingSymbol, '6mo', Boolean(params.forceRefresh)),
     fetchCftcOptionsOnlyPositioningHistory(cftcInstrument, 120, Boolean(params.forceRefresh)),
+    fetchCboePublicOptionsStats(),
     probeCmeAndOccAvailability(false),
   ]);
 
@@ -1401,9 +1792,21 @@ export async function evaluateLiveOptionsMarketIntelligence(params: {
   const dataSources: FreeOptionsDataSourceStatus[] = [
     chainRes.sourceStatus,
     cftcRes.sourceStatus,
+    cboeRes.sourceStatus,
     dailyRes.sourceStatus,
     ...cmeOccStatuses,
   ];
+
+  const cboeMarketContext: CboePublicMarketContext = {
+    fetchedAtIso: cboeRes.fetchedAtIso,
+    vixLastClose: cboeRes.vixLastClose,
+    vixLastDateIso: cboeRes.vixLastDateIso,
+    totalPutCallRatio: cboeRes.totalPutCallRatio,
+    equityPutCallRatio: cboeRes.equityPutCallRatio,
+    indexPutCallRatio: cboeRes.indexPutCallRatio,
+    providerName: cboeRes.sourceStatus.providerName,
+    delayDisclosure: cboeRes.sourceStatus.delayDisclosure,
+  };
 
   const snapshot = evaluateOptionsMarketDynamics({
     instrumentSpec: spec,
@@ -1418,6 +1821,7 @@ export async function evaluateLiveOptionsMarketIntelligence(params: {
     underlyingDailyDollarVolumeUsd: dailyRes.avgDailyDollarVolume20dUsd,
     underlyingCandles: params.underlyingCandles,
     cftcOptionsPositioningLatest: latestCftc,
+    cboeMarketContext,
     priorPersistedSnapshot: priorSnapshot,
     mathematicalGammaTelemetry: params.mathematicalGammaTelemetry,
     nowMs,

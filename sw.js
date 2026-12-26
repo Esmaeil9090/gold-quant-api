@@ -1,4 +1,4 @@
-const SW_RELEASE_VERSION = '2026.12.23-v87.0-OptionsMarketMathIntelligence';
+const SW_RELEASE_VERSION = '2026.12.24-v88.0-FreeOnlyGlobalMarketData';
 let ACTIVE_CACHE_NAME = `gdf-quant-${SW_RELEASE_VERSION}`;
 
 const REQUIRED_STATIC_ASSETS = [

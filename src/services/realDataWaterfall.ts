@@ -5,6 +5,11 @@ import {
   markUnifiedDiagnosticsInitialized,
   recordUnifiedDiagnosticEvent,
 } from './unifiedDiagnosticsService.js';
+import {
+  authorizeProviderRequest,
+  recordRegistryObservedCall,
+  resolveAuthorizedProviderIdForUrl,
+} from './freeMarketDataRegistry.js';
 
 export interface VerifiedCandle {
   time: number;
@@ -335,6 +340,11 @@ export function sanitizeUserFacingHaltReason(rawReason: string | undefined | nul
 }
 
 async function fetchWithTimeout(url: string, timeoutMs = 3200, acceptHeader = 'application/json'): Promise<globalThis.Response> {
+  // Centralized FREE_ONLY_MODE enforcement: never allow PAID, TRIAL-ONLY, or UNKNOWN endpoints
+  const resolvedProviderId = resolveAuthorizedProviderIdForUrl(url);
+  authorizeProviderRequest(resolvedProviderId || 'UNREGISTERED_UNKNOWN_HOST', url);
+
+  const startMs = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs);
   try {
@@ -346,9 +356,23 @@ async function fetchWithTimeout(url: string, timeoutMs = 3200, acceptHeader = 'a
       },
     });
     clearTimeout(timer);
+    recordRegistryObservedCall({
+      url,
+      ok: res.ok,
+      httpStatus: res.status,
+      latencyMs: Date.now() - startMs,
+      errorReason: res.ok ? null : `HTTP ${res.status}`,
+    });
     return res;
-  } catch (err) {
+  } catch (err: any) {
     clearTimeout(timer);
+    recordRegistryObservedCall({
+      url,
+      ok: false,
+      httpStatus: null,
+      latencyMs: Date.now() - startMs,
+      errorReason: err?.message || 'Network/timeout error',
+    });
     throw err;
   }
 }
