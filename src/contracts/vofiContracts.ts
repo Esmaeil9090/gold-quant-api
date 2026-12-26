@@ -1,35 +1,114 @@
 /**
  * @file src/contracts/vofiContracts.ts
- * @description GDF YouTube Visual Market Intelligence (VOFI) — Normalized Data Contracts.
+ * @description GDF External Visual Capture & Observation Intelligence (VOFI) — Normalized Data Contracts.
  *
  * ARCHITECTURAL INVARIANTS:
- * 1. YouTube livestreams and eligible/authorized YouTube recordings are the ONLY video source infrastructure.
- * 2. Bookmap, Sierra Chart, ATAS, DOM, Footprint, and Liquidity Heatmaps are VISUAL RECOGNITION PROFILES
- *    describing software displayed inside video frames — NEVER external network platform integrations.
- * 3. Playback availability (embedded YouTube iframe) is strictly separated from visual frame acquisition.
- *    An embedded YouTube video MUST NEVER be marked as visually monitored unless an authorized frame
- *    capture path is actively delivering frames.
- * 4. Explicit 5-stage operational state ladder:
- *    1) PLAYER_EMBEDDED -> 2) VIDEO_PLAYING -> 3) VISUAL_ACQUISITION_ACTIVE ->
- *    4) FRAME_PROCESSING_SUCCESSFUL -> 5) OBSERVATIONS_VALIDATED.
- *    Higher stages MUST NEVER be claimed unless lower conditions are verified.
- * 5. Unavailable numerical extractions MUST remain `null` (never fabricated or coerced to 0).
- * 6. Direct visual observations are strictly distinguished from reconstructed interpretations.
- * 7. Operates strictly in OBSERVATION-ONLY scientific mode — never mutates production GDF math.
+ * 1. Platform-agnostic external visual capture: Windows Desktop (Electron desktopCapturer),
+ *    Desktop Browser (getDisplayMedia), Native Android (MediaProjection bridge), or explicit
+ *    user-uploaded frames. Zero YouTube-specific source registration or embed dependencies.
+ * 2. Bookmap, Sierra Chart, ATAS, DOM, Footprint, and Liquidity Heatmaps are VISUAL RECOGNITION
+ *    PROFILES describing software visible in user-captured frames — NEVER external vendor connectors.
+ * 3. Every observation produced from external capture MUST carry `dataOriginTag: 'USER_PROVIDED_EXTERNAL_DATA'`
+ *    and enter `PENDING_REVIEW` behind the mandatory manual approval gate.
+ * 4. Strictly separates:
+ *    - Direct visual evidence (`directVisualEvidence`)
+ *    - OCR / text extraction (`ocrText`)
+ *    - Inferred market interpretation (`inferredInterpretation`)
+ *    - Limitations & unreadable regions (`limitations`, `unreadableRegions`)
+ * 5. Operates strictly in OBSERVATION-ONLY scientific mode — never mutates production GDF math.
  */
 
 export type VofiAuditStatus = 'PASS' | 'FAIL' | 'NOT VERIFIED' | 'BLOCKED';
 
+export type VofiDataOriginTag = 'USER_PROVIDED_EXTERNAL_DATA';
+
+export type VofiCapturePlatform =
+  | 'WINDOWS_ELECTRON_DESKTOP'
+  | 'BROWSER_DISPLAY_MEDIA'
+  | 'ANDROID_MEDIA_PROJECTION'
+  | 'UPLOADED_FRAME';
+
+export type GdfSupportedAsset = 'XAUUSD' | 'US100' | 'BTC';
+
+export type VofiVisualQualityGrade = 'HIGH' | 'MEDIUM' | 'LOW' | 'UNUSABLE';
+
+export type VofiInstrumentKind =
+  | 'SPOT'
+  | 'FUTURES'
+  | 'ETF_PROXY'
+  | 'INDEX'
+  | 'PERPETUAL'
+  | 'OPTIONS_OVERLAY'
+  | 'UNKNOWN';
+
+export interface VofiVisualLegibilityAssessment {
+  qualityGrade: VofiVisualQualityGrade;
+  legibilityScore: number; // 0..1
+  qualityIssues: string[];
+  extractionRefused: boolean;
+  refusalReason: string | null;
+  confidenceBeforeGating: number;
+  confidenceAfterGating: number;
+  downweightApplied: boolean;
+}
+
+export interface VofiStructuredNumericalExtraction {
+  zeroGammaLevel: number | null;
+  callWallLevel: number | null;
+  putWallLevel: number | null;
+  gammaLevels0Dte: number[];
+  pocPrice: number | null;
+  vahPrice: number | null;
+  valPrice: number | null;
+  heatmapLiquidityLevels: number[];
+  cvdOrDeltaText: string | null;
+  orderFlowSummaryNote: string | null;
+}
+
+export interface VofiCrossMarketBasisMapping {
+  detectedInstrumentSymbol: string | null;
+  detectedInstrumentKind: VofiInstrumentKind;
+  detectedReferencePrice: number | null;
+  selectedChartAsset: GdfSupportedAsset;
+  selectedChartReferencePrice: number | null;
+  selectedChartInstrumentIdentity: string | null;
+  crossMarketDetected: boolean;
+  basisSpread: number | null; // detectedReferencePrice - selectedChartReferencePrice
+  basisPct: number | null;
+  basisLabel: string;
+  basisAdjustedLevels: {
+    currentPrice: number | null;
+    zeroGammaLevel: number | null;
+    callWallLevel: number | null;
+    putWallLevel: number | null;
+    visiblePriceLevels: number[];
+    heatmapLiquidityLevels: number[];
+    gammaLevels0Dte: number[];
+  };
+  silentMixingPrevented: true;
+}
+
+export type VofiCaptureDiagnosticCode =
+  | 'PERMISSION_DENIED'
+  | 'STREAM_ENDED'
+  | 'INVALID_FRAME'
+  | 'LOW_VISUAL_QUALITY'
+  | 'WEBSOCKET_DISCONNECT'
+  | 'GEMINI_ERROR'
+  | 'ANDROID_BRIDGE_UNAVAILABLE'
+  | 'UNSUPPORTED_CAPTURE_ENVIRONMENT'
+  | 'ORIGIN_REJECTED'
+  | 'RATE_LIMITED';
+
 export type VofiVisibilityAndAcquisitionState =
-  | 'EMBEDDED_PLAYBACK_ONLY'
   | 'VISUAL_ANALYSIS_ACTIVE'
-  | 'METADATA_ONLY'
+  | 'CAPTURE_PAUSED'
+  | 'CAPTURE_IDLE'
   | 'HISTORICAL_RECORDING_READY';
 
 export type VofiOperationalStage =
-  | 'REGISTERED_IDLE'
-  | 'PLAYER_EMBEDDED'
-  | 'VIDEO_PLAYING'
+  | 'CAPTURE_IDLE'
+  | 'CAPTURE_AUTHORIZED'
   | 'VISUAL_ACQUISITION_ACTIVE'
   | 'FRAME_PROCESSING_SUCCESSFUL'
   | 'OBSERVATIONS_VALIDATED';
@@ -38,8 +117,7 @@ export interface VofiOperationalStageState {
   currentStage: VofiOperationalStage;
   stageNumber: 0 | 1 | 2 | 3 | 4 | 5;
   stages: {
-    playerEmbedded: boolean;
-    videoPlaying: boolean;
+    captureAuthorized: boolean;
     visualAcquisitionActive: boolean;
     frameProcessingSuccessful: boolean;
     observationsValidated: boolean;
@@ -47,15 +125,24 @@ export interface VofiOperationalStageState {
   stageLimitationNote: string;
 }
 
-export interface VofiEightStageStatuses {
-  playerReady: boolean;
-  screenCaptureAuthorized: boolean;
-  frameAcquisitionActive: boolean;
-  geminiSessionConnected: boolean;
-  frameAnalysisSuccessful: boolean;
-  observationReceived: boolean;
-  researchApproved: boolean;
-  validationPassed: boolean;
+export interface VofiSixStageEntry {
+  stageNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  stageName:
+    | 'FRAME_ACQUISITION'
+    | 'IMAGE_PREPROCESSING_AND_OCR'
+    | 'PLATFORM_RECOGNITION'
+    | 'VISUAL_EVENT_RECONSTRUCTION'
+    | 'STRUCTURED_OBSERVATION_EXTRACTION'
+    | 'OBSERVATION_VALIDATION_AND_MANUAL_APPROVAL_GATE';
+  status: 'COMPLETED' | 'DEGRADED' | 'SKIPPED';
+  latencyMs: number;
+  summary: string;
+}
+
+export interface VofiSixStagePipelineTrace {
+  pipelineVersion: 'EXTERNAL-CAPTURE-6STAGE-1.0';
+  executedAtIso: string;
+  stages: VofiSixStageEntry[];
 }
 
 export interface VofiResearchApprovalAuditEntry {
@@ -80,21 +167,80 @@ export type VofiCaptureSurfaceType =
   | 'BROWSER_TAB_CAPTURE'
   | 'BROWSER_WINDOW_CAPTURE'
   | 'FULL_SCREEN_CAPTURE'
-  | 'YOUTUBE_LIVESTREAM_CAPTURE'
-  | 'DESKTOP_SCREEN_CAPTURE';
+  | 'DESKTOP_SCREEN_CAPTURE'
+  | 'ANDROID_MEDIA_PROJECTION_CAPTURE'
+  | 'AUTHORIZED_IMAGE_FRAME';
+
+export interface VofiCaptureMetadata {
+  capturePlatform: VofiCapturePlatform;
+  surfaceType: VofiCaptureSurfaceType;
+  targetLabel: string;
+  frameWidth: number;
+  frameHeight: number;
+  frameSeq: number;
+  capturedAtMs: number;
+  capturedAtIso: string;
+  resizedFrom: { width: number; height: number } | null;
+}
+
+export interface VofiCaptureDiagnosticEvent {
+  code: VofiCaptureDiagnosticCode;
+  message: string;
+  timestampIso: string;
+  sessionId?: string | null;
+  details?: Record<string, unknown>;
+}
+
+export interface ExternalCaptureSessionRecord {
+  sessionId: string;
+  targetLabel: string;
+  capturePlatform: VofiCapturePlatform;
+  surfaceType: VofiCaptureSurfaceType;
+  declaredInstrument: string | null;
+  declaredVenue: string | null;
+  selectedChartAsset?: GdfSupportedAsset;
+  preferredPlatformProfile: VofiPlatformProfileId | 'AUTO';
+  state: 'ACTIVE' | 'PAUSED' | 'STOPPED' | 'ERROR';
+  geminiLiveState: VofiGeminiLiveConnectionState;
+  researchApproved: boolean;
+  researchApprovedAtIso: string | null;
+  researchApprovalHistory: VofiResearchApprovalAuditEntry[];
+  startedAtIso: string;
+  updatedAtIso: string;
+  lastFrameAtIso: string | null;
+  lastWidth: number;
+  lastHeight: number;
+  resizeCount: number;
+  targetSwitchCount: number;
+  framesSent: number;
+  framesDropped: number;
+  observationsAccepted: number;
+  observationsQuarantined: number;
+  reconnectAttempts: number;
+  lastError: string | null;
+  lastDiagnostic: VofiCaptureDiagnosticEvent | null;
+}
 
 export interface VofiGeminiLiveStructuredObservation {
   observationId: string;
   sourceId: string;
+  dataOriginTag: VofiDataOriginTag;
   sourceType: VofiCaptureSurfaceType;
   sourceUrl: string;
-  youtubeVideoId: string | null;
+  targetLabel: string;
+  capturePlatform: VofiCapturePlatform;
+  captureMeta?: VofiCaptureMetadata;
   instrumentIdentity: string | null;
   instrumentConfidence: number; // 0..1
   observationTimestampIso: string;
   frameAcquisitionTimestampIso: string;
   recognizedPlatform: VofiPlatformProfileId;
   eventType: VofiEventType;
+  /** Strictly separated Stage 5 evidence fields */
+  directVisualEvidence: string[];
+  ocrText: string[];
+  inferredInterpretation: string[];
+  pipelineStages: VofiSixStagePipelineTrace;
   observedPriceInfo: {
     currentPriceUsd: number | null;
     priceAxisTopUsd: number | null;
@@ -143,6 +289,10 @@ export interface VofiGeminiLiveStructuredObservation {
   uncertainty: string;
   limitations: string[];
   unreadableRegions?: string[];
+  selectedChartAsset?: GdfSupportedAsset;
+  legibilityAssessment?: VofiVisualLegibilityAssessment;
+  structuredNumerical?: VofiStructuredNumericalExtraction;
+  crossMarketBasis?: VofiCrossMarketBasisMapping;
   evidenceRef: VofiEvidenceReference;
   schemaValidated: true;
   modelUsed: string;
@@ -163,6 +313,7 @@ export interface VofiGdfIngestionGatewayRecord {
   gatewayRecordId: string;
   observationId: string;
   sourceId: string;
+  dataOriginTag: VofiDataOriginTag;
   sourceType: VofiCaptureSurfaceType;
   sourceTitle: string;
   sourceUrl: string;
@@ -176,8 +327,15 @@ export interface VofiGdfIngestionGatewayRecord {
   eventType: VofiEventType;
   confidence: number;
   uncertainty: string;
+  directVisualEvidence: string[];
+  ocrText: string[];
+  inferredInterpretation: string[];
   observedPriceInfo: VofiGeminiLiveStructuredObservation['observedPriceInfo'];
   visibleLiquidityInfo: VofiGeminiLiveStructuredObservation['visibleLiquidityInfo'];
+  legibilityAssessment?: VofiVisualLegibilityAssessment;
+  structuredNumerical?: VofiStructuredNumericalExtraction;
+  crossMarketBasis?: VofiCrossMarketBasisMapping;
+  selectedChartAsset?: GdfSupportedAsset;
   epistemicSeparation: VofiGeminiLiveStructuredObservation['epistemicSeparation'];
   evidenceRef: VofiEvidenceReference;
   validationStatus: VofiValidationStatus;
@@ -188,6 +346,7 @@ export interface VofiGdfIngestionGatewayRecord {
 export interface VofiGdfVisualIngestionGatewaySnapshot {
   gatewayName: 'GDF_VISUAL_RESEARCH_INGESTION_GATEWAY';
   isolationPolicy: 'EXPLICIT_USER_APPROVAL_REQUIRED_NO_AUTO_PROMOTION';
+  dataOriginTag: VofiDataOriginTag;
   productionMathMutated: false;
   autoPromotedToScientificModels: false;
   pendingCount: number;
@@ -207,6 +366,7 @@ export interface VofiQuarantinedObservation {
 
 export interface VofiExternalVisualObservationLayerSnapshot {
   layerName: 'EXTERNAL_VISUAL_OBSERVATION_LAYER';
+  dataOriginTag: VofiDataOriginTag;
   experimentalOnly: true;
   mergedIntoRealDataWaterfall: false;
   productionMathMutated: false;
@@ -231,13 +391,12 @@ export interface VofiExternalVisualObservationLayerSnapshot {
 }
 
 export type VofiCaptureMethod =
-  | 'NONE_PLAYBACK_ONLY'
   | 'AUTHORIZED_BROWSER_SCREEN_CAPTURE'
+  | 'WINDOWS_ELECTRON_DESKTOP_CAPTURE'
+  | 'ANDROID_MEDIA_PROJECTION_CAPTURE'
   | 'USER_AUTHORIZED_LOCAL_CAPTURE'
-  | 'CREATOR_AUTHORIZED_VISUAL_FEED'
-  | 'USER_UPLOADED_RECORDING'
-  | 'AUTHORIZED_VIDEO_PROCESSING_INPUT'
-  | 'AUTHORIZED_IMAGE_FRAME_UPLOAD';
+  | 'AUTHORIZED_IMAGE_FRAME_UPLOAD'
+  | 'USER_UPLOADED_RECORDING';
 
 export type VofiPlatformProfileId =
   | 'BOOKMAP'
@@ -248,31 +407,6 @@ export type VofiPlatformProfileId =
   | 'FOOTPRINT_CHART'
   | 'LIQUIDITY_HEATMAP'
   | 'UNKNOWN';
-
-export type VofiSourceKind =
-  | 'YOUTUBE_LIVESTREAM'
-  | 'YOUTUBE_RECORDING'
-  | 'YOUTUBE_CHANNEL'
-  | 'USER_UPLOADED_VIDEO'
-  | 'DESKTOP_SCREEN_CAPTURE';
-
-export type VofiLiveBroadcastStatus =
-  | 'LIVE'
-  | 'UPCOMING'
-  | 'COMPLETED_RECORDING'
-  | 'OFFLINE_OR_UNAVAILABLE'
-  | 'UNKNOWN';
-
-export type VofiApprovalStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
-
-export type VofiStreamRunState = 'STOPPED' | 'RUNNING' | 'PAUSED' | 'RECONNECTING' | 'ERROR';
-
-export type VofiMetadataProvenance =
-  | 'YOUTUBE_DATA_API_V3'
-  | 'YOUTUBE_OEMBED_PUBLIC'
-  | 'YOUTUBE_ATOM_FEED'
-  | 'USER_REGISTERED_UNVERIFIED'
-  | 'LOCAL_FILE_METADATA';
 
 export type VofiEventType =
   | 'LIQUIDITY_APPEARANCE'
@@ -301,8 +435,7 @@ export type VofiValidationStatus =
   | 'PENDING_VALIDATION'
   | 'ALIGNED_WITH_GDF'
   | 'DIVERGENT_FROM_GDF'
-  | 'UNVERIFIABLE_NO_PRICE_OCR'
-  | 'PLAYBACK_ONLY_NO_FRAMES';
+  | 'UNVERIFIABLE_NO_PRICE_OCR';
 
 export interface VofiNormalizedRegionBox {
   x: number; // 0..1 left
@@ -311,109 +444,14 @@ export interface VofiNormalizedRegionBox {
   h: number; // 0..1 height
 }
 
-export interface VofiChannelVideoCandidate {
-  youtubeVideoId: string;
-  title: string;
-  publishedAtIso: string | null;
-  sourceUrl: string;
-  thumbnailUrl: string;
-}
-
-export interface VofiSourceMetadata {
-  title: string;
-  channelTitle: string | null;
-  channelId: string | null;
-  channelUrl: string | null;
-  thumbnailUrl: string | null;
-  publishedAtIso: string | null;
-  liveBroadcastStatus: VofiLiveBroadcastStatus;
-  actualStartTimeIso: string | null;
-  scheduledStartTimeIso: string | null;
-  concurrentViewers: number | null;
-  liveChatId: string | null;
-  liveChatAvailable: boolean;
-  durationSec: number | null;
-  provenance: VofiMetadataProvenance;
-  metadataFetchedAtIso: string;
-  unavailableFields: string[];
-  titleKeywordMatchOnly: boolean;
-  trustWarningEn: string;
-  recentChannelVideos?: VofiChannelVideoCandidate[];
-}
-
-export interface VofiYouTubeSource {
-  sourceId: string;
-  customName: string | null;
-  enabled: boolean;
-  selectedForMonitoring: boolean;
-  samplingIntervalMs: number;
-  sourceKind: VofiSourceKind;
-  youtubeVideoId: string | null;
-  channelId: string | null;
-  sourceUrl: string;
-  embedUrl: string | null;
-  collectionName: string;
-  priority: number; // 1 (highest) to 5 (lowest)
-  approvalStatus: VofiApprovalStatus;
-  approvedAtIso: string | null;
-  approvedBy: string | null;
-  /** Separate explicit user approval for GDF mathematical research — ALWAYS defaults to false (OFF). */
-  researchApproved: boolean;
-  researchApprovedAtIso: string | null;
-  researchApprovalHistory: VofiResearchApprovalAuditEntry[];
-  declaredInstrument: string | null;
-  declaredVenue: string | null;
-  preferredPlatformProfile: VofiPlatformProfileId | 'AUTO';
-  runState: VofiStreamRunState;
-  visibilityState: VofiVisibilityAndAcquisitionState;
-  operationalStage: VofiOperationalStageState;
-  eightStageStatuses: VofiEightStageStatuses;
-  captureMethod: VofiCaptureMethod;
-  playbackAvailable: boolean;
-  visualAnalysisAvailable: boolean;
-  acquisitionLimitationReason: string | null;
-  metadata: VofiSourceMetadata;
-  diagnostics: {
-    framesIngested: number;
-    framesFailed: number;
-    lastFrameAtIso: string | null;
-    lastProcessingLatencyMs: number | null;
-    avgProcessingLatencyMs: number | null;
-    estimatedVideoDelaySec: number | null;
-    reconnectAttempts: number;
-    lastError: string | null;
-    isolatedFailureActive: boolean;
-    queueDepth: number;
-    geminiLiveState?: VofiGeminiLiveConnectionState;
-    geminiLiveFramesSent?: number;
-    geminiLiveFramesDropped?: number;
-    geminiLiveObservationsAccepted?: number;
-    geminiLiveObservationsQuarantined?: number;
-    geminiLiveLastObservationAtIso?: string | null;
-  };
-  playerState: {
-    playerStatus: 'UNLOADED' | 'READY' | 'PLAYING' | 'PAUSED' | 'BUFFERING' | 'ENDED' | 'ERROR';
-    playbackPositionSec: number | null;
-    lastPlayerError: string | null;
-    updatedAtIso: string | null;
-  };
-  createdAtIso: string;
-  updatedAtIso: string;
-}
-
 export interface VofiPixelFeatureSummary {
   width: number;
   height: number;
-  /** Downsampled RGB/luminance/saturation grid computed on authorized captured frame */
   gridCols: number;
   gridRows: number;
-  /** Row-wise mean luminance [0..1] */
   rowLuminance?: number[];
-  /** Row-wise warm/heatmap liquidity intensity (yellow/orange/red/cyan-bright streaks) [0..1] */
   rowHeatmapIntensity?: number[];
-  /** Row-wise horizontal uniformity/persistence score [0..1] (high for Bookmap liquidity bands) */
   rowHorizontalContinuity?: number[];
-  /** Detected circular/compact high-saturation trade bubble candidates */
   detectedBubbles?: Array<{
     normalizedX: number;
     normalizedY: number;
@@ -421,30 +459,23 @@ export interface VofiPixelFeatureSummary {
     side: 'BUY' | 'SELL' | 'UNKNOWN';
     colorIntensity: number;
   }>;
-  /** Detected right-side DOM/price-axis contrast ratio [0..1] */
   rightAxisDensity?: number;
-  /** Detected bottom volume/delta bar contrast ratio [0..1] */
   bottomVolumeStripDensity?: number;
-  /** Detected vertical column/cluster footprint grid score [0..1] */
   verticalClusterGridScore?: number;
-  /** Mean dark-background ratio [0..1] */
   darkBackgroundRatio?: number;
-  /** Optional OCR text lines extracted from axis / header (from authorized OCR or calibration) */
   ocrTextLines?: string[];
-  /** Optional calibrated price axis bounds provided by OCR or operator axis calibration */
   calibratedPriceTop?: number | null;
   calibratedPriceBottom?: number | null;
-  /** Optional raw PNG/JPEG base64 data URL (evidence snapshot, strictly size-bounded) */
   evidenceImageDataUrl?: string | null;
 }
 
 export interface VofiDetectedLiquidityBand {
   bandId: string;
-  normalizedY: number; // 0 (top) to 1 (bottom)
+  normalizedY: number;
   estimatedPrice: number | null;
-  intensity: number; // 0..1
-  horizontalContinuity: number; // 0..1
-  relativeThickness: number; // 0..1
+  intensity: number;
+  horizontalContinuity: number;
+  relativeThickness: number;
   polarityGuess: 'BID_SUPPORT' | 'ASK_RESISTANCE' | 'UNCLASSIFIED';
   visibleSizeLabel?: string | null;
   extractionSource?: VofiExtractionSourceClass;
@@ -457,8 +488,8 @@ export interface VofiDetectedTradeCluster {
   normalizedY: number;
   estimatedPrice: number | null;
   side: 'BUY' | 'SELL' | 'UNKNOWN';
-  relativeSize: number; // 0..1
-  colorIntensity: number; // 0..1
+  relativeSize: number;
+  colorIntensity: number;
   visibleSizeLabel?: string | null;
   extractionSource?: VofiExtractionSourceClass;
 }
@@ -466,7 +497,7 @@ export interface VofiDetectedTradeCluster {
 export interface VofiPlatformRecognitionResult {
   adapterVersion: string;
   recognizedPlatform: VofiPlatformProfileId;
-  recognitionConfidence: number; // 0..1
+  recognitionConfidence: number;
   candidateScores: Record<VofiPlatformProfileId, number>;
   detectedElements: {
     priceAxisDetected: boolean;
@@ -489,14 +520,14 @@ export interface VofiPlatformRecognitionResult {
   extractedPriceAxisTicks: number[];
   calibratedPriceTop: number | null;
   calibratedPriceBottom: number | null;
-  calibrationConfidence: number; // 0..1
-  ocrConfidence: number; // 0..1
+  calibrationConfidence: number;
+  ocrConfidence: number;
   ocrMethod: 'GEMINI_VISION_STRUCTURED' | 'AXIS_REGEX_PARSER' | 'OPERATOR_AXIS_CALIBRATION' | 'UNAVAILABLE';
   visionModelUsed?: string | null;
   liquidityBands: VofiDetectedLiquidityBand[];
   tradeClusters: VofiDetectedTradeCluster[];
   footprintImbalanceRatio: number | null;
-  estimatedVisualDeltaBias: number | null; // -1..+1 purely visual, null if undetectable
+  estimatedVisualDeltaBias: number | null;
   epistemicBreakdown?: {
     directlyVisibleItems: string[];
     cvExtractedItems: string[];
@@ -534,8 +565,7 @@ export interface VofiNormalizedObservation {
   observationId: string;
   sourceId: string;
   sessionId: string | null;
-  youtubeVideoId: string | null;
-  channelId: string | null;
+  dataOriginTag: VofiDataOriginTag;
   sourceUrl: string;
   captureMethod: VofiCaptureMethod;
   platformRecognition: VofiPlatformProfileId;
@@ -547,6 +577,9 @@ export interface VofiNormalizedObservation {
   videoPlaybackPositionSec: number | null;
   eventType: VofiEventType;
   epistemicKind: VofiEpistemicObservationKind;
+  directVisualEvidence?: string[];
+  ocrText?: string[];
+  inferredInterpretation?: string[];
   visualMeasurements: {
     liquidityBandsCount: number;
     strongestBandNormalizedY: number | null;
@@ -587,39 +620,9 @@ export interface VofiNormalizedObservation {
   recognitionModelVersion: string;
 }
 
-export interface VofiHistoricalSession {
-  sessionId: string;
-  sourceId: string;
-  youtubeVideoId: string | null;
-  title: string;
-  captureMethod: VofiCaptureMethod;
-  createdAtIso: string;
-  updatedAtIso: string;
-  modelVersionUsed: string;
-  reprocessedCount: number;
-  frameCount: number;
-  observationCount: number;
-  durationSec: number | null;
-  frameIndex: Array<{
-    frameId: string;
-    videoTimestampSec: number;
-    capturedAtIso: string;
-    recognizedPlatform: VofiPlatformProfileId;
-    eventsEmitted: number;
-    evidenceId: string;
-    featureSnapshot: VofiPixelFeatureSummary;
-  }>;
-  historicalComparisonSummary: {
-    validatedCount: number;
-    alignedCount: number;
-    divergentCount: number;
-    unverifiableCount: number;
-    avgPriceDeviationUsd: number | null;
-  };
-}
-
 export interface VofiScientificResearchSummary {
   mode: 'OBSERVATION_ONLY';
+  dataOriginTag: VofiDataOriginTag;
   productionMathMutated: false;
   totalObservations: number;
   directObservationsCount: number;
@@ -653,51 +656,49 @@ export interface VofiSystemLimits {
 }
 
 export interface VofiObservatorySnapshot {
-  schemaVersion: 'VOFI-1.0.0';
+  schemaVersion: 'VOFI-2.0.0-EXTERNAL-CAPTURE';
   generatedAtIso: string;
   architectureGuarantee: {
-    sourceInfrastructure: 'YOUTUBE_ONLY';
+    sourceInfrastructure: 'EXTERNAL_VISUAL_CAPTURE_PLATFORM_AGNOSTIC';
+    dataOriginTag: VofiDataOriginTag;
+    youtubeIntelligenceRemoved: true;
+    compulsorySourceRegistrationRequired: false;
     externalPlatformNetworkIntegrationsCount: 0;
     thirdPartyChartingVendorsIncluded: false;
     mode: 'OBSERVATION_ONLY';
-    embeddedIframeFrameAccessSupported: false;
+    supportedCapturePlatforms: VofiCapturePlatform[];
     supportedAcquisitionPaths: VofiCaptureMethod[];
   };
   capabilities: {
-    youtubeDataApiConfigured: boolean;
-    youtubeOembedAvailable: boolean;
     geminiVisionOcrAvailable: boolean;
     geminiLiveApiConfigured: boolean;
     geminiLiveModel: string;
-    browserScreenCaptureSupportedPath: true;
-    localVideoUploadSupportedPath: true;
+    windowsElectronDesktopCapturePath: true;
+    browserDisplayMediaCapturePath: true;
+    androidMediaProjectionBridgeContractPath: true;
     authorizedImageFrameUploadSupportedPath: true;
-    mobileBrowserScreenCaptureLimitationNote: string;
+    androidCaptureRequirementNote: string;
   };
   resourceUsage: {
-    totalSources: number;
-    approvedSources: number;
-    researchApprovedSources: number;
-    runningSources: number;
-    activeVisualStreams: number;
-    playbackOnlyStreams: number;
-    isolatedFailedSources: number;
+    totalCaptureSessions: number;
+    activeCaptureSessions: number;
+    approvedSessions: number;
     totalObservationsStored: number;
     totalGeminiLiveObservations: number;
+    pendingReviewCount: number;
     totalQuarantinedObservations: number;
     totalEvidenceFiles: number;
     estimatedMemoryBytes: number;
     limits: VofiSystemLimits;
   };
-  sources: VofiYouTubeSource[];
-  latestFrameBySource: Record<string, VofiLatestFrameSnapshot>;
+  captureSessions: ExternalCaptureSessionRecord[];
+  latestFrameBySession: Record<string, VofiLatestFrameSnapshot>;
   recentObservations: VofiNormalizedObservation[];
   recentGeminiLiveObservations: VofiGeminiLiveStructuredObservation[];
   pendingObservations: VofiGeminiLiveStructuredObservation[];
   quarantinedObservations: VofiQuarantinedObservation[];
   externalVisualObservationLayer: VofiExternalVisualObservationLayerSnapshot;
   gdfVisualIngestionGateway: VofiGdfVisualIngestionGatewaySnapshot;
-  historicalSessions: Array<Omit<VofiHistoricalSession, 'frameIndex'> & { frameIndexSummaryCount: number }>;
   evidenceArchive: VofiEvidenceReference[];
   scientificResearch: VofiScientificResearchSummary;
 }

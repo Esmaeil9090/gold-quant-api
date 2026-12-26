@@ -83,7 +83,6 @@ function main() {
 
   const optionalFiles = [
     ['public/manifest.webmanifest', 'manifest.webmanifest'],
-    ['public/vofi-youtube-embed-diagnostic.html', 'vofi-youtube-embed-diagnostic.html'],
   ];
   for (const [srcRel, destRel] of optionalFiles) {
     if (fs.existsSync(path.resolve(repoRoot, srcRel))) {

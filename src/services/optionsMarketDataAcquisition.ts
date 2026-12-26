@@ -332,21 +332,27 @@ function parseYahooOptionContracts(
 }
 
 /**
- * Selects up to 6 representative expirations spanning 0DTE/Daily, Weekly, Monthly, and Quarterly buckets.
+ * Selects representative expirations spanning ALL 5 macro multi-DTE term-structure buckets:
+ *   - 0–7 DTE (front + 2nd nearest)
+ *   - 8–45 DTE (near-monthly)
+ *   - 46–120 DTE (quarterly)
+ *   - 121–365 DTE (long-dated)
+ *   - 365+ DTE (LEAPS)
  */
 function selectMultiHorizonExpirations(allExps: number[], nowSec: number): number[] {
   if (allExps.length <= 1) return [];
   const chosen = new Set<number>();
   const rest = allExps.slice(1);
 
-  // Always include 2nd nearest (daily/weekly) and 3rd nearest
-  for (const e of rest.slice(0, 2)) chosen.add(e);
+  // Include 2nd nearest for 0-7 DTE depth
+  if (rest[0]) chosen.add(rest[0]);
 
-  // Pick one weekly (3-10 DTE), one monthly (18-45 DTE), one quarterly (55-120 DTE)
   const targetBuckets: [number, number][] = [
-    [3, 10],
-    [18, 45],
-    [55, 130],
+    [1, 7],
+    [8, 45],
+    [46, 120],
+    [121, 365],
+    [366, 1500],
   ];
   for (const [minD, maxD] of targetBuckets) {
     const match = rest.find((e) => {
@@ -356,7 +362,188 @@ function selectMultiHorizonExpirations(allExps: number[], nowSec: number): numbe
     if (match) chosen.add(match);
   }
 
-  return Array.from(chosen).slice(0, 5); // + front expiry = max 6 expirations total
+  // Add one extra 8-45 DTE monthly expiry if space remains for richer skew/surface
+  const extraMonthly = rest.find((e) => {
+    const dte = (e - nowSec) / 86400;
+    return dte >= 18 && dte <= 45 && !chosen.has(e);
+  });
+  if (extraMonthly) chosen.add(extraMonthly);
+
+  return Array.from(chosen).slice(0, 7); // + front expiry = max 8 expirations spanning full term structure
+}
+
+export interface DeribitBtcOptionsAcquisitionResult {
+  fetchedAtIso: string;
+  spotPriceUsd: number | null;
+  expirationsAvailableCount: number;
+  expirationsIngestedCount: number;
+  contracts: OptionsContractQuote[];
+  providerName: string;
+  delayClass: 'REAL_TIME_PUBLIC';
+  delayDisclosure: string;
+  sourceStatus: FreeOptionsDataSourceStatus;
+}
+
+const DERIBIT_MONTH_MAP: Record<string, number> = {
+  JAN: 0,
+  FEB: 1,
+  MAR: 2,
+  APR: 3,
+  MAY: 4,
+  JUN: 5,
+  JUL: 6,
+  AUG: 7,
+  SEP: 8,
+  OCT: 9,
+  NOV: 10,
+  DEC: 11,
+};
+
+function parseDeribitInstrumentName(
+  name: string,
+): { expirationUnixSec: number; expirationIso: string; strike: number; optionType: 'CALL' | 'PUT' } | null {
+  // Format: BTC-27MAR26-100000-C or BTC-2JAN26-90000-P
+  const m = /^BTC-(\d{1,2})([A-Z]{3})(\d{2})-(\d+(?:\.\d+)?)-([CP])$/i.exec(String(name || '').trim());
+  if (!m) return null;
+  const day = Number(m[1]);
+  const monthIdx = DERIBIT_MONTH_MAP[m[2].toUpperCase()];
+  const year = 2000 + Number(m[3]);
+  const strike = Number(m[4]);
+  const optionType: 'CALL' | 'PUT' = m[5].toUpperCase() === 'C' ? 'CALL' : 'PUT';
+  if (monthIdx === undefined || !Number.isFinite(day) || !Number.isFinite(strike) || strike <= 0) {
+    return null;
+  }
+  // Deribit options expire at 08:00 UTC on the expiration date
+  const expMs = Date.UTC(year, monthIdx, day, 8, 0, 0);
+  if (!Number.isFinite(expMs)) return null;
+  return {
+    expirationUnixSec: Math.floor(expMs / 1000),
+    expirationIso: new Date(expMs).toISOString().slice(0, 10),
+    strike,
+    optionType,
+  };
+}
+
+let cachedDeribitBtcOptions: { fetchedAtMs: number; result: DeribitBtcOptionsAcquisitionResult } | null = null;
+
+export async function fetchDeribitPublicBtcOptionsChain(
+  forceRefresh = false,
+): Promise<DeribitBtcOptionsAcquisitionResult> {
+  const nowMs = Date.now();
+  if (!forceRefresh && cachedDeribitBtcOptions && nowMs - cachedDeribitBtcOptions.fetchedAtMs < 5 * 60 * 1000) {
+    return cachedDeribitBtcOptions.result;
+  }
+
+  const fetchedAtIso = new Date(nowMs).toISOString();
+  const nowSec = Math.floor(nowMs / 1000);
+  const url = 'https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option';
+
+  try {
+    const res = await safeRegistryFetch(
+      'DERIBIT_PUBLIC_BTC_OPTIONS',
+      url,
+      { headers: { Accept: 'application/json', 'User-Agent': 'GDF-OptionsIntelligence/3.0' } },
+      7000,
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const json: any = await res.json();
+    const rows: any[] = Array.isArray(json?.result) ? json.result : [];
+    const contracts: OptionsContractQuote[] = [];
+    const expirySet = new Set<number>();
+    const underlyingPrices: number[] = [];
+
+    for (const row of rows) {
+      const parsed = parseDeribitInstrumentName(row?.instrument_name);
+      if (!parsed) continue;
+      if (parsed.expirationUnixSec <= nowSec + 60) continue;
+
+      const uPrice = Number(row?.underlying_price ?? row?.estimated_delivery_price);
+      if (Number.isFinite(uPrice) && uPrice > 1000) {
+        underlyingPrices.push(uPrice);
+      }
+
+      const oi = Number(row?.open_interest ?? 0);
+      const vol = Number(row?.volume ?? 0);
+      const rawIvPct = Number(row?.mark_iv); // Deribit mark_iv is in percent (e.g., 58.4 -> 0.584)
+      const ivDecimal = Number.isFinite(rawIvPct) && rawIvPct >= 2 && rawIvPct <= 500 ? rawIvPct / 100 : 0;
+      const tYears = Math.max(1 / (365 * 24), (parsed.expirationUnixSec - nowSec) / (365 * 86400));
+      const bidBtc = Number(row?.bid_price);
+      const askBtc = Number(row?.ask_price);
+      const lastBtc = Number(row?.last);
+      const refSpot = Number.isFinite(uPrice) && uPrice > 1000 ? uPrice : 0;
+
+      expirySet.add(parsed.expirationUnixSec);
+      contracts.push({
+        contractSymbol: String(row.instrument_name),
+        optionType: parsed.optionType,
+        strike: parsed.strike,
+        expirationUnixSec: parsed.expirationUnixSec,
+        expirationIso: parsed.expirationIso,
+        timeToExpiryYears: tYears,
+        openInterest: Number.isFinite(oi) && oi >= 0 ? oi : 0,
+        volume: Number.isFinite(vol) && vol >= 0 ? vol : 0,
+        impliedVolatility: ivDecimal,
+        bid: Number.isFinite(bidBtc) && bidBtc > 0 && refSpot > 0 ? Number((bidBtc * refSpot).toFixed(2)) : null,
+        ask: Number.isFinite(askBtc) && askBtc > 0 && refSpot > 0 ? Number((askBtc * refSpot).toFixed(2)) : null,
+        lastPrice: Number.isFinite(lastBtc) && lastBtc > 0 && refSpot > 0 ? Number((lastBtc * refSpot).toFixed(2)) : null,
+        multiplier: 1, // 1 Deribit BTC option contract = 1 BTC underlying
+        ivQuality: ivDecimal > 0 ? 'OBSERVED_VALID' : 'DISTORTED_OR_FLOOR_CLAMPED',
+      });
+    }
+
+    underlyingPrices.sort((a, b) => a - b);
+    const medianSpot =
+      underlyingPrices.length > 0 ? underlyingPrices[Math.floor(underlyingPrices.length / 2)] : null;
+
+    const result: DeribitBtcOptionsAcquisitionResult = {
+      fetchedAtIso,
+      spotPriceUsd: medianSpot ? Number(medianSpot.toFixed(2)) : null,
+      expirationsAvailableCount: expirySet.size,
+      expirationsIngestedCount: expirySet.size,
+      contracts,
+      providerName: 'Deribit Public BTC Options API (Free Unauthenticated)',
+      delayClass: 'REAL_TIME_PUBLIC',
+      delayDisclosure: 'Real-time public Deribit BTC European options snapshot (1 BTC multiplier, Black-76 local Greeks).',
+      sourceStatus: {
+        sourceId: 'DERIBIT_PUBLIC_BTC_OPTIONS',
+        providerName: 'Deribit Public BTC Options API',
+        status: contracts.length > 0 ? 'OPERATIONAL_VERIFIED' : 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Real-time public exchange snapshot (zero paid API key)',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: 200,
+        recordsIngested: contracts.length,
+        detailEn:
+          contracts.length > 0
+            ? `Ingested ${contracts.length} live Deribit BTC option contracts across ${expirySet.size} expiration(s) (median underlying=$${medianSpot?.toFixed(2) ?? 'N/A'}).`
+            : 'Deribit returned 0 active BTC option contracts.',
+      },
+    };
+    cachedDeribitBtcOptions = { fetchedAtMs: nowMs, result };
+    return result;
+  } catch (err: any) {
+    return {
+      fetchedAtIso,
+      spotPriceUsd: null,
+      expirationsAvailableCount: 0,
+      expirationsIngestedCount: 0,
+      contracts: [],
+      providerName: 'Deribit Public BTC Options API (Free Unauthenticated)',
+      delayClass: 'REAL_TIME_PUBLIC',
+      delayDisclosure: 'Unavailable due to network/rate error; zero contracts fabricated.',
+      sourceStatus: {
+        sourceId: 'DERIBIT_PUBLIC_BTC_OPTIONS',
+        providerName: 'Deribit Public BTC Options API',
+        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+        delayDisclosure: 'Real-time public exchange snapshot unavailable',
+        lastCheckedAtIso: fetchedAtIso,
+        httpStatus: null,
+        recordsIngested: 0,
+        detailEn: `Deribit public BTC options fetch failed: ${err?.message || 'Unknown error'}. Zero synthetic contracts fabricated.`,
+      },
+    };
+  }
 }
 
 const OPTIONS_CHAIN_CACHE_TTL_MS = 5 * 60 * 1000;

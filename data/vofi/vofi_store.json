@@ -1,109 +1,119 @@
 {
-  "schemaVersion": "VOFI-1.0.0",
-  "updatedAtIso": "2026-12-25T05:26:20.437Z",
-  "sources": [
+  "schemaVersion": "VOFI-2.0.0-EXTERNAL-CAPTURE",
+  "updatedAtIso": "2026-12-26T10:07:22.315Z",
+  "captureSessions": [
     {
-      "sourceId": "vofi_yt_mxvxtbwf_bc5d4fb7",
-      "customName": "Desktop Auth & Capture Verification Stream",
-      "enabled": true,
-      "selectedForMonitoring": true,
-      "samplingIntervalMs": 2000,
-      "sourceKind": "YOUTUBE_LIVESTREAM",
-      "youtubeVideoId": "jfKfPfyJRdk",
-      "channelId": null,
-      "sourceUrl": "https://www.youtube.com/watch?v=jfKfPfyJRdk",
-      "embedUrl": "https://www.youtube-nocookie.com/embed/jfKfPfyJRdk?enablejsapi=1&rel=0&modestbranding=1",
-      "collectionName": "Gold & Macro Order Flow",
-      "priority": 3,
-      "approvalStatus": "PENDING_REVIEW",
-      "approvedAtIso": null,
-      "approvedBy": null,
+      "sessionId": "ext_cap_my47q5hx_d8056dd0",
+      "targetLabel": "External Trading Window (Live Proof)",
+      "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+      "surfaceType": "BROWSER_WINDOW_CAPTURE",
+      "declaredInstrument": "XAUUSD / GC",
+      "declaredVenue": null,
+      "preferredPlatformProfile": "AUTO",
+      "state": "STOPPED",
+      "geminiLiveState": "DISCONNECTED",
       "researchApproved": false,
       "researchApprovedAtIso": null,
       "researchApprovalHistory": [],
+      "startedAtIso": "2026-12-26T09:24:11.733Z",
+      "updatedAtIso": "2026-12-26T09:24:11.733Z",
+      "lastFrameAtIso": null,
+      "lastWidth": 0,
+      "lastHeight": 0,
+      "resizeCount": 0,
+      "targetSwitchCount": 0,
+      "framesSent": 0,
+      "framesDropped": 0,
+      "observationsAccepted": 0,
+      "observationsQuarantined": 0,
+      "reconnectAttempts": 0,
+      "lastError": null,
+      "lastDiagnostic": null
+    },
+    {
+      "sessionId": "ext_cap_my47skwl_ba8b713c",
+      "targetLabel": "External Trading Window (Live Proof)",
+      "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+      "surfaceType": "BROWSER_WINDOW_CAPTURE",
       "declaredInstrument": "XAUUSD / GC",
       "declaredVenue": null,
-      "preferredPlatformProfile": "BOOKMAP",
-      "runState": "STOPPED",
-      "visibilityState": "VISUAL_ANALYSIS_ACTIVE",
-      "operationalStage": {
-        "currentStage": "FRAME_PROCESSING_SUCCESSFUL",
-        "stageNumber": 4,
-        "stages": {
-          "playerEmbedded": false,
-          "videoPlaying": false,
-          "visualAcquisitionActive": true,
-          "frameProcessingSuccessful": true,
-          "observationsValidated": false
-        },
-        "stageLimitationNote": "Authorized visual frames processed successfully. Calibrate or OCR price axis (and sync GDF market data) to achieve Stage 5 numerical validation."
-      },
-      "eightStageStatuses": {
-        "playerReady": false,
-        "screenCaptureAuthorized": true,
-        "frameAcquisitionActive": true,
-        "geminiSessionConnected": false,
-        "frameAnalysisSuccessful": true,
-        "observationReceived": false,
-        "researchApproved": false,
-        "validationPassed": false
-      },
-      "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
-      "playbackAvailable": true,
-      "visualAnalysisAvailable": true,
-      "acquisitionLimitationReason": null,
-      "metadata": {
-        "title": "Desktop Auth & Capture Verification Stream",
-        "channelTitle": null,
-        "channelId": null,
-        "channelUrl": null,
-        "thumbnailUrl": "https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
-        "publishedAtIso": null,
-        "liveBroadcastStatus": "UNKNOWN",
-        "actualStartTimeIso": null,
-        "scheduledStartTimeIso": null,
-        "concurrentViewers": null,
-        "liveChatId": null,
-        "liveChatAvailable": false,
-        "durationSec": null,
-        "provenance": "YOUTUBE_OEMBED_PUBLIC",
-        "metadataFetchedAtIso": "2026-12-20T14:24:34.391Z",
-        "unavailableFields": [
-          "liveBroadcastStatus (oEmbed confirms public embeddable video; exact LIVE vs RECORDING requires YOUTUBE_DATA_API_KEY)",
-          "concurrentViewers (requires YOUTUBE_DATA_API_KEY)",
-          "liveChatId (requires YOUTUBE_DATA_API_KEY)",
-          "publishedAtIso (requires YOUTUBE_DATA_API_KEY)",
-          "durationSec (requires YOUTUBE_DATA_API_KEY)"
-        ],
-        "titleKeywordMatchOnly": false,
-        "trustWarningEn": "Unverified YouTube source. Confirm channel identity, instrument, and permitted visual capture before approving."
-      },
-      "diagnostics": {
-        "framesIngested": 3,
-        "framesFailed": 0,
-        "lastFrameAtIso": "2026-12-25T05:26:20.427Z",
-        "lastProcessingLatencyMs": null,
-        "avgProcessingLatencyMs": null,
-        "estimatedVideoDelaySec": null,
-        "reconnectAttempts": 0,
-        "lastError": null,
-        "isolatedFailureActive": false,
-        "queueDepth": 0,
-        "geminiLiveState": "DISCONNECTED",
-        "geminiLiveFramesSent": 3,
-        "geminiLiveFramesDropped": 0,
-        "geminiLiveObservationsAccepted": 0,
-        "geminiLiveObservationsQuarantined": 0,
-        "geminiLiveLastObservationAtIso": null
-      },
-      "playerState": {
-        "playerStatus": "ERROR",
-        "playbackPositionSec": 0,
-        "lastPlayerError": "Error 150 — Channel owner disabled embedded playback for this livestream. Open it in your external browser and capture that window in Panel 14.",
-        "updatedAtIso": "2026-12-25T04:54:48.650Z"
-      },
-      "createdAtIso": "2026-12-20T14:24:34.389Z",
-      "updatedAtIso": "2026-12-25T05:26:20.437Z"
+      "preferredPlatformProfile": "AUTO",
+      "state": "STOPPED",
+      "geminiLiveState": "DISCONNECTED",
+      "researchApproved": true,
+      "researchApprovedAtIso": "2026-12-26T09:26:07.180Z",
+      "researchApprovalHistory": [
+        {
+          "auditId": "vofi_raudit_my47smks_c0a2c08c",
+          "timestampIso": "2026-12-26T09:26:07.180Z",
+          "actor": "live_proof_verifier",
+          "previousApproved": false,
+          "newApproved": true,
+          "reason": "Explicitly approved capture session & observation ext_obs_my47sm3z_298a3124 via manual review gate."
+        }
+      ],
+      "startedAtIso": "2026-12-26T09:26:05.013Z",
+      "updatedAtIso": "2026-12-26T09:26:07.180Z",
+      "lastFrameAtIso": "2026-12-26T09:26:07.159Z",
+      "lastWidth": 480,
+      "lastHeight": 640,
+      "resizeCount": 1,
+      "targetSwitchCount": 1,
+      "framesSent": 2,
+      "framesDropped": 1,
+      "observationsAccepted": 1,
+      "observationsQuarantined": 0,
+      "reconnectAttempts": 0,
+      "lastError": null,
+      "lastDiagnostic": {
+        "code": "INVALID_FRAME",
+        "message": "JPEG base64 payload is empty or too short.",
+        "timestampIso": "2026-12-26T09:26:05.460Z",
+        "sessionId": "ext_cap_my47skwl_ba8b713c"
+      }
+    },
+    {
+      "sessionId": "ext_cap_my499mnk_989abf23",
+      "targetLabel": "External Trading Window (Live Proof)",
+      "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+      "surfaceType": "BROWSER_WINDOW_CAPTURE",
+      "declaredInstrument": "XAUUSD / GC",
+      "declaredVenue": null,
+      "selectedChartAsset": "XAUUSD",
+      "preferredPlatformProfile": "AUTO",
+      "state": "STOPPED",
+      "geminiLiveState": "DISCONNECTED",
+      "researchApproved": true,
+      "researchApprovedAtIso": "2026-12-26T10:07:22.285Z",
+      "researchApprovalHistory": [
+        {
+          "auditId": "vofi_raudit_my499odp_3e6d06af",
+          "timestampIso": "2026-12-26T10:07:22.285Z",
+          "actor": "live_proof_verifier",
+          "previousApproved": false,
+          "newApproved": true,
+          "reason": "Explicitly approved capture session & observation ext_obs_my499nxl_b21ce8d1 via manual review gate."
+        }
+      ],
+      "startedAtIso": "2026-12-26T10:07:20.048Z",
+      "updatedAtIso": "2026-12-26T10:07:22.285Z",
+      "lastFrameAtIso": "2026-12-26T10:07:22.257Z",
+      "lastWidth": 480,
+      "lastHeight": 640,
+      "resizeCount": 1,
+      "targetSwitchCount": 1,
+      "framesSent": 2,
+      "framesDropped": 1,
+      "observationsAccepted": 1,
+      "observationsQuarantined": 0,
+      "reconnectAttempts": 0,
+      "lastError": null,
+      "lastDiagnostic": {
+        "code": "LOW_VISUAL_QUALITY",
+        "message": "Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels.",
+        "timestampIso": "2026-12-26T10:07:21.707Z",
+        "sessionId": "ext_cap_my499mnk_989abf23"
+      }
     }
   ],
   "observations": [
@@ -172,7 +182,8 @@
         "height": 360
       },
       "summaryEn": "Baseline visual frame captured via AUTHORIZED_IMAGE_FRAME_UPLOAD; recognized profile UNKNOWN (85%).",
-      "recognitionModelVersion": "VOFI-CV-1.0.0"
+      "recognitionModelVersion": "VOFI-CV-1.0.0",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
     },
     {
       "observationId": "vofi_live_obs_mxtxr5k3_dae6b55b",
@@ -239,7 +250,8 @@
         "height": 2340
       },
       "summaryEn": "No visual frame data provided for analysis.",
-      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live"
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
     },
     {
       "observationId": "vofi_live_obs_mxtxs6j9_e287d7ed",
@@ -306,7 +318,8 @@
         "height": 2340
       },
       "summaryEn": "Unable to observe market data due to missing visual input.",
-      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live"
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
     },
     {
       "observationId": "vofi_live_obs_mxvn0z2p_5c6f1ad2",
@@ -373,7 +386,8 @@
         "height": 2340
       },
       "summaryEn": "The video frame is unreadable or shows no trading activity.",
-      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live"
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
     },
     {
       "observationId": "vofi_live_obs_mxvnjd5o_85fc76e4",
@@ -440,7 +454,8 @@
         "height": 2340
       },
       "summaryEn": "Video feed is completely dark, uninitialized, or missing data.",
-      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live"
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
     },
     {
       "observationId": "vofi_live_obs_mxvxuf3j_9e01bbc5",
@@ -507,6 +522,299 @@
         "height": 2340
       },
       "summaryEn": "Cannot observe market frame; video feed unavailable or uninitialized.",
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
+    },
+    {
+      "observationId": "vofi_live_obs_my43ag5l_7d79c675",
+      "sourceId": "vofi_scr_my43aerp_20dd9061",
+      "sessionId": null,
+      "youtubeVideoId": null,
+      "channelId": null,
+      "sourceUrl": "desktop-capture://browser/vofi_scr_my43aerp_20dd9061",
+      "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+      "platformRecognition": "BOOKMAP",
+      "instrumentIdentity": "XAUUSD",
+      "venueIdentity": null,
+      "captureTimestampIso": "2026-12-26T07:19:59.207Z",
+      "estimatedMarketTimestampIso": "2026-12-26T07:19:59.207Z",
+      "estimatedVideoDelaySec": 0,
+      "videoPlaybackPositionSec": null,
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "epistemicKind": "DIRECT_VISUAL_OBSERVATION",
+      "visualMeasurements": {
+        "liquidityBandsCount": 2,
+        "strongestBandNormalizedY": null,
+        "strongestBandIntensity": null,
+        "tradeClustersCount": 0,
+        "buyClustersCount": 1,
+        "sellClustersCount": 1,
+        "bandPersistenceFrames": null,
+        "bandDisplacementNormalizedY": null,
+        "visualDeltaBias": null,
+        "footprintImbalanceRatio": null
+      },
+      "numericalExtraction": {
+        "estimatedPriceUsd": 2045,
+        "strongestLiquidityPriceUsd": 2040,
+        "priceAxisTopUsd": 2055,
+        "priceAxisBottomUsd": 2035,
+        "extractedAxisTicksUsd": [
+          2035,
+          2040,
+          2045,
+          2050,
+          2055
+        ],
+        "estimatedVolumeProxy": null,
+        "estimatedDeltaProxy": null
+      },
+      "ocrConfidence": 0.85,
+      "recognitionConfidence": 0.85,
+      "calibrationConfidence": 0.85,
+      "interpretationConfidence": 0.85,
+      "validationStatus": "DIVERGENT_FROM_GDF",
+      "validationDetails": {
+        "gdfReferencePriceUsd": 3612.39,
+        "gdfReferenceTimestampIso": "2026-12-26T07:00:00.000Z",
+        "gdfInstrumentIdentity": "PAXGUSDT (Binance Vision Public Node (PAXG/USDT))",
+        "priceDeviationUsd": -1567.39,
+        "priceDeviationPct": 43.3893,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Visual price ($2045) diverges from independent GDF PAXGUSDT (Binance Vision Public Node (PAXG/USDT)) ($3612.39, delta 43.3893%). Check instrument/contract basis or axis OCR calibration."
+      },
+      "originalEvidenceRef": {
+        "evidenceId": "ev_my43af3y_4660ba774b",
+        "frameId": "vofi_live_frm_my43af3w_60c633",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my43af3y_4660ba774b.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T07:19:59.207Z",
+        "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "summaryEn": "Price consolidated between localized bid and ask liquidity zones with minor trading activity.",
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
+    },
+    {
+      "observationId": "vofi_live_obs_my45w8ir_556549d2",
+      "sourceId": "vofi_scr_my45w6qx_8eb999b3",
+      "sessionId": null,
+      "youtubeVideoId": null,
+      "channelId": null,
+      "sourceUrl": "desktop-capture://browser/vofi_scr_my45w6qx_8eb999b3",
+      "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+      "platformRecognition": "UNKNOWN",
+      "instrumentIdentity": "XAUUSD / GC",
+      "venueIdentity": null,
+      "captureTimestampIso": "2026-12-26T08:32:54.494Z",
+      "estimatedMarketTimestampIso": "2026-12-26T08:32:54.494Z",
+      "estimatedVideoDelaySec": 0,
+      "videoPlaybackPositionSec": null,
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "epistemicKind": "DIRECT_VISUAL_OBSERVATION",
+      "visualMeasurements": {
+        "liquidityBandsCount": 0,
+        "strongestBandNormalizedY": null,
+        "strongestBandIntensity": null,
+        "tradeClustersCount": 0,
+        "buyClustersCount": 0,
+        "sellClustersCount": 0,
+        "bandPersistenceFrames": null,
+        "bandDisplacementNormalizedY": null,
+        "visualDeltaBias": null,
+        "footprintImbalanceRatio": null
+      },
+      "numericalExtraction": {
+        "estimatedPriceUsd": null,
+        "strongestLiquidityPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "extractedAxisTicksUsd": [],
+        "estimatedVolumeProxy": null,
+        "estimatedDeltaProxy": null
+      },
+      "ocrConfidence": 0,
+      "recognitionConfidence": 0,
+      "calibrationConfidence": 0,
+      "interpretationConfidence": 0,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
+      },
+      "originalEvidenceRef": {
+        "evidenceId": "ev_my45w73l_870d1ed5d8",
+        "frameId": "vofi_live_frm_my45w73k_3c6f73",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my45w73l_870d1ed5d8.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T08:32:54.494Z",
+        "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "summaryEn": "Frame stream is empty or unavailable for visual inspection.",
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA"
+    },
+    {
+      "observationId": "ext_obs_my47sm3z_298a3124",
+      "sourceId": "ext_cap_my47skwl_ba8b713c",
+      "sessionId": "ext_cap_my47skwl_ba8b713c",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "sourceUrl": "external-capture://windows_electron_desktop/ext_cap_my47skwl_ba8b713c",
+      "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+      "platformRecognition": "UNKNOWN",
+      "instrumentIdentity": "XAUUSD / GC",
+      "venueIdentity": null,
+      "captureTimestampIso": "2026-12-26T09:26:05.708Z",
+      "estimatedMarketTimestampIso": "2026-12-26T09:26:05.708Z",
+      "estimatedVideoDelaySec": 0,
+      "videoPlaybackPositionSec": null,
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "epistemicKind": "DIRECT_VISUAL_OBSERVATION",
+      "directVisualEvidence": [
+        "Frame is completely black, blank, or uninitialized.",
+        "Frame 1080x2340 acquired at 2026-12-26T09:26:05.708Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "None possible due to lack of visual data."
+      ],
+      "visualMeasurements": {
+        "liquidityBandsCount": 0,
+        "strongestBandNormalizedY": null,
+        "strongestBandIntensity": null,
+        "tradeClustersCount": 0,
+        "buyClustersCount": 0,
+        "sellClustersCount": 0,
+        "bandPersistenceFrames": null,
+        "bandDisplacementNormalizedY": null,
+        "visualDeltaBias": null,
+        "footprintImbalanceRatio": null
+      },
+      "numericalExtraction": {
+        "estimatedPriceUsd": null,
+        "strongestLiquidityPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "extractedAxisTicksUsd": [],
+        "estimatedVolumeProxy": null,
+        "estimatedDeltaProxy": null
+      },
+      "ocrConfidence": 0,
+      "recognitionConfidence": 0,
+      "calibrationConfidence": 0,
+      "interpretationConfidence": 0,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis unreadable or uncalibrated in captured frame; independent GDF price comparison skipped."
+      },
+      "originalEvidenceRef": {
+        "evidenceId": "ev_my47slgo_be2327edca",
+        "frameId": "ext_frm_my47slgk_542598",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my47slgo_be2327edca.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T09:26:05.708Z",
+        "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "summaryEn": "The captured frame is entirely blank or uninitialized, preventing any visual market analysis.",
+      "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live"
+    },
+    {
+      "observationId": "ext_obs_my499nxl_b21ce8d1",
+      "sourceId": "ext_cap_my499mnk_989abf23",
+      "sessionId": "ext_cap_my499mnk_989abf23",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "sourceUrl": "external-capture://windows_electron_desktop/ext_cap_my499mnk_989abf23",
+      "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+      "platformRecognition": "UNKNOWN",
+      "instrumentIdentity": "XAUUSD / GC",
+      "venueIdentity": null,
+      "captureTimestampIso": "2026-12-26T10:07:20.807Z",
+      "estimatedMarketTimestampIso": "2026-12-26T10:07:20.807Z",
+      "estimatedVideoDelaySec": 0,
+      "videoPlaybackPositionSec": null,
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "epistemicKind": "DIRECT_VISUAL_OBSERVATION",
+      "directVisualEvidence": [
+        "No visual frame data provided in context",
+        "Frame 1080x2340 acquired at 2026-12-26T10:07:20.807Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+      ],
+      "ocrText": [
+        "None"
+      ],
+      "inferredInterpretation": [
+        "None"
+      ],
+      "visualMeasurements": {
+        "liquidityBandsCount": 0,
+        "strongestBandNormalizedY": null,
+        "strongestBandIntensity": null,
+        "tradeClustersCount": 0,
+        "buyClustersCount": 0,
+        "sellClustersCount": 0,
+        "bandPersistenceFrames": null,
+        "bandDisplacementNormalizedY": null,
+        "visualDeltaBias": null,
+        "footprintImbalanceRatio": null
+      },
+      "numericalExtraction": {
+        "estimatedPriceUsd": null,
+        "strongestLiquidityPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "extractedAxisTicksUsd": [],
+        "estimatedVolumeProxy": null,
+        "estimatedDeltaProxy": null
+      },
+      "ocrConfidence": 0,
+      "recognitionConfidence": 0,
+      "calibrationConfidence": 0,
+      "interpretationConfidence": 0,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis unreadable or uncalibrated in captured frame; independent GDF price comparison skipped."
+      },
+      "originalEvidenceRef": {
+        "evidenceId": "ev_my499n9l_7a05c7caf2",
+        "frameId": "ext_frm_my499n9h_543ef8",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my499n9l_7a05c7caf2.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T10:07:20.807Z",
+        "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "summaryEn": "Cannot inspect frame; no visual input provided.",
       "recognitionModelVersion": "GEMINI-LIVE:gemini-4-live"
     }
   ],
@@ -599,7 +907,17 @@
         "priceDeviationPct": null,
         "postEventForwardReturnBps": null,
         "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
-      }
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "Stream frame currently unavailable or uninitialized for analysis."
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "None"
+      ],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
     },
     {
       "observationId": "vofi_live_obs_mxtxs6j9_e287d7ed",
@@ -689,7 +1007,17 @@
         "priceDeviationPct": null,
         "postEventForwardReturnBps": null,
         "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
-      }
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "Frame unprovided or unavailable for visual inspection."
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "Cannot infer market state without visual data."
+      ],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
     },
     {
       "observationId": "vofi_live_obs_mxvn0z2p_5c6f1ad2",
@@ -780,7 +1108,17 @@
         "priceDeviationPct": null,
         "postEventForwardReturnBps": null,
         "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
-      }
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "Frame is completely black, blank, or occluded, showing no trading interface elements."
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "Cannot infer market state due to missing visual data."
+      ],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
     },
     {
       "observationId": "vofi_live_obs_mxvnjd5o_85fc76e4",
@@ -868,7 +1206,15 @@
         "priceDeviationPct": null,
         "postEventForwardReturnBps": null,
         "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
-      }
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "Black screen or missing video feed"
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
     },
     {
       "observationId": "vofi_live_obs_mxvxuf3j_9e01bbc5",
@@ -963,12 +1309,832 @@
         "priceDeviationPct": null,
         "postEventForwardReturnBps": null,
         "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "None. Live video frame unavailable for visual inspection."
+      ],
+      "ocrText": [
+        "None"
+      ],
+      "inferredInterpretation": [
+        "Cannot form market interpretation without visual data"
+      ],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
+    },
+    {
+      "observationId": "vofi_live_obs_my43ag5l_7d79c675",
+      "sourceId": "vofi_scr_my43aerp_20dd9061",
+      "sourceType": "BROWSER_TAB_CAPTURE",
+      "sourceUrl": "desktop-capture://browser/vofi_scr_my43aerp_20dd9061",
+      "youtubeVideoId": null,
+      "instrumentIdentity": "XAUUSD",
+      "instrumentConfidence": 0.9,
+      "observationTimestampIso": "2026-12-26T07:20:00.585Z",
+      "frameAcquisitionTimestampIso": "2026-12-26T07:19:59.207Z",
+      "recognizedPlatform": "BOOKMAP",
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "observedPriceInfo": {
+        "currentPriceUsd": 2045,
+        "priceAxisTopUsd": 2055,
+        "priceAxisBottomUsd": 2035,
+        "visiblePriceLevelsUsd": [
+          2035,
+          2040,
+          2045,
+          2050,
+          2055
+        ],
+        "priceReadable": true
+      },
+      "visibleLiquidityInfo": {
+        "bidZones": [
+          {
+            "priceUsd": 2040,
+            "relativeStrength": "MEDIUM",
+            "estimatedVisualSizeNote": "Moderate visual density",
+            "persistenceNote": "Supporting shelf forming below"
+          }
+        ],
+        "askZones": [
+          {
+            "priceUsd": 2050,
+            "relativeStrength": "MEDIUM",
+            "estimatedVisualSizeNote": "Moderate visual density",
+            "persistenceNote": "Relatively stable overhead band"
+          }
+        ],
+        "restingLiquidityChange": "PERSISTED",
+        "bidAskImbalanceNote": "Order book appears relatively balanced with slight localized pressure.",
+        "largeLiquidityMovementsNote": "None observed in this frame",
+        "absorptionOrExecutionNote": "Minor trade bubbles near current price, indicating potential ongoing market orders."
+      },
+      "estimatedQuantities": {
+        "isExactExchangeDepth": false,
+        "visualEstimateNote": "Visual bubble sizes suggest standard retail/algo participation, not institutional sweep.",
+        "disappearingLiquidityNonExecutionDisclaimer": "Visual heatmap/DOM thinning or disappearance does NOT prove execution; orders may have been cancelled or pulled without filling."
+      },
+      "eventDescription": "Price consolidated between localized bid and ask liquidity zones with minor trading activity.",
+      "epistemicSeparation": {
+        "directlyObservedVisual": [
+          "Price line hovering mid-chart",
+          "Heatmap showing moderate liquidity bands above and below current price",
+          "Small volume bubbles indicating recent transactions"
+        ],
+        "ocrOrCvExtracted": [
+          "Instrument: XAUUSD",
+          "Price: 2045",
+          "Time: 07:19:59"
+        ],
+        "inferredMarketInterpretation": [
+          "Consolidation phase with potential breakout towards upper or lower liquidity bands pending volume expansion"
+        ],
+        "indeterminableAndLimitations": [
+          "Cannot verify if thinning liquidity was cancelled or filled",
+          "Exact order book depth unknown"
+        ],
+        "mathematicalInference": [
+          "Independent GDF reference (PAXGUSDT (Binance Vision Public Node (PAXG/USDT))): $3612.39 (delta $-1567.39 / 43.3893%)."
+        ]
+      },
+      "confidence": 0.85,
+      "uncertainty": "Moderate uncertainty regarding immediate directional intent due to consolidation.",
+      "limitations": [
+        "Visual estimation only",
+        "No direct exchange depth data"
+      ],
+      "unreadableRegions": [],
+      "evidenceRef": {
+        "evidenceId": "ev_my43af3y_4660ba774b",
+        "frameId": "vofi_live_frm_my43af3w_60c633",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my43af3y_4660ba774b.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T07:19:59.207Z",
+        "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "schemaValidated": true,
+      "modelUsed": "gemini-4-live",
+      "liveTranscriptSnippet": null,
+      "reviewStatus": "REJECTED",
+      "reviewedAtIso": "2026-12-26T07:20:00.611Z",
+      "reviewedBy": "OPERATOR_MMI:OPERATOR_MMI_BROWSER_SESSION",
+      "reviewReason": "Verification test: confirm REJECTED observations are removed from GDF Ingestion Gateway.",
+      "ingestedToGdfGateway": false,
+      "ingestedToGdfGatewayAtIso": null,
+      "researchApprovedAtIngestion": false,
+      "contributedToExternalLayer": false,
+      "validationStatus": "DIVERGENT_FROM_GDF",
+      "validationDetails": {
+        "gdfReferencePriceUsd": 3612.39,
+        "gdfReferenceTimestampIso": "2026-12-26T07:00:00.000Z",
+        "gdfInstrumentIdentity": "PAXGUSDT (Binance Vision Public Node (PAXG/USDT))",
+        "priceDeviationUsd": -1567.39,
+        "priceDeviationPct": 43.3893,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Visual price ($2045) diverges from independent GDF PAXGUSDT (Binance Vision Public Node (PAXG/USDT)) ($3612.39, delta 43.3893%). Check instrument/contract basis or axis OCR calibration."
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "Price line hovering mid-chart",
+        "Heatmap showing moderate liquidity bands above and below current price",
+        "Small volume bubbles indicating recent transactions"
+      ],
+      "ocrText": [
+        "Instrument: XAUUSD",
+        "Price: 2045",
+        "Time: 07:19:59"
+      ],
+      "inferredInterpretation": [
+        "Consolidation phase with potential breakout towards upper or lower liquidity bands pending volume expansion"
+      ],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
+    },
+    {
+      "observationId": "vofi_live_obs_my45w8ir_556549d2",
+      "sourceId": "vofi_scr_my45w6qx_8eb999b3",
+      "sourceType": "BROWSER_TAB_CAPTURE",
+      "sourceUrl": "desktop-capture://browser/vofi_scr_my45w6qx_8eb999b3",
+      "youtubeVideoId": null,
+      "instrumentIdentity": "XAUUSD / GC",
+      "instrumentConfidence": 0,
+      "observationTimestampIso": "2026-12-26T08:32:56.355Z",
+      "frameAcquisitionTimestampIso": "2026-12-26T08:32:54.494Z",
+      "recognizedPlatform": "UNKNOWN",
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "observedPriceInfo": {
+        "currentPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "visiblePriceLevelsUsd": [],
+        "priceReadable": false
+      },
+      "visibleLiquidityInfo": {
+        "bidZones": [],
+        "askZones": [],
+        "restingLiquidityChange": "NONE_OBSERVED",
+        "bidAskImbalanceNote": null,
+        "largeLiquidityMovementsNote": null,
+        "absorptionOrExecutionNote": null
+      },
+      "estimatedQuantities": {
+        "isExactExchangeDepth": false,
+        "visualEstimateNote": null,
+        "disappearingLiquidityNonExecutionDisclaimer": "Visual heatmap/DOM thinning or disappearance does NOT prove execution; orders may have been cancelled or pulled without filling."
+      },
+      "eventDescription": "Frame stream is empty or unavailable for visual inspection.",
+      "epistemicSeparation": {
+        "directlyObservedVisual": [
+          "Frame unavailable for visual inspection"
+        ],
+        "ocrOrCvExtracted": [],
+        "inferredMarketInterpretation": [
+          "None"
+        ],
+        "indeterminableAndLimitations": [
+          "Missing input frame",
+          "Cannot determine market state"
+        ],
+        "mathematicalInference": [
+          "No mathematical cross-check computed: legible visual price axis or live GDF reference candle unavailable (strictly no fabricated math)."
+        ]
+      },
+      "confidence": 0,
+      "uncertainty": "Complete uncertainty due to missing visual frame data.",
+      "limitations": [
+        "Frame stream empty or unprovided"
+      ],
+      "unreadableRegions": [
+        "Entire screen"
+      ],
+      "evidenceRef": {
+        "evidenceId": "ev_my45w73l_870d1ed5d8",
+        "frameId": "vofi_live_frm_my45w73k_3c6f73",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my45w73l_870d1ed5d8.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T08:32:54.494Z",
+        "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "schemaValidated": true,
+      "modelUsed": "gemini-4-live",
+      "liveTranscriptSnippet": null,
+      "reviewStatus": "REJECTED",
+      "reviewedAtIso": "2026-12-26T08:32:56.378Z",
+      "reviewedBy": "OPERATOR_MMI:OPERATOR_MMI_BROWSER_SESSION",
+      "reviewReason": "Verification test: confirm REJECTED observations are removed from GDF Ingestion Gateway.",
+      "ingestedToGdfGateway": false,
+      "ingestedToGdfGatewayAtIso": null,
+      "researchApprovedAtIngestion": false,
+      "contributedToExternalLayer": false,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis uncalibrated in visual frame; cannot numerically cross-check against GDF."
+      },
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "directVisualEvidence": [
+        "Frame unavailable for visual inspection"
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "None"
+      ],
+      "targetLabel": "External Capture Target",
+      "capturePlatform": "BROWSER_DISPLAY_MEDIA"
+    },
+    {
+      "observationId": "ext_obs_my47sm3z_298a3124",
+      "sourceId": "ext_cap_my47skwl_ba8b713c",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "sourceType": "BROWSER_WINDOW_CAPTURE",
+      "sourceUrl": "external-capture://windows_electron_desktop/ext_cap_my47skwl_ba8b713c",
+      "targetLabel": "External Trading Window (Live Proof)",
+      "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+      "captureMeta": {
+        "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+        "surfaceType": "BROWSER_WINDOW_CAPTURE",
+        "targetLabel": "External Trading Window (Live Proof)",
+        "frameWidth": 1080,
+        "frameHeight": 2340,
+        "frameSeq": 1,
+        "capturedAtMs": 1798277165708,
+        "capturedAtIso": "2026-12-26T09:26:05.708Z",
+        "resizedFrom": null
+      },
+      "instrumentIdentity": "XAUUSD / GC",
+      "instrumentConfidence": 0,
+      "observationTimestampIso": "2026-12-26T09:26:06.575Z",
+      "frameAcquisitionTimestampIso": "2026-12-26T09:26:05.708Z",
+      "recognizedPlatform": "UNKNOWN",
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "directVisualEvidence": [
+        "Frame is completely black, blank, or uninitialized.",
+        "Frame 1080x2340 acquired at 2026-12-26T09:26:05.708Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "None possible due to lack of visual data."
+      ],
+      "pipelineStages": {
+        "pipelineVersion": "EXTERNAL-CAPTURE-6STAGE-1.0",
+        "executedAtIso": "2026-12-26T09:26:06.575Z",
+        "stages": [
+          {
+            "stageNumber": 1,
+            "stageName": "FRAME_ACQUISITION",
+            "status": "COMPLETED",
+            "latencyMs": 0,
+            "summary": "Acquired 1080x2340 (674937B, sha256:fd6fdee28cd5) via WINDOWS_ELECTRON_DESKTOP."
+          },
+          {
+            "stageNumber": 2,
+            "stageName": "IMAGE_PREPROCESSING_AND_OCR",
+            "status": "DEGRADED",
+            "latencyMs": 0,
+            "summary": "No legible OCR text or axis ticks detected in frame."
+          },
+          {
+            "stageNumber": 3,
+            "stageName": "PLATFORM_RECOGNITION",
+            "status": "DEGRADED",
+            "latencyMs": 0,
+            "summary": "Classified visual interface as UNKNOWN (confidence 0%)."
+          },
+          {
+            "stageNumber": 4,
+            "stageName": "VISUAL_EVENT_RECONSTRUCTION",
+            "status": "COMPLETED",
+            "latencyMs": 0,
+            "summary": "Reconstructed event FRAME_OBSERVATION_BASELINE (0 bid zone(s), 0 ask zone(s), liquidity change=NONE_OBSERVED)."
+          },
+          {
+            "stageNumber": 5,
+            "stageName": "STRUCTURED_OBSERVATION_EXTRACTION",
+            "status": "COMPLETED",
+            "latencyMs": 1,
+            "summary": "Extracted structured observation tagged USER_PROVIDED_EXTERNAL_DATA (2 visual, 0 OCR, 1 inferred)."
+          },
+          {
+            "stageNumber": 6,
+            "stageName": "OBSERVATION_VALIDATION_AND_MANUAL_APPROVAL_GATE",
+            "status": "COMPLETED",
+            "latencyMs": 0,
+            "summary": "Validation=UNVERIFIABLE_NO_PRICE_OCR; queued in PENDING_REVIEW behind manual approval gate (USER_PROVIDED_EXTERNAL_DATA)."
+          }
+        ]
+      },
+      "observedPriceInfo": {
+        "currentPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "visiblePriceLevelsUsd": [],
+        "priceReadable": false
+      },
+      "visibleLiquidityInfo": {
+        "bidZones": [],
+        "askZones": [],
+        "restingLiquidityChange": "NONE_OBSERVED",
+        "bidAskImbalanceNote": null,
+        "largeLiquidityMovementsNote": null,
+        "absorptionOrExecutionNote": null
+      },
+      "estimatedQuantities": {
+        "isExactExchangeDepth": false,
+        "visualEstimateNote": null,
+        "disappearingLiquidityNonExecutionDisclaimer": "Visual heatmap/DOM thinning or disappearance does NOT prove execution; orders may have been cancelled or pulled without filling."
+      },
+      "eventDescription": "The captured frame is entirely blank or uninitialized, preventing any visual market analysis.",
+      "epistemicSeparation": {
+        "directlyObservedVisual": [
+          "Frame is completely black, blank, or uninitialized.",
+          "Frame 1080x2340 acquired at 2026-12-26T09:26:05.708Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+        ],
+        "ocrOrCvExtracted": [],
+        "inferredMarketInterpretation": [
+          "None possible due to lack of visual data."
+        ],
+        "mathematicalInference": [
+          "No mathematical cross-check computed: legible visual price axis or live GDF reference candle unavailable."
+        ],
+        "indeterminableAndLimitations": [
+          "Unable to verify any trading activity, price levels, or market microstructure due to blank frame."
+        ]
+      },
+      "confidence": 0,
+      "uncertainty": "High uncertainty due to completely blank input frame.",
+      "limitations": [
+        "Frame is blank/unreadable"
+      ],
+      "unreadableRegions": [
+        "Entire frame"
+      ],
+      "evidenceRef": {
+        "evidenceId": "ev_my47slgo_be2327edca",
+        "frameId": "ext_frm_my47slgk_542598",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my47slgo_be2327edca.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T09:26:05.708Z",
+        "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "schemaValidated": true,
+      "modelUsed": "gemini-4-live",
+      "liveTranscriptSnippet": null,
+      "reviewStatus": "APPROVED",
+      "reviewedAtIso": "2026-12-26T09:26:07.180Z",
+      "reviewedBy": "live_proof_verifier",
+      "reviewReason": "Verified real external capture frame + Gemini Live structured observation.",
+      "ingestedToGdfGateway": true,
+      "ingestedToGdfGatewayAtIso": "2026-12-26T09:26:07.180Z",
+      "researchApprovedAtIngestion": false,
+      "contributedToExternalLayer": true,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis unreadable or uncalibrated in captured frame; independent GDF price comparison skipped."
+      }
+    },
+    {
+      "observationId": "ext_obs_my499nxl_b21ce8d1",
+      "sourceId": "ext_cap_my499mnk_989abf23",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "sourceType": "BROWSER_WINDOW_CAPTURE",
+      "sourceUrl": "external-capture://windows_electron_desktop/ext_cap_my499mnk_989abf23",
+      "targetLabel": "External Trading Window (Live Proof)",
+      "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+      "captureMeta": {
+        "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+        "surfaceType": "BROWSER_WINDOW_CAPTURE",
+        "targetLabel": "External Trading Window (Live Proof)",
+        "frameWidth": 1080,
+        "frameHeight": 2340,
+        "frameSeq": 1,
+        "capturedAtMs": 1798279640807,
+        "capturedAtIso": "2026-12-26T10:07:20.807Z",
+        "resizedFrom": null
+      },
+      "instrumentIdentity": "XAUUSD / GC",
+      "instrumentConfidence": 0,
+      "observationTimestampIso": "2026-12-26T10:07:21.704Z",
+      "frameAcquisitionTimestampIso": "2026-12-26T10:07:20.807Z",
+      "recognizedPlatform": "UNKNOWN",
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "directVisualEvidence": [
+        "No visual frame data provided in context",
+        "Frame 1080x2340 acquired at 2026-12-26T10:07:20.807Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+      ],
+      "ocrText": [
+        "None"
+      ],
+      "inferredInterpretation": [
+        "None"
+      ],
+      "pipelineStages": {
+        "pipelineVersion": "EXTERNAL-CAPTURE-6STAGE-1.0",
+        "executedAtIso": "2026-12-26T10:07:21.704Z",
+        "stages": [
+          {
+            "stageNumber": 1,
+            "stageName": "FRAME_ACQUISITION",
+            "status": "COMPLETED",
+            "latencyMs": 0,
+            "summary": "Acquired 1080x2340 (674937B, sha256:fd6fdee28cd5) via WINDOWS_ELECTRON_DESKTOP."
+          },
+          {
+            "stageNumber": 2,
+            "stageName": "IMAGE_PREPROCESSING_AND_OCR",
+            "status": "COMPLETED",
+            "latencyMs": 0,
+            "summary": "Extracted 1 OCR text item(s) and 0 axis price tick(s)."
+          },
+          {
+            "stageNumber": 3,
+            "stageName": "PLATFORM_RECOGNITION",
+            "status": "DEGRADED",
+            "latencyMs": 0,
+            "summary": "Classified visual interface as UNKNOWN (confidence 0%)."
+          },
+          {
+            "stageNumber": 4,
+            "stageName": "VISUAL_EVENT_RECONSTRUCTION",
+            "status": "COMPLETED",
+            "latencyMs": 0,
+            "summary": "Reconstructed event FRAME_OBSERVATION_BASELINE (0 bid zone(s), 0 ask zone(s), liquidity change=NONE_OBSERVED)."
+          },
+          {
+            "stageNumber": 5,
+            "stageName": "STRUCTURED_OBSERVATION_EXTRACTION",
+            "status": "COMPLETED",
+            "latencyMs": 2,
+            "summary": "Extracted structured observation tagged USER_PROVIDED_EXTERNAL_DATA (2 visual, 1 OCR, 1 inferred)."
+          },
+          {
+            "stageNumber": 6,
+            "stageName": "OBSERVATION_VALIDATION_AND_MANUAL_APPROVAL_GATE",
+            "status": "COMPLETED",
+            "latencyMs": 1,
+            "summary": "Validation=UNVERIFIABLE_NO_PRICE_OCR; queued in PENDING_REVIEW behind manual approval gate (USER_PROVIDED_EXTERNAL_DATA)."
+          }
+        ]
+      },
+      "observedPriceInfo": {
+        "currentPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "visiblePriceLevelsUsd": [],
+        "priceReadable": false
+      },
+      "visibleLiquidityInfo": {
+        "bidZones": [],
+        "askZones": [],
+        "restingLiquidityChange": "NONE_OBSERVED",
+        "bidAskImbalanceNote": null,
+        "largeLiquidityMovementsNote": null,
+        "absorptionOrExecutionNote": null
+      },
+      "estimatedQuantities": {
+        "isExactExchangeDepth": false,
+        "visualEstimateNote": null,
+        "disappearingLiquidityNonExecutionDisclaimer": "Visual heatmap/DOM thinning or disappearance does NOT prove execution; orders may have been cancelled or pulled without filling."
+      },
+      "eventDescription": "Cannot inspect frame; no visual input provided.",
+      "epistemicSeparation": {
+        "directlyObservedVisual": [
+          "No visual frame data provided in context",
+          "Frame 1080x2340 acquired at 2026-12-26T10:07:20.807Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+        ],
+        "ocrOrCvExtracted": [
+          "None"
+        ],
+        "inferredMarketInterpretation": [
+          "None"
+        ],
+        "mathematicalInference": [
+          "No mathematical cross-check computed: legible visual price axis or live GDF reference candle unavailable.",
+          "Basis unavailable (visual price=N/A, XAUUSD chart ref=3615.09). Raw prices NOT mixed."
+        ],
+        "indeterminableAndLimitations": [
+          "Missing visual input",
+          "Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels."
+        ]
+      },
+      "confidence": 0,
+      "uncertainty": "REFUSED NUMERIC EXTRACTION: Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels.",
+      "limitations": [
+        "No visual data available",
+        "Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels."
+      ],
+      "unreadableRegions": [
+        "Entire screen"
+      ],
+      "selectedChartAsset": "XAUUSD",
+      "legibilityAssessment": {
+        "qualityGrade": "UNUSABLE",
+        "legibilityScore": 0,
+        "qualityIssues": [
+          "OCCLUSION",
+          "UNREADABLE_PRICE_AXIS"
+        ],
+        "extractionRefused": true,
+        "refusalReason": "Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels.",
+        "confidenceBeforeGating": 0,
+        "confidenceAfterGating": 0,
+        "downweightApplied": false
+      },
+      "structuredNumerical": {
+        "zeroGammaLevel": null,
+        "callWallLevel": null,
+        "putWallLevel": null,
+        "gammaLevels0Dte": [],
+        "pocPrice": null,
+        "vahPrice": null,
+        "valPrice": null,
+        "heatmapLiquidityLevels": [],
+        "cvdOrDeltaText": null,
+        "orderFlowSummaryNote": null
+      },
+      "crossMarketBasis": {
+        "detectedInstrumentSymbol": "XAUUSD / GC",
+        "detectedInstrumentKind": "SPOT",
+        "detectedReferencePrice": null,
+        "selectedChartAsset": "XAUUSD",
+        "selectedChartReferencePrice": 3615.09,
+        "selectedChartInstrumentIdentity": "PAXG_SPOT_TOKEN",
+        "crossMarketDetected": false,
+        "basisSpread": null,
+        "basisPct": null,
+        "basisLabel": "Basis unavailable (visual price=N/A, XAUUSD chart ref=3615.09). Raw prices NOT mixed.",
+        "basisAdjustedLevels": {
+          "currentPrice": null,
+          "zeroGammaLevel": null,
+          "callWallLevel": null,
+          "putWallLevel": null,
+          "visiblePriceLevels": [],
+          "heatmapLiquidityLevels": [],
+          "gammaLevels0Dte": []
+        },
+        "silentMixingPrevented": true
+      },
+      "evidenceRef": {
+        "evidenceId": "ev_my499n9l_7a05c7caf2",
+        "frameId": "ext_frm_my499n9h_543ef8",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my499n9l_7a05c7caf2.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T10:07:20.807Z",
+        "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "schemaValidated": true,
+      "modelUsed": "gemini-4-live",
+      "liveTranscriptSnippet": null,
+      "reviewStatus": "APPROVED",
+      "reviewedAtIso": "2026-12-26T10:07:22.284Z",
+      "reviewedBy": "live_proof_verifier",
+      "reviewReason": "Verified real external capture frame + Gemini Live structured observation.",
+      "ingestedToGdfGateway": true,
+      "ingestedToGdfGatewayAtIso": "2026-12-26T10:07:22.284Z",
+      "researchApprovedAtIngestion": false,
+      "contributedToExternalLayer": true,
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "validationDetails": {
+        "gdfReferencePriceUsd": null,
+        "gdfReferenceTimestampIso": null,
+        "gdfInstrumentIdentity": null,
+        "priceDeviationUsd": null,
+        "priceDeviationPct": null,
+        "postEventForwardReturnBps": null,
+        "validationNote": "Price axis unreadable or uncalibrated in captured frame; independent GDF price comparison skipped."
       }
     }
   ],
-  "gdfIngestionGatewayRecords": [],
+  "gdfIngestionGatewayRecords": [
+    {
+      "gatewayRecordId": "gdf_vig_my47smkt_c17f09b9",
+      "observationId": "ext_obs_my47sm3z_298a3124",
+      "sourceId": "ext_cap_my47skwl_ba8b713c",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "sourceType": "BROWSER_WINDOW_CAPTURE",
+      "sourceTitle": "External Trading Window (Live Proof)",
+      "sourceUrl": "external-capture://windows_electron_desktop/ext_cap_my47skwl_ba8b713c",
+      "observationTimestampIso": "2026-12-26T09:26:06.575Z",
+      "frameAcquisitionTimestampIso": "2026-12-26T09:26:05.708Z",
+      "approvedAtIso": "2026-12-26T09:26:07.180Z",
+      "approvedBy": "live_proof_verifier",
+      "approvalReason": "Verified real external capture frame + Gemini Live structured observation.",
+      "recognizedPlatform": "UNKNOWN",
+      "instrumentIdentity": "XAUUSD / GC",
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "confidence": 0,
+      "uncertainty": "High uncertainty due to completely blank input frame.",
+      "directVisualEvidence": [
+        "Frame is completely black, blank, or uninitialized.",
+        "Frame 1080x2340 acquired at 2026-12-26T09:26:05.708Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+      ],
+      "ocrText": [],
+      "inferredInterpretation": [
+        "None possible due to lack of visual data."
+      ],
+      "observedPriceInfo": {
+        "currentPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "visiblePriceLevelsUsd": [],
+        "priceReadable": false
+      },
+      "visibleLiquidityInfo": {
+        "bidZones": [],
+        "askZones": [],
+        "restingLiquidityChange": "NONE_OBSERVED",
+        "bidAskImbalanceNote": null,
+        "largeLiquidityMovementsNote": null,
+        "absorptionOrExecutionNote": null
+      },
+      "epistemicSeparation": {
+        "directlyObservedVisual": [
+          "Frame is completely black, blank, or uninitialized.",
+          "Frame 1080x2340 acquired at 2026-12-26T09:26:05.708Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+        ],
+        "ocrOrCvExtracted": [],
+        "inferredMarketInterpretation": [
+          "None possible due to lack of visual data."
+        ],
+        "mathematicalInference": [
+          "No mathematical cross-check computed: legible visual price axis or live GDF reference candle unavailable."
+        ],
+        "indeterminableAndLimitations": [
+          "Unable to verify any trading activity, price levels, or market microstructure due to blank frame."
+        ]
+      },
+      "evidenceRef": {
+        "evidenceId": "ev_my47slgo_be2327edca",
+        "frameId": "ext_frm_my47slgk_542598",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my47slgo_be2327edca.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T09:26:05.708Z",
+        "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "productionMathMutated": false,
+      "autoPromotedToScientificModels": false
+    },
+    {
+      "gatewayRecordId": "gdf_vig_my499odq_7c0ba02b",
+      "observationId": "ext_obs_my499nxl_b21ce8d1",
+      "sourceId": "ext_cap_my499mnk_989abf23",
+      "dataOriginTag": "USER_PROVIDED_EXTERNAL_DATA",
+      "sourceType": "BROWSER_WINDOW_CAPTURE",
+      "sourceTitle": "External Trading Window (Live Proof)",
+      "sourceUrl": "external-capture://windows_electron_desktop/ext_cap_my499mnk_989abf23",
+      "observationTimestampIso": "2026-12-26T10:07:21.704Z",
+      "frameAcquisitionTimestampIso": "2026-12-26T10:07:20.807Z",
+      "approvedAtIso": "2026-12-26T10:07:22.284Z",
+      "approvedBy": "live_proof_verifier",
+      "approvalReason": "Verified real external capture frame + Gemini Live structured observation.",
+      "recognizedPlatform": "UNKNOWN",
+      "instrumentIdentity": "XAUUSD / GC",
+      "eventType": "FRAME_OBSERVATION_BASELINE",
+      "confidence": 0,
+      "uncertainty": "REFUSED NUMERIC EXTRACTION: Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels.",
+      "directVisualEvidence": [
+        "No visual frame data provided in context",
+        "Frame 1080x2340 acquired at 2026-12-26T10:07:20.807Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+      ],
+      "ocrText": [
+        "None"
+      ],
+      "inferredInterpretation": [
+        "None"
+      ],
+      "observedPriceInfo": {
+        "currentPriceUsd": null,
+        "priceAxisTopUsd": null,
+        "priceAxisBottomUsd": null,
+        "visiblePriceLevelsUsd": [],
+        "priceReadable": false
+      },
+      "visibleLiquidityInfo": {
+        "bidZones": [],
+        "askZones": [],
+        "restingLiquidityChange": "NONE_OBSERVED",
+        "bidAskImbalanceNote": null,
+        "largeLiquidityMovementsNote": null,
+        "absorptionOrExecutionNote": null
+      },
+      "legibilityAssessment": {
+        "qualityGrade": "UNUSABLE",
+        "legibilityScore": 0,
+        "qualityIssues": [
+          "OCCLUSION",
+          "UNREADABLE_PRICE_AXIS"
+        ],
+        "extractionRefused": true,
+        "refusalReason": "Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels.",
+        "confidenceBeforeGating": 0,
+        "confidenceAfterGating": 0,
+        "downweightApplied": false
+      },
+      "structuredNumerical": {
+        "zeroGammaLevel": null,
+        "callWallLevel": null,
+        "putWallLevel": null,
+        "gammaLevels0Dte": [],
+        "pocPrice": null,
+        "vahPrice": null,
+        "valPrice": null,
+        "heatmapLiquidityLevels": [],
+        "cvdOrDeltaText": null,
+        "orderFlowSummaryNote": null
+      },
+      "crossMarketBasis": {
+        "detectedInstrumentSymbol": "XAUUSD / GC",
+        "detectedInstrumentKind": "SPOT",
+        "detectedReferencePrice": null,
+        "selectedChartAsset": "XAUUSD",
+        "selectedChartReferencePrice": 3615.09,
+        "selectedChartInstrumentIdentity": "PAXG_SPOT_TOKEN",
+        "crossMarketDetected": false,
+        "basisSpread": null,
+        "basisPct": null,
+        "basisLabel": "Basis unavailable (visual price=N/A, XAUUSD chart ref=3615.09). Raw prices NOT mixed.",
+        "basisAdjustedLevels": {
+          "currentPrice": null,
+          "zeroGammaLevel": null,
+          "callWallLevel": null,
+          "putWallLevel": null,
+          "visiblePriceLevels": [],
+          "heatmapLiquidityLevels": [],
+          "gammaLevels0Dte": []
+        },
+        "silentMixingPrevented": true
+      },
+      "selectedChartAsset": "XAUUSD",
+      "epistemicSeparation": {
+        "directlyObservedVisual": [
+          "No visual frame data provided in context",
+          "Frame 1080x2340 acquired at 2026-12-26T10:07:20.807Z from \"External Trading Window (Live Proof)\" (WINDOWS_ELECTRON_DESKTOP)"
+        ],
+        "ocrOrCvExtracted": [
+          "None"
+        ],
+        "inferredMarketInterpretation": [
+          "None"
+        ],
+        "mathematicalInference": [
+          "No mathematical cross-check computed: legible visual price axis or live GDF reference candle unavailable.",
+          "Basis unavailable (visual price=N/A, XAUUSD chart ref=3615.09). Raw prices NOT mixed."
+        ],
+        "indeterminableAndLimitations": [
+          "Missing visual input",
+          "Visual quality graded UNUSABLE (legibilityScore=0.00, issues=OCCLUSION, UNREADABLE_PRICE_AXIS); numeric extraction refused to prevent hallucinated levels."
+        ]
+      },
+      "evidenceRef": {
+        "evidenceId": "ev_my499n9l_7a05c7caf2",
+        "frameId": "ext_frm_my499n9h_543ef8",
+        "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+        "storedFilePath": "ev_my499n9l_7a05c7caf2.jpg",
+        "mimeType": "image/jpeg",
+        "byteLength": 674937,
+        "capturedAtIso": "2026-12-26T10:07:20.807Z",
+        "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+        "width": 1080,
+        "height": 2340
+      },
+      "validationStatus": "UNVERIFIABLE_NO_PRICE_OCR",
+      "productionMathMutated": false,
+      "autoPromotedToScientificModels": false
+    }
+  ],
   "quarantinedObservations": [],
-  "historicalSessions": [],
   "evidenceArchive": [
     {
       "evidenceId": "ev_mxt20pbm_9eaaa30375",
@@ -1041,7 +2207,55 @@
       "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
       "width": 1080,
       "height": 2340
+    },
+    {
+      "evidenceId": "ev_my43af3y_4660ba774b",
+      "frameId": "vofi_live_frm_my43af3w_60c633",
+      "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+      "storedFilePath": "ev_my43af3y_4660ba774b.jpg",
+      "mimeType": "image/jpeg",
+      "byteLength": 674937,
+      "capturedAtIso": "2026-12-26T07:19:59.207Z",
+      "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+      "width": 1080,
+      "height": 2340
+    },
+    {
+      "evidenceId": "ev_my45w73l_870d1ed5d8",
+      "frameId": "vofi_live_frm_my45w73k_3c6f73",
+      "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+      "storedFilePath": "ev_my45w73l_870d1ed5d8.jpg",
+      "mimeType": "image/jpeg",
+      "byteLength": 674937,
+      "capturedAtIso": "2026-12-26T08:32:54.494Z",
+      "captureMethod": "AUTHORIZED_BROWSER_SCREEN_CAPTURE",
+      "width": 1080,
+      "height": 2340
+    },
+    {
+      "evidenceId": "ev_my47slgo_be2327edca",
+      "frameId": "ext_frm_my47slgk_542598",
+      "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+      "storedFilePath": "ev_my47slgo_be2327edca.jpg",
+      "mimeType": "image/jpeg",
+      "byteLength": 674937,
+      "capturedAtIso": "2026-12-26T09:26:05.708Z",
+      "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+      "width": 1080,
+      "height": 2340
+    },
+    {
+      "evidenceId": "ev_my499n9l_7a05c7caf2",
+      "frameId": "ext_frm_my499n9h_543ef8",
+      "sha256Digest": "fd6fdee28cd5f69b45b3d05eab5661f908f4fcd2c047c140ca3a2e4cb78007ec",
+      "storedFilePath": "ev_my499n9l_7a05c7caf2.jpg",
+      "mimeType": "image/jpeg",
+      "byteLength": 674937,
+      "capturedAtIso": "2026-12-26T10:07:20.807Z",
+      "captureMethod": "WINDOWS_ELECTRON_DESKTOP_CAPTURE",
+      "width": 1080,
+      "height": 2340
     }
   ],
-  "latestFrameBySource": {}
+  "latestFrameBySession": {}
 }

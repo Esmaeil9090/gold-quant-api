@@ -1,22 +1,21 @@
 /**
  * @file src/services/vofi/geminiLiveVisualBroker.ts
- * @description Real-time Gemini Live API Visual Intelligence Broker for GDF VOFI.
+ * @description Real-time Gemini Live API Visual Intelligence Broker for GDF External Visual Capture.
  *
  * ARCHITECTURE & SECURITY INVARIANTS:
- * 1. Uses the official Google Gen AI SDK Live API (`liveAi.live.connect`) with
+ * 1. Reuses the single official Google Gen AI SDK Live API (`liveAi.live.connect`) with
  *    `model: 'gemini-4-live'`, `apiVersion: 'v1beta'`, `'User-Agent': 'aistudio-build'`,
- *    and `responseModalities: [Modality.AUDIO]` + `outputAudioTranscription: {}` +
- *    structured function-calling tool (`report_visual_market_observation`).
- * 2. Keeps `GEMINI_API_KEY` strictly server-side. Clients authenticate over WebSocket
- *    (`/ws/vofi-live?ticket=...`) using single-use, 60-second-TTL tickets minted by
- *    an authenticated `POST /api/vofi/live/session-token` operator endpoint.
- * 3. Accepts ONLY genuinely acquired frames (`image/jpeg`), rate-limited to <= 1 FPS
- *    (`sendRealtimeInput({ video: { data, mimeType: 'image/jpeg' } })`), and persists
- *    cryptographic evidence artifacts via `youtubeVisualAcquisitionEngine`.
- * 4. Strictly validates every structured Gemini Live observation against a schema before
- *    acceptance; malformed or unsupported outputs are rejected into a quarantine log.
- * 5. Never fabricates observations, never claims visually estimated quantities as exact
- *    exchange order-book depth, and never assumes disappearing liquidity was executed.
+ *    `responseModalities: [Modality.AUDIO]`, `outputAudioTranscription: {}`, and
+ *    structured tool calling (`report_visual_market_observation`).
+ * 2. Platform-agnostic & zero compulsory registration: accepts real JPEG frames from
+ *    Windows Electron desktop capture, browser getDisplayMedia, or Android MediaProjection.
+ * 3. Strictly validates every incoming JPEG frame (magic bytes 0xFFD8, size bounds, non-zero
+ *    dimensions), emits explicit `frame_ack` or structured `diagnostic` (`INVALID_FRAME`,
+ *    `GEMINI_ERROR`, `RATE_LIMITED`, `WEBSOCKET_DISCONNECT`), and persists SHA-256 evidence.
+ * 4. Routes validated structured outputs through the 6-stage observation pipeline into
+ *    Pending Review tagged `USER_PROVIDED_EXTERNAL_DATA` behind the manual approval gate.
+ * 5. Never fabricates frames, never simulates Gemini acknowledgments, and keeps `GEMINI_API_KEY`
+ *    strictly server-side.
  */
 
 import crypto from 'node:crypto';
@@ -24,14 +23,28 @@ import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { GoogleGenAI, Modality, Type, type FunctionDeclaration } from '@google/genai';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import type {
+  ExternalCaptureSessionRecord,
+  VofiCaptureDiagnosticCode,
+  VofiCaptureMetadata,
+  VofiCapturePlatform,
   VofiCaptureSurfaceType,
   VofiEventType,
   VofiEvidenceReference,
   VofiGeminiLiveConnectionState,
   VofiGeminiLiveStructuredObservation,
+  VofiInstrumentKind,
   VofiPlatformProfileId,
+  VofiVisualQualityGrade,
 } from '../../contracts/vofiContracts.js';
-import { youtubeVisualAcquisitionEngine } from './youtubeVisualAcquisitionEngine.js';
+import {
+  captureMethodForPlatform,
+  createDiagnosticEvent,
+  externalVisualCaptureEngine,
+  normalizeCapturePlatform,
+  normalizeCaptureSurfaceType,
+  validateRawJpegBase64Frame,
+} from './externalVisualCapture.js';
+import type { ValidatedGeminiObservationInput } from './visualObservationPipeline.js';
 
 export const GEMINI_LIVE_MODEL = 'gemini-4-live';
 export const GEMINI_LIVE_MIN_FRAME_INTERVAL_MS = 1000; // Live API video <= 1 FPS
@@ -66,6 +79,16 @@ const ALLOWED_EVENT_TYPES = new Set<VofiEventType>([
 ]);
 
 const ALLOWED_STRENGTHS = new Set(['LOW', 'MEDIUM', 'HIGH', 'EXTREME'] as const);
+const ALLOWED_QUALITY_GRADES = new Set<VofiVisualQualityGrade>(['HIGH', 'MEDIUM', 'LOW', 'UNUSABLE']);
+const ALLOWED_INSTRUMENT_KINDS = new Set<VofiInstrumentKind>([
+  'SPOT',
+  'FUTURES',
+  'ETF_PROXY',
+  'INDEX',
+  'PERPETUAL',
+  'OPTIONS_OVERLAY',
+  'UNKNOWN',
+]);
 const ALLOWED_LIQ_CHANGES = new Set([
   'NONE_OBSERVED',
   'APPEARED',
@@ -82,7 +105,7 @@ export function isGeminiLiveConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 10);
 }
 
-// Dedicated module-scope Live API client configured with v1beta + aistudio-build User-Agent
+// Single dedicated module-scope Live API client configured with v1beta + aistudio-build User-Agent
 let cachedLiveAi: GoogleGenAI | null = null;
 function getLiveAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -102,7 +125,7 @@ function getLiveAiClient(): GoogleGenAI {
 export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
   name: 'report_visual_market_observation',
   description:
-    'Report a strictly structured visual market observation extracted from the currently visible trading livestream video frame (Bookmap, Sierra Chart, ATAS, DOM, Footprint, or generic candlestick/orderflow screen). Always call this tool when asked to inspect a frame.',
+    'Report a strictly structured visual market observation extracted from the currently visible user-captured external display or application window frame (Bookmap, Sierra Chart, ATAS, DOM, Footprint, or candlestick/orderflow screen). Always call this tool when asked to inspect a frame.',
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -119,6 +142,25 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
       instrumentConfidence: {
         type: Type.NUMBER,
         description: 'Confidence 0.0 to 1.0 in instrument identity.',
+      },
+      detectedInstrumentKind: {
+        type: Type.STRING,
+        description:
+          'Kind of instrument visible on screen: SPOT, FUTURES, ETF_PROXY, INDEX, PERPETUAL, OPTIONS_OVERLAY, or UNKNOWN.',
+      },
+      visualQualityGrade: {
+        type: Type.STRING,
+        description:
+          'Visual legibility grade: HIGH (crisp text & numbers), MEDIUM (mostly legible), LOW (blurry/small/compressed/cluttered), or UNUSABLE (numbers unreadable; refuse numeric extraction).',
+      },
+      legibilityScore: {
+        type: Type.NUMBER,
+        description: 'Numeric legibility quality score between 0.0 (unreadable) and 1.0 (razor-sharp).',
+      },
+      qualityIssues: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: 'Specific visual quality problems (e.g., BLUR, COMPRESSION_ARTIFACTS, SMALL_TEXT, UI_CLUTTER, OCCLUSION, UNREADABLE_AXIS).',
       },
       eventType: {
         type: Type.STRING,
@@ -141,6 +183,48 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
         type: Type.ARRAY,
         items: { type: Type.NUMBER },
         description: 'List of clearly readable numeric price levels on the vertical axis (empty array if unreadable).',
+      },
+      zeroGammaLevel: {
+        type: Type.NUMBER,
+        description: 'Visible 0DTE/intraday Zero Gamma or Gamma Flip price level if clearly legible, or -1 if absent/unreadable.',
+      },
+      callWallLevel: {
+        type: Type.NUMBER,
+        description: 'Visible Call Wall / Call Gamma Resistance price level if clearly legible, or -1 if absent/unreadable.',
+      },
+      putWallLevel: {
+        type: Type.NUMBER,
+        description: 'Visible Put Wall / Put Gamma Support price level if clearly legible, or -1 if absent/unreadable.',
+      },
+      gammaLevels0Dte: {
+        type: Type.ARRAY,
+        items: { type: Type.NUMBER },
+        description: 'Additional clearly legible 0DTE gamma / GEX line price levels (empty array if absent/unreadable).',
+      },
+      pocPrice: {
+        type: Type.NUMBER,
+        description: 'Visible Volume Profile Point of Control (POC) price if legible, or -1.',
+      },
+      vahPrice: {
+        type: Type.NUMBER,
+        description: 'Visible Value Area High (VAH) price if legible, or -1.',
+      },
+      valPrice: {
+        type: Type.NUMBER,
+        description: 'Visible Value Area Low (VAL) price if legible, or -1.',
+      },
+      heatmapLiquidityLevels: {
+        type: Type.ARRAY,
+        items: { type: Type.NUMBER },
+        description: 'Clearly legible price levels of intense heatmap/Bookmap resting liquidity bands (empty if unreadable).',
+      },
+      cvdOrDeltaText: {
+        type: Type.STRING,
+        description: 'Legible CVD, cumulative delta, or footprint delta readout if visible, or "UNAVAILABLE".',
+      },
+      orderFlowSummaryNote: {
+        type: Type.STRING,
+        description: 'Concise factual summary of visible footprint, volume profile, heatmap, or 0DTE gamma structure.',
       },
       bidZones: {
         type: Type.ARRAY,
@@ -178,7 +262,7 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
       bidAskImbalanceNote: {
         type: Type.STRING,
         description:
-          'Visible bid/ask imbalance observation if legible (e.g. heavier visible bid stack vs ask stack), or "UNAVAILABLE" if not visible.',
+          'Visible bid/ask imbalance observation if legible, or "UNAVAILABLE" if not visible.',
       },
       largeLiquidityMovementsNote: {
         type: Type.STRING,
@@ -201,22 +285,22 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
       directlyObservedVisual: {
         type: Type.ARRAY,
         items: { type: Type.STRING },
-        description: 'Category A: Directly observed visual elements (colors, bands, bubbles, layout, candle movement).',
+        description: 'Stage 5 Direct Visual Evidence: Purely visible pixel evidence (colors, bands, bubbles, layout, window content).',
       },
       ocrOrCvExtracted: {
         type: Type.ARRAY,
         items: { type: Type.STRING },
-        description: 'Category B: Text or numbers read from the screen (symbol, price axis ticks, DOM numbers, time).',
+        description: 'Stage 2/5 OCR Text: Legible text or numbers read from the screen (symbol, price axis ticks, DOM numbers, time).',
       },
       inferredMarketInterpretation: {
         type: Type.ARRAY,
         items: { type: Type.STRING },
-        description: 'Category C: Cautious AI interpretation (clearly labeled as hypothesis/candidate).',
+        description: 'Stage 5 Inferred Interpretation: Cautious AI market hypothesis/candidate.',
       },
       indeterminableAndLimitations: {
         type: Type.ARRAY,
         items: { type: Type.STRING },
-        description: 'Category D: Unknown or unavailable information that cannot be determined from pixels (exact exchange depth, cancellation vs fill, blur/occlusion, video delay).',
+        description: 'Unknown or unavailable information that cannot be determined from pixels (exact exchange depth, cancellation vs fill, blur/occlusion).',
       },
       unreadableRegions: {
         type: Type.ARRAY,
@@ -251,45 +335,33 @@ export const REPORT_VISUAL_OBSERVATION_TOOL: FunctionDeclaration = {
 };
 
 export function buildGeminiLiveSystemInstruction(context: {
-  sourceTitle: string;
+  targetLabel: string;
+  capturePlatform: string;
   declaredInstrument: string | null;
   declaredVenue: string | null;
   preferredPlatformProfile: string;
 }): string {
   return [
-    'You are the GDF (Gold Dynamic Flow) Live Visual Market Observation Specialist.',
-    'You observe real-time video frames streamed from a user-authorized desktop screen capture, browser tab/window capture, or YouTube trading livestream (often Bookmap, Sierra Chart, ATAS, DOM ladders, Footprint charts, or candlestick charts).',
-    `Context metadata (treat as unverified hint until visually confirmed): source="${context.sourceTitle}", declaredInstrument="${context.declaredInstrument || 'UNSPECIFIED'}", declaredVenue="${context.declaredVenue || 'UNSPECIFIED'}", expectedPlatform="${context.preferredPlatformProfile}".`,
+    'You are the GDF (Gold Dynamic Flow) Live External Visual Capture Observer.',
+    'You observe real-time video frames streamed from a user-authorized external window or display capture (Windows Desktop capture, browser display/window capture, or Android MediaProjection). Every observation is strictly tagged USER_PROVIDED_EXTERNAL_DATA and enters manual Pending Review.',
+    `Context hint (unverified until visually confirmed): target="${context.targetLabel}", capturePlatform="${context.capturePlatform}", declaredInstrument="${context.declaredInstrument || 'UNSPECIFIED'}", declaredVenue="${context.declaredVenue || 'UNSPECIFIED'}", expectedPlatform="${context.preferredPlatformProfile}".`,
     '',
     'CRITICAL SCIENTIFIC & EPISTEMIC RULES:',
     '1. Whenever asked to analyze the latest visible frame, you MUST call the function `report_visual_market_observation` with structured fields.',
-    '2. Strictly separate four categories:',
-    '   - Directly Observed Visual (directlyObservedVisual): Purely visible pixel evidence (heatmap bands, bubble clusters, price line, DOM column, non-trading screen/overlay).',
-    '   - OCR / Readable Labels (ocrOrCvExtracted): Legible text/numbers from axes, headers, or DOM.',
-    '   - AI Interpretation (inferredMarketInterpretation): Cautious market microstructure hypotheses (bid/ask imbalance, absorption candidate, resting resistance/support, approach).',
-    '   - Unknown / Unavailable & Limitations (indeterminableAndLimitations + unreadableRegions): Everything you CANNOT verify from video pixels.',
-    '3. NEVER present a visually estimated quantity as exact exchange order-book depth or verified exchange transactions.',
-    '4. NEVER assume disappearing or thinning liquidity was executed — it could have been cancelled or pulled. Always use `THINNED_OR_DISAPPEARED_EXECUTION_UNVERIFIED` when resting liquidity shrinks or disappears.',
-    '5. If the frame is blurry, paused, occluded, shows a non-trading screen, or the price axis is unreadable, set numeric prices to -1, keep confidence low (<= 0.35), list unreadableRegions, and report the limitation honestly.',
-    '6. Keep any spoken reply under 1 short sentence after invoking `report_visual_market_observation`.',
+    '2. Maximize numerical & structural extraction accuracy ONLY for genuinely legible elements: price levels & axes, DeepCharts/Bookmap/Sierra/ATAS order-flow, volume-profile POC/VAH/VAL, footprint delta/CVD, 0DTE gamma / zero-gamma / call-wall / put-wall lines, and heatmap liquidity concentrations.',
+    '3. Explicitly identify the visible instrument AND its kind (`SPOT`, `FUTURES`, `ETF_PROXY`, `INDEX`, `PERPETUAL`, `OPTIONS_OVERLAY`, `UNKNOWN`) — e.g., distinguish COMEX GC futures from XAUUSD spot, NQ futures from US100/NDX cash or QQQ ETF, and BTC perpetual/CME futures from BTC spot.',
+    '4. Strictly separate three evidence channels plus limitations:',
+    '   - directlyObservedVisual: Purely visible pixel evidence (heatmap bands, bubbles, price line, DOM column, chart layout, or non-trading UI).',
+    '   - ocrOrCvExtracted: Legible text/numbers read from axes, headers, tickers, 0DTE gamma labels, or DOM.',
+    '   - inferredMarketInterpretation: Cautious market microstructure hypotheses (imbalance, absorption candidate, support/resistance).',
+    '   - indeterminableAndLimitations + unreadableRegions: Everything you CANNOT verify from pixels.',
+    '5. NEVER guess, interpolate, or invent unreadable numbers. If visual quality is blurred, compressed, low-resolution, cluttered, or occluded, set `visualQualityGrade` to `LOW` or `UNUSABLE`, lower `legibilityScore`, list `qualityIssues` and `unreadableRegions`, set unreadable numeric fields to -1, and keep confidence low (<= 0.35 for LOW, <= 0.15 for UNUSABLE).',
+    '6. NEVER present visually estimated quantities as exact exchange order-book depth or verified exchange fills. NEVER assume disappearing liquidity was executed — use `THINNED_OR_DISAPPEARED_EXECUTION_UNVERIFIED`.',
+    '7. Keep any spoken reply under 1 short sentence after invoking `report_visual_market_observation`.',
   ].join('\n');
 }
 
-export interface ValidatedGeminiLivePayload {
-  recognizedPlatform: VofiPlatformProfileId;
-  instrumentIdentity: string | null;
-  instrumentConfidence: number;
-  eventType: VofiEventType;
-  observedPriceInfo: VofiGeminiLiveStructuredObservation['observedPriceInfo'];
-  visibleLiquidityInfo: VofiGeminiLiveStructuredObservation['visibleLiquidityInfo'];
-  estimatedQuantities: VofiGeminiLiveStructuredObservation['estimatedQuantities'];
-  eventDescription: string;
-  epistemicSeparation: VofiGeminiLiveStructuredObservation['epistemicSeparation'];
-  confidence: number;
-  uncertainty: string;
-  limitations: string[];
-  unreadableRegions: string[];
-}
+export type ValidatedGeminiLivePayload = ValidatedGeminiObservationInput;
 
 export type SchemaValidationResult =
   | { ok: true; value: ValidatedGeminiLivePayload }
@@ -348,11 +420,6 @@ function sanitizeZoneArray(
   return out;
 }
 
-/**
- * Strict JSON Schema Validator for Gemini Live structured visual observations.
- * Rejects missing required fields, out-of-range confidence, invalid enums, or empty descriptions
- * so malformed outputs are quarantined rather than ingested into GDF VOFI.
- */
 export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValidationResult {
   const reasons: string[] = [];
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -393,7 +460,7 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
 
   const directlyObservedVisual = sanitizeStringArray(obj.directlyObservedVisual, 12, 220);
   if (directlyObservedVisual.length === 0) {
-    reasons.push('directlyObservedVisual (Category A) must contain at least one concrete observation.');
+    reasons.push('directlyObservedVisual must contain at least one concrete observation.');
   }
 
   const currentPriceUsd = parsePositivePriceOrNull(obj.currentPriceUsd);
@@ -439,8 +506,54 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
     ALLOWED_LIQ_CHANGES.has(rawLiqChange as any) ? rawLiqChange : 'NONE_OBSERVED'
   ) as VofiGeminiLiveStructuredObservation['visibleLiquidityInfo']['restingLiquidityChange'];
 
-  const mergedLimitations =
-    limitations.length > 0 ? limitations : indeterminableAndLimitations;
+  const mergedLimitations = limitations.length > 0 ? limitations : indeterminableAndLimitations;
+
+  const rawQualityGrade = String(obj.visualQualityGrade ?? '').toUpperCase().trim();
+  const visualQualityGrade = ALLOWED_QUALITY_GRADES.has(rawQualityGrade as VofiVisualQualityGrade)
+    ? (rawQualityGrade as VofiVisualQualityGrade)
+    : undefined;
+
+  const rawLegibility = Number(obj.legibilityScore);
+  const legibilityScore =
+    Number.isFinite(rawLegibility) && rawLegibility >= 0 && rawLegibility <= 1
+      ? Number(rawLegibility.toFixed(3))
+      : undefined;
+
+  const qualityIssues = sanitizeStringArray(obj.qualityIssues, 10, 64);
+
+  const rawInstKind = String(obj.detectedInstrumentKind ?? '').toUpperCase().trim();
+  const detectedInstrumentKind = ALLOWED_INSTRUMENT_KINDS.has(rawInstKind as VofiInstrumentKind)
+    ? (rawInstKind as VofiInstrumentKind)
+    : undefined;
+
+  const parsePriceArray = (arr: unknown): number[] =>
+    Array.isArray(arr)
+      ? arr
+          .map((n) => parsePositivePriceOrNull(n))
+          .filter((n): n is number => n !== null)
+          .slice(0, 20)
+      : [];
+
+  const structuredNumerical = {
+    zeroGammaLevel: parsePositivePriceOrNull(obj.zeroGammaLevel),
+    callWallLevel: parsePositivePriceOrNull(obj.callWallLevel),
+    putWallLevel: parsePositivePriceOrNull(obj.putWallLevel),
+    gammaLevels0Dte: parsePriceArray(obj.gammaLevels0Dte),
+    pocPrice: parsePositivePriceOrNull(obj.pocPrice),
+    vahPrice: parsePositivePriceOrNull(obj.vahPrice),
+    valPrice: parsePositivePriceOrNull(obj.valPrice),
+    heatmapLiquidityLevels: parsePriceArray(obj.heatmapLiquidityLevels),
+    cvdOrDeltaText:
+      typeof obj.cvdOrDeltaText === 'string' &&
+      obj.cvdOrDeltaText.trim() &&
+      obj.cvdOrDeltaText.trim().toUpperCase() !== 'UNAVAILABLE'
+        ? obj.cvdOrDeltaText.trim().slice(0, 140)
+        : null,
+    orderFlowSummaryNote:
+      typeof obj.orderFlowSummaryNote === 'string' && obj.orderFlowSummaryNote.trim()
+        ? obj.orderFlowSummaryNote.trim().slice(0, 260)
+        : null,
+  };
 
   return {
     ok: true,
@@ -448,6 +561,7 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
       recognizedPlatform: rawPlatform as VofiPlatformProfileId,
       instrumentIdentity,
       instrumentConfidence,
+      detectedInstrumentKind,
       eventType: rawEventType as VofiEventType,
       observedPriceInfo: {
         currentPriceUsd,
@@ -490,6 +604,10 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
             : null,
         disappearingLiquidityNonExecutionDisclaimer: DEFAULT_DISAPPEARING_LIQUIDITY_DISCLAIMER,
       },
+      structuredNumerical,
+      visualQualityGrade,
+      legibilityScore,
+      qualityIssues,
       eventDescription: eventDescription.slice(0, 400),
       epistemicSeparation: {
         directlyObservedVisual,
@@ -511,7 +629,10 @@ export function validateGeminiLiveObservationPayload(raw: unknown): SchemaValida
 // =========================================================================
 export interface GeminiLiveSessionTicket {
   ticket: string;
-  sourceId: string;
+  sessionId: string;
+  targetLabel: string;
+  capturePlatform: VofiCapturePlatform;
+  surfaceType: VofiCaptureSurfaceType;
   actor: string;
   issuedAtIso: string;
   expiresAtMs: number;
@@ -529,15 +650,23 @@ function pruneExpiredTickets(): void {
 }
 
 export function issueLiveSessionTicket(params: {
-  sourceId: string;
+  sessionId: string;
+  targetLabel?: string;
+  capturePlatform?: VofiCapturePlatform;
+  surfaceType?: VofiCaptureSurfaceType;
   actor: string;
 }): GeminiLiveSessionTicket {
   pruneExpiredTickets();
   const ticket = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
+  const capturePlatform = normalizeCapturePlatform(params.capturePlatform);
+  const surfaceType = normalizeCaptureSurfaceType(params.surfaceType, capturePlatform);
   const entry: GeminiLiveSessionTicket = {
     ticket,
-    sourceId: params.sourceId,
+    sessionId: params.sessionId,
+    targetLabel: String(params.targetLabel || 'External Display / Window').trim().slice(0, 120),
+    capturePlatform,
+    surfaceType,
     actor: params.actor.slice(0, 64),
     issuedAtIso: new Date(now).toISOString(),
     expiresAtMs: now + LIVE_TICKET_TTL_MS,
@@ -557,7 +686,7 @@ export function consumeLiveSessionTicket(ticket: string): GeminiLiveSessionTicke
 }
 
 // =========================================================================
-// Direct Runtime Probe for Phase 2 Proof-of-Concept Verification
+// Direct Runtime Probe for Real Gemini Live Proof Verification (ZERO Mocks)
 // =========================================================================
 export interface GeminiLiveProbeResult {
   connected: boolean;
@@ -573,23 +702,35 @@ export interface GeminiLiveProbeResult {
   error: string | null;
 }
 
-/**
- * Opens a genuine Gemini Live API session (`gemini-4-live`), streams a real JPEG frame via
- * `sendRealtimeInput({ video })`, requests a structured visual observation via `sendClientContent`,
- * waits for the tool call / turn completion, validates against strict JSON schema, and closes cleanly.
- * ZERO mock or simulated responses.
- */
 export async function runLiveApiProbe(params: {
   jpegBase64: string;
-  sourceTitle?: string;
+  targetLabel?: string;
+  capturePlatform?: VofiCapturePlatform;
   declaredInstrument?: string | null;
   preferredPlatformProfile?: string;
   timeoutMs?: number;
 }): Promise<GeminiLiveProbeResult> {
   const t0 = Date.now();
   const timeoutMs = Math.max(8_000, Math.min(45_000, params.timeoutMs ?? 25_000));
-  const ai = getLiveAiClient();
 
+  const frameCheck = validateRawJpegBase64Frame(params.jpegBase64);
+  if ('reason' in frameCheck) {
+    return {
+      connected: false,
+      model: GEMINI_LIVE_MODEL,
+      frameSent: false,
+      toolCallReceived: false,
+      schemaValidationPassed: false,
+      validatedPayload: null,
+      rejectionReasons: [frameCheck.reason],
+      outputTranscript: '',
+      audioChunksReceived: 0,
+      latencyMs: Math.max(1, Date.now() - t0),
+      error: `${frameCheck.code}: ${frameCheck.reason}`,
+    };
+  }
+
+  const ai = getLiveAiClient();
   let connected = false;
   let frameSent = false;
   let toolCallReceived = false;
@@ -610,7 +751,7 @@ export async function runLiveApiProbe(params: {
       try {
         liveSession?.close?.();
       } catch {
-        // ignore close errors
+        // ignore
       }
       resolve({
         connected,
@@ -641,7 +782,8 @@ export async function runLiveApiProbe(params: {
           responseModalities: [Modality.AUDIO],
           outputAudioTranscription: {},
           systemInstruction: buildGeminiLiveSystemInstruction({
-            sourceTitle: params.sourceTitle || 'GDF Live Visual Proof Frame',
+            targetLabel: params.targetLabel || 'External Capture Frame',
+            capturePlatform: params.capturePlatform || 'BROWSER_DISPLAY_MEDIA',
             declaredInstrument: params.declaredInstrument ?? 'XAUUSD / GC',
             declaredVenue: 'COMEX / Spot Gold',
             preferredPlatformProfile: params.preferredPlatformProfile || 'BOOKMAP',
@@ -654,7 +796,6 @@ export async function runLiveApiProbe(params: {
           },
           onmessage: (msg: any) => {
             try {
-              // Capture output audio transcription & audio chunk count
               const transcript = msg?.serverContent?.outputTranscription?.text;
               if (typeof transcript === 'string' && transcript.length > 0) {
                 outputTranscript += transcript;
@@ -662,13 +803,9 @@ export async function runLiveApiProbe(params: {
               const parts = msg?.serverContent?.modelTurn?.parts;
               if (Array.isArray(parts)) {
                 for (const p of parts) {
-                  if (p?.inlineData?.data) {
-                    audioChunksReceived += 1;
-                  }
+                  if (p?.inlineData?.data) audioChunksReceived += 1;
                 }
               }
-
-              // Capture structured toolCall from Gemini Live
               const functionCalls = msg?.toolCall?.functionCalls;
               if (Array.isArray(functionCalls) && functionCalls.length > 0) {
                 for (const fc of functionCalls) {
@@ -688,22 +825,17 @@ export async function runLiveApiProbe(params: {
                           {
                             id: fc.id,
                             name: fc.name,
-                            response: {
-                              accepted: check.ok,
-                              quarantined: !check.ok,
-                            },
+                            response: { accepted: check.ok, quarantined: !check.ok },
                           },
                         ],
                       });
                     } catch {
-                      // non-fatal during probe teardown
+                      // non-fatal
                     }
-                    // Give a brief moment for any trailing metadata then complete cleanly
-                    setTimeout(finish, 300);
+                    setTimeout(finish, 250);
                   }
                 }
               }
-
               if (msg?.serverContent?.turnComplete && (toolCallReceived || outputTranscript.trim().length > 0)) {
                 setTimeout(finish, 150);
               }
@@ -729,22 +861,20 @@ export async function runLiveApiProbe(params: {
       .then((session) => {
         liveSession = session;
         connected = true;
-        // 1. Stream real JPEG frame over Live API video channel
         session.sendRealtimeInput({
           video: {
-            data: params.jpegBase64,
+            data: frameCheck.jpegBase64,
             mimeType: 'image/jpeg',
           },
         });
         frameSent = true;
-        // 2. Request immediate structured visual observation via tool call
         session.sendClientContent({
           turns: [
             {
               role: 'user',
               parts: [
                 {
-                  text: 'Inspect the video frame just sent and immediately invoke report_visual_market_observation with your structured visual findings, separating directly observed pixels, OCR numbers, cautious interpretation, and limitations.',
+                  text: 'Inspect the captured external screen frame just sent and immediately invoke report_visual_market_observation with your structured visual findings, separating direct visual pixels, OCR text/numbers, cautious interpretation, and limitations.',
                 },
               ],
             },
@@ -760,34 +890,49 @@ export async function runLiveApiProbe(params: {
 }
 
 // =========================================================================
-// Production WebSocket Bridge (`/ws/vofi-live`) for Docked YouTube Observatory
+// Production WebSocket Bridge (`/ws/vofi-live`) — Platform-Agnostic Capture
 // =========================================================================
 export interface GeminiLiveBrokerCallbacks {
-  getSource: (sourceId: string) => {
-    sourceId: string;
-    sourceUrl: string;
-    youtubeVideoId: string | null;
-    customName: string | null;
-    declaredInstrument: string | null;
-    declaredVenue: string | null;
-    preferredPlatformProfile: string;
-    researchApproved: boolean;
-    metadata: { title: string };
-  } | null;
+  ensureCaptureSession: (params: {
+    sessionId?: string;
+    targetLabel?: string;
+    capturePlatform?: VofiCapturePlatform;
+    surfaceType?: VofiCaptureSurfaceType;
+    declaredInstrument?: string | null;
+    declaredVenue?: string | null;
+    preferredPlatformProfile?: VofiPlatformProfileId | 'AUTO';
+  }) => ExternalCaptureSessionRecord;
+  getCaptureSession: (sessionId: string) => ExternalCaptureSessionRecord | null;
+  updateCaptureSessionTarget: (
+    sessionId: string,
+    patch: {
+      targetLabel: string;
+      capturePlatform?: VofiCapturePlatform;
+      surfaceType?: VofiCaptureSurfaceType;
+    },
+  ) => ExternalCaptureSessionRecord | null;
   updateLiveDiagnostics: (
-    sourceId: string,
+    sessionId: string,
     patch: {
       geminiLiveState?: VofiGeminiLiveConnectionState;
+      sessionState?: ExternalCaptureSessionRecord['state'];
       framesSentDelta?: number;
       framesDroppedDelta?: number;
       lastError?: string | null;
+      diagnosticCode?: VofiCaptureDiagnosticCode;
+      diagnosticMessage?: string;
       reconnectAttemptsDelta?: number;
       frameAcquiredAtIso?: string;
+      frameWidth?: number;
+      frameHeight?: number;
     },
-  ) => void;
+  ) => { resizedFrom: { width: number; height: number } | null };
   ingestGeminiLiveObservation: (params: {
-    sourceId: string;
-    sourceType?: VofiCaptureSurfaceType;
+    sessionId: string;
+    capturePlatform: VofiCapturePlatform;
+    surfaceType: VofiCaptureSurfaceType;
+    targetLabel: string;
+    captureMeta?: VofiCaptureMetadata;
     validated: ValidatedGeminiLivePayload;
     evidenceRef: VofiEvidenceReference;
     frameAcquisitionTimestampIso: string;
@@ -808,7 +953,7 @@ export interface GeminiLiveBrokerCallbacks {
 
 export function isOriginAllowedForWs(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
-  if (!origin) return true; // non-browser clients (e.g., server-side verification tests)
+  if (!origin) return true;
   try {
     const parsedOrigin = new URL(origin);
     const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
@@ -816,8 +961,6 @@ export function isOriginAllowedForWs(req: IncomingMessage): boolean {
     if (hostHeader && parsedOrigin.host.toLowerCase() === hostHeader.toLowerCase()) {
       return true;
     }
-    // Native GDF Electron desktop app serves frontend locally on loopback http://127.0.0.1:<port>
-    // while connecting to the cloud GDF backend over wss:// with a single-use authenticated ticket.
     const originHost = parsedOrigin.hostname.toLowerCase();
     if (
       parsedOrigin.protocol === 'http:' &&
@@ -841,7 +984,7 @@ export function attachGeminiLiveWebSocketServer(
   });
 
   wss.on('error', (err) => {
-    console.error('[GDF Gemini Live WS] Server error:', err?.message || err);
+    console.error('[GDF External Capture WS] Server error:', err?.message || err);
   });
 
   const rejectUpgrade = (socket: any, statusLine: string, body: string) => {
@@ -852,7 +995,7 @@ export function attachGeminiLiveWebSocketServer(
         );
       }
     } catch {
-      // Ignore write failure on already-closed client socket
+      // Ignore already-closed client socket
     } finally {
       try {
         socket?.destroy?.();
@@ -867,7 +1010,7 @@ export function attachGeminiLiveWebSocketServer(
       try {
         socket.destroy();
       } catch {
-        // Ignore abrupt client disconnect errors
+        // Ignore
       }
     });
 
@@ -883,7 +1026,7 @@ export function attachGeminiLiveWebSocketServer(
       return;
     }
 
-    if (pathname !== '/ws/vofi-live') {
+    if (pathname !== '/ws/vofi-live' && pathname !== '/ws/external-visual-live') {
       rejectUpgrade(socket, '404 Not Found', 'WebSocket endpoint not found');
       return;
     }
@@ -909,32 +1052,57 @@ export function attachGeminiLiveWebSocketServer(
   });
 
   wss.on('connection', (clientWs: WebSocket, _req: IncomingMessage, ticketInfo: GeminiLiveSessionTicket) => {
-    const sourceId = ticketInfo.sourceId;
-    const source = callbacks.getSource(sourceId);
+    const captureSession = callbacks.ensureCaptureSession({
+      sessionId: ticketInfo.sessionId,
+      targetLabel: ticketInfo.targetLabel,
+      capturePlatform: ticketInfo.capturePlatform,
+      surfaceType: ticketInfo.surfaceType,
+    });
+    const sessionId = captureSession.sessionId;
 
     const sendClient = (payload: Record<string, unknown>) => {
       if (clientWs.readyState === WebSocket.OPEN) {
         try {
           clientWs.send(JSON.stringify(payload));
         } catch {
-          // ignore closed socket send races
+          // ignore closed socket races
         }
       }
     };
 
-    if (!source) {
-      sendClient({ type: 'error', message: `VOFI source "${sourceId}" no longer exists.` });
-      clientWs.close(1008, 'Unknown sourceId');
-      return;
-    }
-
-    if (!isGeminiLiveConfigured()) {
-      callbacks.updateLiveDiagnostics(sourceId, {
-        geminiLiveState: 'ERROR',
-        lastError: 'GEMINI_API_KEY is not configured on the backend server.',
+    const sendDiagnostic = (
+      code: VofiCaptureDiagnosticCode,
+      message: string,
+      extra?: Record<string, unknown>,
+    ) => {
+      const diag = createDiagnosticEvent(code, message, sessionId, extra);
+      callbacks.updateLiveDiagnostics(sessionId, {
+        diagnosticCode: code,
+        diagnosticMessage: message,
+        lastError: message,
       });
       sendClient({
+        type: 'diagnostic',
+        code: diag.code,
+        message: diag.message,
+        timestampIso: diag.timestampIso,
+        sessionId,
+        ...(extra || {}),
+      });
+    };
+
+    if (!isGeminiLiveConfigured()) {
+      callbacks.updateLiveDiagnostics(sessionId, {
+        geminiLiveState: 'ERROR',
+        sessionState: 'ERROR',
+        diagnosticCode: 'GEMINI_ERROR',
+        diagnosticMessage: 'GEMINI_API_KEY is not configured on the backend server.',
+        lastError: 'GEMINI_API_KEY is not configured on the backend server.',
+      });
+      sendDiagnostic('GEMINI_ERROR', 'GEMINI_API_KEY is not configured on the backend server.');
+      sendClient({
         type: 'status',
+        sessionId,
         geminiConnectionState: 'ERROR',
         message: 'GEMINI_API_KEY is not configured on the backend server.',
       });
@@ -945,8 +1113,9 @@ export function attachGeminiLiveWebSocketServer(
     let liveSession: any = null;
     let isClosing = false;
     let capturePaused = false;
-    let latestSourceType: VofiCaptureSurfaceType =
-      source.youtubeVideoId ? 'YOUTUBE_LIVESTREAM_CAPTURE' : 'DESKTOP_SCREEN_CAPTURE';
+    let activePlatform: VofiCapturePlatform = captureSession.capturePlatform;
+    let activeSurface: VofiCaptureSurfaceType = captureSession.surfaceType;
+    let activeTargetLabel: string = captureSession.targetLabel;
     let geminiState: VofiGeminiLiveConnectionState = 'CONNECTING';
     let reconnectCount = 0;
     let lastFrameSentMs = 0;
@@ -957,18 +1126,31 @@ export function attachGeminiLiveWebSocketServer(
     let observationsQuarantined = 0;
     let pendingTranscriptBuffer = '';
     let latestEvidenceRef: VofiEvidenceReference | null = null;
+    let latestCaptureMeta: VofiCaptureMetadata | undefined;
     let latestFrameAcquiredAtIso: string = new Date().toISOString();
     let awaitingAnalysisResponse = false;
 
     const setGeminiState = (next: VofiGeminiLiveConnectionState, detail?: string) => {
       geminiState = next;
-      callbacks.updateLiveDiagnostics(sourceId, {
+      callbacks.updateLiveDiagnostics(sessionId, {
         geminiLiveState: next,
+        sessionState:
+          next === 'CONNECTED'
+            ? capturePaused
+              ? 'PAUSED'
+              : 'ACTIVE'
+            : next === 'ERROR'
+              ? 'ERROR'
+              : next === 'DISCONNECTED'
+                ? 'STOPPED'
+                : 'ACTIVE',
         ...(detail ? { lastError: next === 'ERROR' ? detail : null } : {}),
       });
       sendClient({
         type: 'status',
-        sourceId,
+        sessionId,
+        targetLabel: activeTargetLabel,
+        capturePlatform: activePlatform,
         geminiConnectionState: next,
         model: GEMINI_LIVE_MODEL,
         framesSent,
@@ -995,27 +1177,30 @@ export function attachGeminiLiveWebSocketServer(
 
     const connectGeminiLive = async () => {
       if (isClosing) return;
-      setGeminiState(reconnectCount > 0 ? 'RECONNECTING' : 'CONNECTING', 'Opening real-time Gemini Live API session...');
+      setGeminiState(
+        reconnectCount > 0 ? 'RECONNECTING' : 'CONNECTING',
+        'Opening real-time Gemini Live API session...',
+      );
       try {
         const ai = getLiveAiClient();
-        const latestSource = callbacks.getSource(sourceId) || source;
+        const latestSession = callbacks.getCaptureSession(sessionId) || captureSession;
         const session = await ai.live.connect({
           model: GEMINI_LIVE_MODEL,
           config: {
             responseModalities: [Modality.AUDIO],
             outputAudioTranscription: {},
             systemInstruction: buildGeminiLiveSystemInstruction({
-              sourceTitle: latestSource.customName || latestSource.metadata.title,
-              declaredInstrument: latestSource.declaredInstrument,
-              declaredVenue: latestSource.declaredVenue,
-              preferredPlatformProfile: latestSource.preferredPlatformProfile,
+              targetLabel: activeTargetLabel,
+              capturePlatform: activePlatform,
+              declaredInstrument: latestSession.declaredInstrument,
+              declaredVenue: latestSession.declaredVenue,
+              preferredPlatformProfile: latestSession.preferredPlatformProfile,
             }),
             tools: [{ functionDeclarations: [REPORT_VISUAL_OBSERVATION_TOOL] }],
           },
           callbacks: {
             onopen: () => {
-              // Wait until `await ai.live.connect(...)` resolves and assigns `liveSession`
-              // before advertising CONNECTED to the client so immediate frame sends never race.
+              // Wait until `await ai.live.connect(...)` resolves and assigns `liveSession`.
             },
             onmessage: (msg: any) => {
               if (isClosing) return;
@@ -1045,13 +1230,16 @@ export function attachGeminiLiveWebSocketServer(
                         mimeType: 'image/jpeg',
                         byteLength: 0,
                         capturedAtIso: latestFrameAcquiredAtIso,
-                        captureMethod: 'AUTHORIZED_BROWSER_SCREEN_CAPTURE',
-                        width: 0,
-                        height: 0,
+                        captureMethod: captureMethodForPlatform(activePlatform),
+                        width: latestCaptureMeta?.frameWidth || 0,
+                        height: latestCaptureMeta?.frameHeight || 0,
                       };
                       const savedObs = callbacks.ingestGeminiLiveObservation({
-                        sourceId,
-                        sourceType: latestSourceType,
+                        sessionId,
+                        capturePlatform: activePlatform,
+                        surfaceType: activeSurface,
+                        targetLabel: activeTargetLabel,
+                        captureMeta: latestCaptureMeta,
                         validated: validation.value,
                         evidenceRef,
                         frameAcquisitionTimestampIso: latestFrameAcquiredAtIso,
@@ -1062,7 +1250,7 @@ export function attachGeminiLiveWebSocketServer(
                       pendingTranscriptBuffer = '';
                       sendClient({
                         type: 'observation',
-                        sourceId,
+                        sessionId,
                         observation: savedObs,
                         framesSent,
                         framesDropped,
@@ -1078,27 +1266,29 @@ export function attachGeminiLiveWebSocketServer(
                               response: {
                                 accepted: true,
                                 observationId: savedObs.observationId,
+                                dataOriginTag: savedObs.dataOriginTag,
+                                reviewStatus: savedObs.reviewStatus,
                                 validationStatus: savedObs.validationStatus,
                               },
                             },
                           ],
                         });
                       } catch {
-                        // ignore tool response send error on teardown
+                        // ignore teardown race
                       }
                     } else {
                       observationsQuarantined += 1;
                       const failReasons = 'reasons' in validation ? validation.reasons : ['Validation failed'];
                       const rawSnippet = JSON.stringify(fc.args ?? {}).slice(0, 600);
                       const quarantined = callbacks.quarantineMalformedObservation({
-                        sourceId,
+                        sourceId: sessionId,
                         modelUsed: GEMINI_LIVE_MODEL,
                         rejectionReasons: failReasons,
                         rawSnippet,
                       });
                       sendClient({
                         type: 'quarantined',
-                        sourceId,
+                        sessionId,
                         quarantineId: quarantined.quarantineId,
                         rejectionReasons: quarantined.rejectionReasons,
                         observationsQuarantined,
@@ -1136,10 +1326,7 @@ export function attachGeminiLiveWebSocketServer(
                   }
                 }
               } catch (err: any) {
-                sendClient({
-                  type: 'error',
-                  message: `Error handling Gemini Live message: ${err?.message || String(err)}`,
-                });
+                sendDiagnostic('GEMINI_ERROR', `Error handling Gemini Live message: ${err?.message || String(err)}`);
               }
             },
             onerror: (err: any) => {
@@ -1149,6 +1336,7 @@ export function attachGeminiLiveWebSocketServer(
               const friendly = isRateLimit
                 ? `Gemini Live rate limit reached (${rawMsg}). Slow down frame cadence or retry shortly.`
                 : rawMsg;
+              sendDiagnostic(isRateLimit ? 'RATE_LIMITED' : 'GEMINI_ERROR', friendly);
               setGeminiState('ERROR', friendly);
             },
             onclose: (ev: any) => {
@@ -1159,7 +1347,7 @@ export function attachGeminiLiveWebSocketServer(
               if (reconnectCount < MAX_LIVE_RECONNECT_ATTEMPTS && clientWs.readyState === WebSocket.OPEN) {
                 reconnectCount += 1;
                 const delayMs = (isRateLimit ? 3000 : 1500) * Math.pow(2, reconnectCount - 1);
-                callbacks.updateLiveDiagnostics(sourceId, { reconnectAttemptsDelta: 1 });
+                callbacks.updateLiveDiagnostics(sessionId, { reconnectAttemptsDelta: 1 });
                 setGeminiState(
                   'RECONNECTING',
                   `Gemini Live closed (${reason}). Reconnecting attempt ${reconnectCount}/${MAX_LIVE_RECONNECT_ATTEMPTS} in ${Math.round(delayMs / 1000)}s...`,
@@ -1170,6 +1358,7 @@ export function attachGeminiLiveWebSocketServer(
                   }
                 }, delayMs);
               } else {
+                sendDiagnostic('GEMINI_ERROR', `Gemini Live session closed (${reason}).`);
                 setGeminiState('DISCONNECTED', `Gemini Live session closed (${reason}).`);
               }
             },
@@ -1186,12 +1375,11 @@ export function attachGeminiLiveWebSocketServer(
       } catch (err: any) {
         const rawMsg = err?.message || String(err);
         const isRateLimit = /429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(rawMsg);
-        setGeminiState(
-          'ERROR',
-          isRateLimit
-            ? `Gemini Live rate limit / quota exceeded: ${rawMsg}`
-            : `Failed to open Gemini Live session: ${rawMsg}`,
-        );
+        const msg = isRateLimit
+          ? `Gemini Live rate limit / quota exceeded: ${rawMsg}`
+          : `Failed to open Gemini Live session: ${rawMsg}`;
+        sendDiagnostic(isRateLimit ? 'RATE_LIMITED' : 'GEMINI_ERROR', msg);
+        setGeminiState('ERROR', msg);
       }
     };
 
@@ -1204,7 +1392,7 @@ export function attachGeminiLiveWebSocketServer(
         const text = typeof raw === 'string' ? raw : raw.toString('utf8');
         msg = JSON.parse(text);
       } catch {
-        sendClient({ type: 'error', message: 'Malformed JSON frame message received.' });
+        sendDiagnostic('INVALID_FRAME', 'Malformed JSON WebSocket message received.');
         return;
       }
 
@@ -1218,10 +1406,12 @@ export function attachGeminiLiveWebSocketServer(
 
       if (msg?.type === 'pause') {
         capturePaused = true;
+        callbacks.updateLiveDiagnostics(sessionId, { sessionState: 'PAUSED' });
         sendClient({
           type: 'pause_ack',
+          sessionId,
           paused: true,
-          message: 'Frame streaming paused by user. Gemini Live session idle until resumed.',
+          message: 'Frame streaming paused by user. Zero frames transmitted while paused.',
           timestampIso: new Date().toISOString(),
         });
         return;
@@ -1229,10 +1419,35 @@ export function attachGeminiLiveWebSocketServer(
 
       if (msg?.type === 'resume') {
         capturePaused = false;
+        callbacks.updateLiveDiagnostics(sessionId, { sessionState: 'ACTIVE' });
         sendClient({
           type: 'pause_ack',
+          sessionId,
           paused: false,
           message: 'Frame streaming resumed by user.',
+          timestampIso: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (msg?.type === 'target_changed') {
+        const nextLabel = String(msg.targetLabel || 'External Display / Window').trim().slice(0, 120);
+        if (msg.capturePlatform) activePlatform = normalizeCapturePlatform(msg.capturePlatform);
+        if (msg.displaySurface || msg.surfaceType) {
+          activeSurface = normalizeCaptureSurfaceType(msg.displaySurface || msg.surfaceType, activePlatform);
+        }
+        activeTargetLabel = nextLabel;
+        callbacks.updateCaptureSessionTarget(sessionId, {
+          targetLabel: activeTargetLabel,
+          capturePlatform: activePlatform,
+          surfaceType: activeSurface,
+        });
+        sendClient({
+          type: 'target_changed_ack',
+          sessionId,
+          targetLabel: activeTargetLabel,
+          capturePlatform: activePlatform,
+          surfaceType: activeSurface,
           timestampIso: new Date().toISOString(),
         });
         return;
@@ -1248,110 +1463,142 @@ export function attachGeminiLiveWebSocketServer(
           framesDropped += 1;
           sendClient({
             type: 'frame_dropped',
+            code: 'RATE_LIMITED',
             reason: 'Capture is paused by user.',
             framesSent,
             framesDropped,
           });
           return;
         }
-        if (typeof msg.displaySurface === 'string') {
-          const surf = msg.displaySurface.toLowerCase();
-          if (surf === 'browser') latestSourceType = 'BROWSER_TAB_CAPTURE';
-          else if (surf === 'window') latestSourceType = 'BROWSER_WINDOW_CAPTURE';
-          else if (surf === 'monitor') latestSourceType = 'FULL_SCREEN_CAPTURE';
-        } else if (
-          msg.sourceType === 'BROWSER_TAB_CAPTURE' ||
-          msg.sourceType === 'BROWSER_WINDOW_CAPTURE' ||
-          msg.sourceType === 'FULL_SCREEN_CAPTURE' ||
-          msg.sourceType === 'YOUTUBE_LIVESTREAM_CAPTURE' ||
-          msg.sourceType === 'DESKTOP_SCREEN_CAPTURE'
-        ) {
-          latestSourceType = msg.sourceType;
+
+        if (msg.capturePlatform) {
+          activePlatform = normalizeCapturePlatform(msg.capturePlatform);
+        }
+        if (msg.displaySurface || msg.surfaceType) {
+          activeSurface = normalizeCaptureSurfaceType(msg.displaySurface || msg.surfaceType, activePlatform);
+        }
+        if (typeof msg.targetLabel === 'string' && msg.targetLabel.trim()) {
+          activeTargetLabel = msg.targetLabel.trim().slice(0, 120);
         }
 
         const now = Date.now();
         // Enforce <= 1 FPS video rate limit per Gemini Live API rules
         if (!liveSession || geminiState !== 'CONNECTED' || now - lastFrameSentMs < GEMINI_LIVE_MIN_FRAME_INTERVAL_MS - 40) {
           framesDropped += 1;
-          callbacks.updateLiveDiagnostics(sourceId, { framesDroppedDelta: 1 });
-          sendClient({
-            type: 'frame_dropped',
-            reason: !liveSession || geminiState !== 'CONNECTED'
+          callbacks.updateLiveDiagnostics(sessionId, { framesDroppedDelta: 1 });
+          const reason =
+            !liveSession || geminiState !== 'CONNECTED'
               ? `Gemini Live session is ${geminiState}`
-              : 'Rate limited to <= 1 FPS per Gemini Live API guidelines',
-            framesSent,
-            framesDropped,
-          });
-          return;
-        }
-
-        const jpegBase64 = typeof msg.jpegBase64 === 'string' ? msg.jpegBase64.replace(/\s+/g, '') : '';
-        if (!jpegBase64 || jpegBase64.length < 120 || jpegBase64.length > 2_200_000) {
-          framesDropped += 1;
-          callbacks.updateLiveDiagnostics(sourceId, { framesDroppedDelta: 1 });
+              : 'Rate limited to <= 1 FPS per Gemini Live API guidelines';
           sendClient({
             type: 'frame_dropped',
-            reason: 'Invalid or oversized JPEG frame payload.',
+            code: !liveSession || geminiState !== 'CONNECTED' ? 'GEMINI_ERROR' : 'RATE_LIMITED',
+            reason,
             framesSent,
             framesDropped,
           });
           return;
         }
 
-        const frameAcquiredAtIso =
-          typeof msg.frameAcquiredAtIso === 'string' && !Number.isNaN(Date.parse(msg.frameAcquiredAtIso))
-            ? new Date(msg.frameAcquiredAtIso).toISOString()
-            : new Date(now).toISOString();
+        const frameCheck = validateRawJpegBase64Frame(msg.jpegBase64, msg.width, msg.height);
+        if ('reason' in frameCheck) {
+          framesDropped += 1;
+          callbacks.updateLiveDiagnostics(sessionId, {
+            framesDroppedDelta: 1,
+            diagnosticCode: frameCheck.code,
+            diagnosticMessage: frameCheck.reason,
+          });
+          sendDiagnostic(frameCheck.code, frameCheck.reason, { framesSent, framesDropped });
+          sendClient({
+            type: 'frame_dropped',
+            code: frameCheck.code,
+            reason: frameCheck.reason,
+            framesSent,
+            framesDropped,
+          });
+          return;
+        }
 
-        const width = Math.max(32, Math.min(3840, Math.round(Number(msg.width ?? 640)) || 640));
-        const height = Math.max(32, Math.min(2160, Math.round(Number(msg.height ?? 360)) || 360));
+        const capturedAtMs =
+          typeof msg.capturedAtMs === 'number' && Number.isFinite(msg.capturedAtMs) && msg.capturedAtMs > 0
+            ? msg.capturedAtMs
+            : typeof msg.frameAcquiredAtIso === 'string' && !Number.isNaN(Date.parse(msg.frameAcquiredAtIso))
+              ? Date.parse(msg.frameAcquiredAtIso)
+              : now;
+        const frameAcquiredAtIso = new Date(capturedAtMs).toISOString();
+        const frameSeq =
+          typeof msg.frameSeq === 'number' && Number.isFinite(msg.frameSeq) && msg.frameSeq > 0
+            ? Math.round(msg.frameSeq)
+            : framesSent + 1;
 
         try {
-          // Persist genuine frame evidence artifact for full cryptographic audit trail
-          const frameId = `vofi_live_frm_${now.toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-          const { evidenceRef } = youtubeVisualAcquisitionEngine.persistAuthorizedFrameEvidence({
-            sourceId,
+          const frameId = `ext_frm_${now.toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+          const captureMethod = captureMethodForPlatform(activePlatform);
+          const { evidenceRef } = externalVisualCaptureEngine.persistAuthorizedFrameEvidence({
+            sourceId: sessionId,
             frameId,
-            captureMethod: 'AUTHORIZED_BROWSER_SCREEN_CAPTURE',
+            captureMethod,
             capturedAtIso: frameAcquiredAtIso,
             features: {
-              width,
-              height,
+              width: frameCheck.width,
+              height: frameCheck.height,
               gridCols: 16,
               gridRows: 12,
-              evidenceImageDataUrl: `data:image/jpeg;base64,${jpegBase64}`,
+              evidenceImageDataUrl: `data:image/jpeg;base64,${frameCheck.jpegBase64}`,
             },
+          });
+
+          const { resizedFrom } = callbacks.updateLiveDiagnostics(sessionId, {
+            framesSentDelta: 1,
+            frameAcquiredAtIso,
+            frameWidth: frameCheck.width,
+            frameHeight: frameCheck.height,
           });
 
           latestEvidenceRef = evidenceRef;
           latestFrameAcquiredAtIso = frameAcquiredAtIso;
+          latestCaptureMeta = {
+            capturePlatform: activePlatform,
+            surfaceType: activeSurface,
+            targetLabel: activeTargetLabel,
+            frameWidth: frameCheck.width,
+            frameHeight: frameCheck.height,
+            frameSeq,
+            capturedAtMs,
+            capturedAtIso: frameAcquiredAtIso,
+            resizedFrom,
+          };
 
           // Stream real JPEG frame to Gemini Live API via official video input channel
           liveSession.sendRealtimeInput({
             video: {
-              data: jpegBase64,
+              data: frameCheck.jpegBase64,
               mimeType: 'image/jpeg',
             },
           });
 
           lastFrameSentMs = now;
           framesSent += 1;
-          callbacks.updateLiveDiagnostics(sourceId, {
-            framesSentDelta: 1,
-            frameAcquiredAtIso,
-          });
 
           sendClient({
             type: 'frame_ack',
+            sessionId,
             frameId,
+            frameSeq,
             evidenceId: evidenceRef.evidenceId,
             sha256Digest: evidenceRef.sha256Digest,
             frameAcquiredAtIso,
+            capturedAtMs,
+            ackAtIso: new Date().toISOString(),
+            width: frameCheck.width,
+            height: frameCheck.height,
+            resizedFrom,
+            targetLabel: activeTargetLabel,
+            capturePlatform: activePlatform,
             framesSent,
             framesDropped,
           });
 
-          // Trigger structured observation extraction at controlled cadence (never overlapping active turn)
           const minPromptIntervalMs = Math.max(2500, Math.min(30_000, Number(msg.analysisCadenceMs ?? 4000) || 4000));
           const shouldPrompt =
             Boolean(msg.promptNow) ||
@@ -1366,7 +1613,7 @@ export function attachGeminiLiveWebSocketServer(
                   role: 'user',
                   parts: [
                     {
-                      text: `Analyze the latest visible trading livestream frame acquired at ${frameAcquiredAtIso} (frame #${framesSent}). Call report_visual_market_observation with structured fields. Distinguish directly visible pixels, OCR numbers, cautious interpretation, and limitations.`,
+                      text: `Analyze the latest captured external screen frame from "${activeTargetLabel}" acquired at ${frameAcquiredAtIso} (${frameCheck.width}x${frameCheck.height}, frame #${framesSent}). Call report_visual_market_observation with structured fields, clearly separating direct visual pixels, OCR text/numbers, cautious interpretation, and limitations.`,
                     },
                   ],
                 },
@@ -1376,16 +1623,14 @@ export function attachGeminiLiveWebSocketServer(
           }
         } catch (err: any) {
           framesDropped += 1;
-          callbacks.updateLiveDiagnostics(sourceId, {
+          const errMsg = `Frame dispatch failed: ${err?.message || String(err)}`;
+          callbacks.updateLiveDiagnostics(sessionId, {
             framesDroppedDelta: 1,
-            lastError: err?.message || String(err),
+            diagnosticCode: 'GEMINI_ERROR',
+            diagnosticMessage: errMsg,
+            lastError: errMsg,
           });
-          sendClient({
-            type: 'error',
-            message: `Frame dispatch failed: ${err?.message || String(err)}`,
-            framesSent,
-            framesDropped,
-          });
+          sendDiagnostic('GEMINI_ERROR', errMsg, { framesSent, framesDropped });
         }
       }
     });
@@ -1393,13 +1638,21 @@ export function attachGeminiLiveWebSocketServer(
     clientWs.on('close', () => {
       isClosing = true;
       closeLiveSessionSafely();
-      callbacks.updateLiveDiagnostics(sourceId, { geminiLiveState: 'DISCONNECTED' });
+      callbacks.updateLiveDiagnostics(sessionId, {
+        geminiLiveState: 'DISCONNECTED',
+        sessionState: 'STOPPED',
+      });
     });
 
     clientWs.on('error', () => {
       isClosing = true;
       closeLiveSessionSafely();
-      callbacks.updateLiveDiagnostics(sourceId, { geminiLiveState: 'ERROR' });
+      callbacks.updateLiveDiagnostics(sessionId, {
+        geminiLiveState: 'ERROR',
+        sessionState: 'ERROR',
+        diagnosticCode: 'WEBSOCKET_DISCONNECT',
+        diagnosticMessage: 'Client WebSocket transport error.',
+      });
     });
   });
 

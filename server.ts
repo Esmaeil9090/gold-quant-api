@@ -65,6 +65,14 @@ const {
   triggerNonBlockingMultiTimeframeBootstrap,
 } = await import('./src/services/realDataWaterfall.js');
 const {
+  fetchFreeLiquidityFeedBundle,
+  loadRecordedCryptoGoldL2History,
+} = await import('./src/services/freeLiquidityDataFeed.js');
+const {
+  buildWorkstationVisualisationPayload,
+  evaluateGlrcSnapshot,
+} = await import('./src/engine/glrc/glrcOrchestrator.js');
+const {
   AdaptiveDPObserver,
   computeCointegrationBasis,
   computeOrthogonalMacroFactors,
@@ -75,6 +83,17 @@ const {
   runBtcForecastEngine,
   fetchVerifiedBtcDerivativesSeries,
 } = await import('./src/engine/btcEngineEntry.js');
+const {
+  fetchUnifiedAssetMarketBundle,
+  fetchVerifiedUs100Waterfall,
+} = await import('./src/services/multiAssetMarketService.js');
+const { evaluateMacroMultiDteForAsset } = await import('./src/engine/macroMultiDteEngine.js');
+const { evaluateAssetOpeningRangeBreakout } = await import('./src/engine/openingRangeBreakoutEngine.js');
+const {
+  evaluateHierarchicalMultiScaleSnapshot,
+  evaluateMultiAssetComparisonSnapshot,
+} = await import('./src/engine/hierarchicalMultiScaleEngine.js');
+const { normalizeSupportedChartAsset } = await import('./src/services/vofi/visualObservationPipeline.js');
 const {
   buildDiagnosisReport,
   buildHaltedDegradedForecastPayload,
@@ -168,11 +187,8 @@ const {
   vofiOrchestratorService,
 } = await import('./src/services/vofi/vofiOrchestratorService.js');
 const {
-  youtubeSourceDiscoveryEngine,
-} = await import('./src/services/vofi/youtubeSourceDiscoveryEngine.js');
-const {
-  youtubeVisualAcquisitionEngine,
-} = await import('./src/services/vofi/youtubeVisualAcquisitionEngine.js');
+  externalVisualCaptureEngine,
+} = await import('./src/services/vofi/externalVisualCapture.js');
 const {
   attachGeminiLiveWebSocketServer,
   GEMINI_LIVE_MODEL,
@@ -198,18 +214,16 @@ const BUILD_TIME = Date.now();
 
 app.use((req, res, next) => {
   const p = req.path;
-  if (p === '/' || p === '/index.html' || p === '/vofi-youtube-embed-diagnostic.html') {
+  if (p === '/' || p === '/index.html') {
     res.setHeader('Permissions-Policy', 'display-capture=(self)');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   }
   if (
     p === '/sw.js' ||
     p === '/index.html' ||
-    p === '/vofi-youtube-embed-diagnostic.html' ||
     p === '/js/gdfClientCore.js' ||
     p === '/js/gdfDesktopBridge.js' ||
-    p === '/js/vofiYouTubeObservatory.js' ||
-    p === '/js/vofiGeminiLiveDock.js' ||
+    p === '/js/externalVisualCaptureController.js' ||
     p === '/' ||
     p.startsWith('/api/') ||
     p.endsWith('.webmanifest') ||
@@ -990,6 +1004,17 @@ async function handleForecastRequest(req: Request, res: Response) {
       parallelUniverse,
       scientificCore: parallelUniverse.scientificCore,
       scientificScoreboard: parallelUniverse.scientificCore?.scientificScoreboard,
+      orbSnapshot: evaluateAssetOpeningRangeBreakout({
+        asset: activeAsset === 'BTC' ? 'BTC' : 'XAUUSD',
+        candles,
+        intervalStepSeconds,
+        windowMinutes: req.query.orbMinutes === '30' ? 30 : 15,
+        btcAnchorMode:
+          req.query.btcOrbAnchor === 'UTC_0000_DAILY_RESET'
+            ? 'UTC_0000_DAILY_RESET'
+            : 'NY_0930_ET_CONVENTIONAL',
+        atr: quantOut.atr,
+      }),
     };
 
     if (!simulateFailure && !fixtureReplay) {
@@ -1076,6 +1101,151 @@ app.get('/api/market-tickers', async (req: Request, res: Response) => {
 app.get('/api/gold-forecast', handleForecastRequest);
 app.get('/api/btc-forecast', handleForecastRequest);
 app.get('/api/forecast', handleForecastRequest);
+
+// Dedicated independent US100 (Nasdaq-100) primary chart forecast endpoint (free delayed ^NDX / NQ=F / QQQ)
+const us100Observer = new AdaptiveDPObserver();
+app.get('/api/us100-forecast', async (req: Request, res: Response) => {
+  const intervalQuery = (req.query.interval as string) || '15m';
+  const interval = VALID_INTERVALS[intervalQuery] ? intervalQuery : '15m';
+  const intervalStepSeconds = VALID_INTERVALS[interval];
+  const forceRefresh = req.query.forceRefresh === '1' || req.query.forceRefresh === 'true';
+  try {
+    const [us100, liveMacro, realNewsFeed] = await Promise.all([
+      fetchVerifiedUs100Waterfall(interval, forceRefresh),
+      fetchVerifiedMacroWaterfall({}),
+      fetchVerifiedMacroNews({}),
+    ]);
+
+    if (us100.systemState === 'HALTED_DEGRADED' || us100.candles.length === 0) {
+      return res.status(503).json({
+        status: 'HALTED_DEGRADED',
+        systemState: 'HALTED_DEGRADED',
+        isHalted: true,
+        isSynthetic: false,
+        asset: 'US100',
+        activeAsset: 'US100',
+        assetClass: 'US100',
+        instrumentIdentity: us100.instrumentIdentity,
+        activeProvider: us100.activeProvider,
+        activeSymbol: us100.activeSymbol,
+        haltReasonEn: us100.haltReasonEn || 'US100 free feeds unavailable; zero synthetic candles fabricated.',
+        timeframe: interval,
+        timeframeStepSeconds: intervalStepSeconds,
+        candles: [],
+      });
+    }
+
+    const candles = us100.candles;
+    const secondaryBenchForQuant = us100.secondaryBenchmark
+      ? {
+          provider: us100.secondaryBenchmark.provider,
+          symbol: us100.secondaryBenchmark.symbol,
+          candles: us100.secondaryBenchmark.candles,
+          crossVenueSpreadUsd: us100.secondaryBenchmark.spreadVsPrimary,
+          crossVenueZScore: 0,
+          isOutlierDislocation: Math.abs(us100.secondaryBenchmark.spreadPct) > 2.5,
+        }
+      : null;
+
+    const quantOut = evaluatePureQuantPipeline(
+      candles,
+      liveMacro,
+      secondaryBenchForQuant,
+      intervalStepSeconds,
+      us100Observer,
+      us100.systemState === 'OPERATIONAL_LIVE' ? 'LIVE_NOMINAL' : us100.systemState,
+      us100.activeTier as any,
+      undefined,
+    );
+
+    const orbSnapshot = evaluateAssetOpeningRangeBreakout({
+      asset: 'US100',
+      candles,
+      intervalStepSeconds,
+      windowMinutes: req.query.orbMinutes === '30' ? 30 : 15,
+      atr: quantOut.atr,
+    });
+
+    res.json({
+      status: 'SUCCESS',
+      snapshotId: us100.snapshotId,
+      snapshotTimestampIso: us100.snapshotTimestampIso,
+      systemState: us100.systemState,
+      isHalted: false,
+      isSynthetic: false,
+      isFixtureReplay: false,
+      instrumentIdentity: us100.instrumentIdentity,
+      asset: 'US100',
+      activeAsset: 'US100',
+      assetClass: 'US100',
+      engineId: 'GDF-US100',
+      activeTier: us100.activeTier,
+      activeProvider: us100.activeProvider,
+      activeSymbol: us100.activeSymbol,
+      delayClass: us100.delayClass,
+      delayDisclosure: us100.delayDisclosure,
+      secondaryBenchmark: us100.secondaryBenchmark
+        ? {
+            provider: us100.secondaryBenchmark.provider,
+            symbol: us100.secondaryBenchmark.symbol,
+            instrumentIdentity: us100.secondaryBenchmark.instrumentIdentity,
+            latestClose: us100.secondaryBenchmark.latestClose,
+            spreadVsPrimary: us100.secondaryBenchmark.spreadVsPrimary,
+            spreadPct: us100.secondaryBenchmark.spreadPct,
+          }
+        : null,
+      version: APP_VERSION,
+      buildTime: BUILD_TIME,
+      timestamp: Math.floor(Date.now() / 1000),
+      timeframe: interval,
+      timeframeStepSeconds: intervalStepSeconds,
+      currentPrice: quantOut.currentPrice,
+      equilibriumPrice: quantOut.equilibriumPrice,
+      atr: quantOut.atr,
+      atmosphericState: quantOut.atmosphericState,
+      barometerStatus: quantOut.barometerStatus,
+      macroYieldFeed: liveMacro,
+      multiTimeframeMatrix: quantOut.multiTimeframe.matrix,
+      multiTimeframeSummary: quantOut.multiTimeframe.confluenceSummary,
+      multiTimeframeConfluenceScore: quantOut.multiTimeframe.confluenceScore,
+      directionalPressure: quantOut.directionalPressure,
+      macroWindVector: quantOut.macroWindVector,
+      vpinTelemetry: quantOut.vpinTelemetry,
+      volumeClockTelemetry: quantOut.volumeClockTelemetry,
+      sweepDiscriminator: quantOut.sweepDiscriminator,
+      liquidityEngine: quantOut.liquidityEngine,
+      morseManifold: quantOut.morseManifold,
+      cointegrationBasis: quantOut.cointegrationBasis,
+      pcaMacroFactors: quantOut.pcaFactors,
+      observerTelemetry: quantOut.observerTelemetry,
+      garchVolatility: quantOut.garchVolatility,
+      isobars: quantOut.isobars,
+      flowField: quantOut.flowField,
+      ensemble: quantOut.ensemble,
+      macroNews: realNewsFeed.events,
+      macroNewsStatus: realNewsFeed,
+      candles,
+      orbSnapshot,
+      dataReliability: {
+        overallGrade: 'DELAYED_FREE_PUBLIC',
+        compositeScore: 84,
+        summaryEn: `${us100.activeSymbol} (${us100.instrumentIdentity}) free delayed public feed verified (${candles.length} bars).`,
+      },
+      productHonestyPolicy: {
+        defaultLiveDrift: 0,
+        directionalCallsEnabled: false,
+        accuracySource: 'PROSPECTIVE_LIVE_LEDGER_ONLY',
+        minRequiredLiveSamplePerCell: 197,
+      },
+    });
+  } catch (err: any) {
+    res.status(503).json({
+      status: 'ERROR',
+      asset: 'US100',
+      error: err?.message || 'Failed to evaluate US100 forecast.',
+    });
+  }
+});
 
 app.get('/api/btc-engine', async (req: Request, res: Response) => {
   const intervalQuery = (req.query.interval as string) || '15m';
@@ -2038,6 +2208,131 @@ app.get('/api/free-data/gold-quorum', async (req: Request, res: Response) => {
   }
 });
 
+// =========================================================================
+// Stage 4 & Stage 5: GLRC (Gold & Nasdaq Liquidity Reconstruction Core)
+// & 6-Layer Authoritative Workstation Common Data Contract
+// Read-only backend contracts — frontend must NEVER recalculate metrics.
+// =========================================================================
+const ALLOWED_GLRC_INTERVALS = new Set(['5m', '15m', '1h', '4h', '1d']);
+
+function normalizeGlrcAsset(raw: unknown): 'GOLD' | 'NASDAQ' {
+  const s = String(raw || 'GOLD').trim().toUpperCase();
+  if (s === 'NASDAQ' || s === 'NQ' || s === 'NQ=F' || s === 'NDX' || s === 'QQQ') {
+    return 'NASDAQ';
+  }
+  return 'GOLD';
+}
+
+function normalizeGlrcInterval(raw: unknown): string {
+  const s = String(raw || '15m').trim().toLowerCase();
+  return ALLOWED_GLRC_INTERVALS.has(s) ? s : '15m';
+}
+
+app.get('/api/glrc/snapshot', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const flags = getFeatureFlags();
+    const asset = normalizeGlrcAsset(req.query.asset);
+    const interval = normalizeGlrcInterval(req.query.interval);
+    const useReplay = req.query.replay === '1' || req.query.replay === 'true';
+    const simulateFailure = req.query.simulateFailure === '1' || req.query.simulateFailure === 'true';
+
+    if (!flags.ENABLE_GLRC_CORE) {
+      return res.json({
+        status: 'DISABLED_BY_FEATURE_FLAG',
+        featureFlag: 'ENABLE_GLRC_CORE',
+        asset,
+        interval,
+        timestampIso: new Date().toISOString(),
+      });
+    }
+
+    const feed = await fetchFreeLiquidityFeedBundle({
+      asset,
+      interval,
+      includeRecordedL2Fallback: true,
+      simulateProviderFailure: simulateFailure,
+    });
+    const l2Books =
+      useReplay && asset === 'GOLD'
+        ? loadRecordedCryptoGoldL2History(24)
+        : feed.l2ProxyBooks;
+
+    const snapshot = evaluateGlrcSnapshot({
+      asset: feed.asset,
+      symbol: feed.symbol,
+      interval: feed.interval,
+      bars: feed.bars,
+      l2ProxyBooks: l2Books,
+      spotBbo: feed.spotBbo,
+      cmeL2Disclaimer: feed.cmeL2Disclaimer,
+      staleDataDetected: feed.staleDataDetected,
+      missingMessagesCount: feed.missingMessagesCount,
+      lastBarAgeSeconds: feed.lastBarAgeSeconds,
+      haltReason: feed.haltReason,
+      forceHalted: feed.status === 'HALTED_DEGRADED',
+    });
+
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      policy: FREE_ONLY_DATA_POLICY,
+      snapshot,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'HALTED_DEGRADED',
+      error: err?.message || 'Failed to compute GLRC snapshot.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
+});
+
+app.get('/api/workstation/contract', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const asset = normalizeGlrcAsset(req.query.asset);
+    const interval = normalizeGlrcInterval(req.query.interval);
+    const useReplay = req.query.replay === '1' || req.query.replay === 'true';
+    const simulateFailure = req.query.simulateFailure === '1' || req.query.simulateFailure === 'true';
+
+    const feed = await fetchFreeLiquidityFeedBundle({
+      asset,
+      interval,
+      includeRecordedL2Fallback: true,
+      simulateProviderFailure: simulateFailure,
+    });
+    if (useReplay && asset === 'GOLD') {
+      const recorded = loadRecordedCryptoGoldL2History(24);
+      if (recorded.length > 0) {
+        feed.l2ProxyBooks = recorded;
+      }
+    }
+
+    const payload = buildWorkstationVisualisationPayload({
+      feed,
+      scientificSummary: null,
+      optionsAvailable: true,
+      newsAvailable: true,
+    });
+
+    res.json({
+      status: 'SUCCESS',
+      version: APP_VERSION,
+      policy: FREE_ONLY_DATA_POLICY,
+      contract: payload,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'HALTED_DEGRADED',
+      error: err?.message || 'Failed to build 6-layer Workstation Common Data Contract.',
+      timestampIso: new Date().toISOString(),
+    });
+  }
+});
+
 app.get('/api/free-data/options-health', async (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -2089,7 +2384,8 @@ app.get('/api/free-data/options-health', async (req: Request, res: Response) => 
 });
 
 // =========================================================================
-// GDF VOFI — YouTube Visual Market Intelligence (YouTube-First Observatory)
+// GDF VOFI — Platform-Agnostic External Visual Capture & Pending Review
+// (Zero YouTube Intelligence · Zero Compulsory Source Registration)
 // =========================================================================
 app.get('/api/vofi/snapshot', (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -2100,272 +2396,53 @@ app.get('/api/vofi/snapshot', (_req: Request, res: Response) => {
   });
 });
 
-app.get('/api/vofi/search', async (req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  try {
-    const q = typeof req.query?.q === 'string' ? req.query.q : '';
-    const liveOnly = req.query?.liveOnly !== 'false';
-    const maxResults = req.query?.maxResults ? Number(req.query.maxResults) : 8;
-    const result = await youtubeSourceDiscoveryEngine.searchPublicYouTubeStreams(q, {
-      liveOnly,
-      maxResults,
-    });
-    res.json({
-      status: 'SUCCESS',
-      search: result,
-    });
-  } catch (err: any) {
-    res.status(500).json({
-      status: 'ERROR',
-      error: err?.message || 'YouTube discovery search failed.',
-    });
-  }
-});
-
 app.post(
-  '/api/vofi/sources/register',
-  requireOperatorMutationAuth('/api/vofi/sources/register'),
-  async (req: Request, res: Response) => {
+  '/api/vofi/capture/sessions',
+  requireOperatorMutationAuth('/api/vofi/capture/sessions'),
+  (req: Request, res: Response) => {
     try {
       const body = req.body ?? {};
-      const source = await vofiOrchestratorService.registerSource({
-        input: String(body.input ?? ''),
-        customName: typeof body.customName === 'string' ? body.customName : null,
-        sourceKindOverride:
-          body.sourceKindOverride === 'USER_UPLOADED_VIDEO' ? 'USER_UPLOADED_VIDEO' : undefined,
-        collectionName: typeof body.collectionName === 'string' ? body.collectionName : undefined,
-        priority: body.priority !== undefined ? Number(body.priority) : undefined,
-        declaredInstrument:
-          typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
+      const session = vofiOrchestratorService.ensureExternalCaptureSession({
+        sessionId: typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : undefined,
+        targetLabel: typeof body.targetLabel === 'string' ? body.targetLabel : undefined,
+        capturePlatform: typeof body.capturePlatform === 'string' ? (body.capturePlatform as any) : undefined,
+        surfaceType: typeof body.surfaceType === 'string' ? (body.surfaceType as any) : undefined,
+        declaredInstrument: typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
         declaredVenue: typeof body.declaredVenue === 'string' ? body.declaredVenue : null,
         preferredPlatformProfile:
           typeof body.preferredPlatformProfile === 'string'
             ? (body.preferredPlatformProfile as any)
             : 'AUTO',
-        userSuppliedTitle:
-          typeof body.userSuppliedTitle === 'string' ? body.userSuppliedTitle : null,
-        durationSec: body.durationSec !== undefined ? Number(body.durationSec) : null,
-        samplingIntervalMs:
-          body.samplingIntervalMs !== undefined ? Number(body.samplingIntervalMs) : undefined,
-        selectedForMonitoring:
-          typeof body.selectedForMonitoring === 'boolean' ? body.selectedForMonitoring : undefined,
-        skipNetworkMetadata: body.skipNetworkMetadata === true,
       });
       res.status(201).json({
         status: 'SUCCESS',
-        source,
+        session,
         snapshot: vofiOrchestratorService.getObservatorySnapshot(),
       });
     } catch (err: any) {
       res.status(400).json({
         status: 'ERROR',
-        error: err?.message || 'Failed to register YouTube source.',
-      });
-    }
-  },
-);
-
-app.patch(
-  '/api/vofi/sources/:sourceId',
-  requireOperatorMutationAuth('/api/vofi/sources/:sourceId'),
-  (req: Request, res: Response) => {
-    try {
-      const sourceId = String(req.params.sourceId ?? '').trim();
-      const body = req.body ?? {};
-      const source = vofiOrchestratorService.updateSourceSettings(sourceId, {
-        customName: body.customName !== undefined ? (typeof body.customName === 'string' ? body.customName : null) : undefined,
-        enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
-        selectedForMonitoring:
-          typeof body.selectedForMonitoring === 'boolean' ? body.selectedForMonitoring : undefined,
-        declaredInstrument:
-          body.declaredInstrument !== undefined
-            ? typeof body.declaredInstrument === 'string'
-              ? body.declaredInstrument
-              : null
-            : undefined,
-        declaredVenue:
-          body.declaredVenue !== undefined
-            ? typeof body.declaredVenue === 'string'
-              ? body.declaredVenue
-              : null
-            : undefined,
-        preferredPlatformProfile:
-          typeof body.preferredPlatformProfile === 'string'
-            ? (body.preferredPlatformProfile as any)
-            : undefined,
-        samplingIntervalMs:
-          body.samplingIntervalMs !== undefined ? Number(body.samplingIntervalMs) : undefined,
-        priority: body.priority !== undefined ? Number(body.priority) : undefined,
-        collectionName: typeof body.collectionName === 'string' ? body.collectionName : undefined,
-      });
-      res.json({
-        status: 'SUCCESS',
-        source,
-        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to update source settings.',
-      });
-    }
-  },
-);
-
-app.post(
-  '/api/vofi/sources/:sourceId/refresh-status',
-  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/refresh-status'),
-  async (req: Request, res: Response) => {
-    try {
-      const sourceId = String(req.params.sourceId ?? '').trim();
-      const source = await vofiOrchestratorService.refreshSourceStatus(sourceId);
-      res.json({
-        status: 'SUCCESS',
-        source,
-        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to refresh YouTube source live status.',
-      });
-    }
-  },
-);
-
-app.post(
-  '/api/vofi/sources/:sourceId/approve',
-  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/approve'),
-  (req: Request, res: Response) => {
-    try {
-      const sourceId = String(req.params.sourceId ?? '').trim();
-      const decision = req.body?.decision === 'REJECTED' ? 'REJECTED' : 'APPROVED';
-      const operatorName =
-        typeof req.body?.operatorName === 'string' ? req.body.operatorName : 'gdf_operator';
-      const source = vofiOrchestratorService.approveSource(sourceId, decision, operatorName, {
-        declaredInstrument:
-          req.body?.declaredInstrument !== undefined ? req.body.declaredInstrument : undefined,
-        declaredVenue: req.body?.declaredVenue !== undefined ? req.body.declaredVenue : undefined,
-      });
-      res.json({
-        status: 'SUCCESS',
-        source,
-        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to update source approval.',
-      });
-    }
-  },
-);
-
-app.post(
-  '/api/vofi/sources/:sourceId/control',
-  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/control'),
-  (req: Request, res: Response) => {
-    try {
-      const sourceId = String(req.params.sourceId ?? '').trim();
-      const allowedActions = new Set([
-        'START',
-        'PAUSE',
-        'STOP',
-        'RECONNECT',
-        'ISOLATE_ERROR',
-        'SET_PRIORITY',
-        'SET_COLLECTION',
-        'SET_PROFILE',
-      ]);
-      const action = String(req.body?.action ?? '').toUpperCase();
-      if (!allowedActions.has(action)) {
-        return res.status(400).json({
-          status: 'ERROR',
-          error: `Unsupported control action "${action}".`,
-        });
-      }
-      const source = vofiOrchestratorService.controlSource(sourceId, action as any, {
-        errorMessage: typeof req.body?.errorMessage === 'string' ? req.body.errorMessage : undefined,
-        priority: req.body?.priority !== undefined ? Number(req.body.priority) : undefined,
-        collectionName:
-          typeof req.body?.collectionName === 'string' ? req.body.collectionName : undefined,
-        preferredPlatformProfile:
-          typeof req.body?.preferredPlatformProfile === 'string'
-            ? (req.body.preferredPlatformProfile as any)
-            : undefined,
-      });
-      res.json({
-        status: 'SUCCESS',
-        source,
-        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to apply source control action.',
-      });
-    }
-  },
-);
-
-app.post(
-  '/api/vofi/sources/:sourceId/player-state',
-  requireOperatorMutationAuth('/api/vofi/sources/:sourceId/player-state'),
-  (req: Request, res: Response) => {
-    try {
-      const sourceId = String(req.params.sourceId ?? '').trim();
-      const allowedStatus = new Set([
-        'UNLOADED',
-        'READY',
-        'PLAYING',
-        'PAUSED',
-        'BUFFERING',
-        'ENDED',
-        'ERROR',
-      ]);
-      const playerStatus = String(req.body?.playerStatus ?? 'READY').toUpperCase();
-      if (!allowedStatus.has(playerStatus)) {
-        return res.status(400).json({
-          status: 'ERROR',
-          error: `Invalid playerStatus "${playerStatus}".`,
-        });
-      }
-      const source = vofiOrchestratorService.updatePlayerState(sourceId, {
-        playerStatus: playerStatus as any,
-        playbackPositionSec:
-          req.body?.playbackPositionSec !== undefined ? Number(req.body.playbackPositionSec) : null,
-        lastPlayerError:
-          typeof req.body?.lastPlayerError === 'string' ? req.body.lastPlayerError : null,
-      });
-      res.json({
-        status: 'SUCCESS',
-        source,
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to update YouTube player state.',
+        error: err?.message || 'Failed to create or attach external visual capture session.',
       });
     }
   },
 );
 
 app.delete(
-  '/api/vofi/sources/:sourceId',
-  requireOperatorMutationAuth('/api/vofi/sources/:sourceId'),
+  '/api/vofi/capture/sessions/:sessionId',
+  requireOperatorMutationAuth('/api/vofi/capture/sessions/:sessionId'),
   (req: Request, res: Response) => {
-    const sourceId = String(req.params.sourceId ?? '').trim();
-    const deleted = vofiOrchestratorService.deleteSource(sourceId);
+    const sessionId = String(req.params.sessionId ?? '').trim();
+    const deleted = vofiOrchestratorService.deleteCaptureSession(sessionId);
     if (!deleted) {
       return res.status(404).json({
         status: 'NOT_FOUND',
-        error: `VOFI source "${sourceId}" not found.`,
+        error: `External visual capture session "${sessionId}" not found.`,
       });
     }
     res.json({
       status: 'SUCCESS',
-      deletedSourceId: sourceId,
+      deletedSessionId: sessionId,
       snapshot: vofiOrchestratorService.getObservatorySnapshot(),
     });
   },
@@ -2378,16 +2455,17 @@ app.post(
     try {
       const body = req.body ?? {};
       const result = await vofiOrchestratorService.ingestAuthorizedFrame({
-        sourceId: String(body.sourceId ?? ''),
         sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
-        captureMethod: String(body.captureMethod ?? 'NONE_PLAYBACK_ONLY') as any,
+        targetLabel: typeof body.targetLabel === 'string' ? body.targetLabel : undefined,
+        capturePlatform: typeof body.capturePlatform === 'string' ? (body.capturePlatform as any) : undefined,
+        captureMethod: typeof body.captureMethod === 'string' ? (body.captureMethod as any) : undefined,
+        declaredInstrument: typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
+        declaredVenue: typeof body.declaredVenue === 'string' ? body.declaredVenue : null,
+        preferredPlatformProfile:
+          typeof body.preferredPlatformProfile === 'string'
+            ? (body.preferredPlatformProfile as any)
+            : 'AUTO',
         capturedAtIso: typeof body.capturedAtIso === 'string' ? body.capturedAtIso : undefined,
-        videoPlaybackPositionSec:
-          body.videoPlaybackPositionSec !== undefined
-            ? Number(body.videoPlaybackPositionSec)
-            : null,
-        estimatedVideoDelaySec:
-          body.estimatedVideoDelaySec !== undefined ? Number(body.estimatedVideoDelaySec) : null,
         enableVisionOcr: body.enableVisionOcr === true,
         modelVersion: typeof body.modelVersion === 'string' ? body.modelVersion : undefined,
         features: body.features ?? {},
@@ -2399,7 +2477,7 @@ app.post(
     } catch (err: any) {
       res.status(400).json({
         status: 'ERROR',
-        error: err?.message || 'Authorized frame ingestion failed.',
+        error: err?.message || 'Authorized external frame ingestion failed.',
       });
     }
   },
@@ -2407,7 +2485,7 @@ app.post(
 
 app.get('/api/vofi/evidence/:storedFileName', (req: Request, res: Response) => {
   const storedFileName = String(req.params.storedFileName ?? '');
-  const resolved = youtubeVisualAcquisitionEngine.resolveStoredEvidenceFile(storedFileName);
+  const resolved = externalVisualCaptureEngine.resolveStoredEvidenceFile(storedFileName);
   if (!resolved) {
     return res.status(404).json({
       status: 'NOT_FOUND',
@@ -2418,70 +2496,6 @@ app.get('/api/vofi/evidence/:storedFileName', (req: Request, res: Response) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(resolved.absolutePath);
 });
-
-app.post(
-  '/api/vofi/historical/sessions',
-  requireOperatorMutationAuth('/api/vofi/historical/sessions'),
-  (req: Request, res: Response) => {
-    try {
-      const body = req.body ?? {};
-      const session = vofiOrchestratorService.createHistoricalSession({
-        sourceId: String(body.sourceId ?? ''),
-        title: typeof body.title === 'string' ? body.title : undefined,
-        captureMethod: typeof body.captureMethod === 'string' ? (body.captureMethod as any) : undefined,
-        durationSec: body.durationSec !== undefined ? Number(body.durationSec) : null,
-      });
-      res.status(201).json({
-        status: 'SUCCESS',
-        session,
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to create historical recording session.',
-      });
-    }
-  },
-);
-
-app.get('/api/vofi/historical/sessions/:sessionId', (req: Request, res: Response) => {
-  const sessionId = String(req.params.sessionId ?? '').trim();
-  const detail = vofiOrchestratorService.getHistoricalSession(sessionId);
-  if (!detail) {
-    return res.status(404).json({
-      status: 'NOT_FOUND',
-      error: `Historical session "${sessionId}" not found.`,
-    });
-  }
-  res.json({
-    status: 'SUCCESS',
-    ...detail,
-  });
-});
-
-app.post(
-  '/api/vofi/historical/sessions/:sessionId/reprocess',
-  requireOperatorMutationAuth('/api/vofi/historical/sessions/:sessionId/reprocess'),
-  async (req: Request, res: Response) => {
-    try {
-      const sessionId = String(req.params.sessionId ?? '').trim();
-      const targetModelVersion =
-        typeof req.body?.targetModelVersion === 'string' ? req.body.targetModelVersion : undefined;
-      const result = await vofiOrchestratorService.reprocessHistoricalSession(sessionId, {
-        targetModelVersion,
-      });
-      res.json({
-        status: 'SUCCESS',
-        result,
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to reprocess historical session.',
-      });
-    }
-  },
-);
 
 app.get('/api/vofi/scientific-research', (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -2508,30 +2522,47 @@ app.post(
   requireOperatorMutationAuth('/api/vofi/live/session-token'),
   (req: Request, res: Response) => {
     try {
-      const sourceId = String(req.body?.sourceId ?? '').trim();
-      const source = vofiOrchestratorService.getSource(sourceId);
-      if (!source) {
-        return res.status(404).json({
-          status: 'NOT_FOUND',
-          error: `VOFI source "${sourceId}" not found.`,
-        });
-      }
       if (!isGeminiLiveConfigured()) {
         return res.status(503).json({
           status: 'ERROR',
+          errorCode: 'GEMINI_ERROR',
           error: 'GEMINI_API_KEY is not configured on the backend server.',
         });
       }
+      const body = req.body ?? {};
+      const requestedId = String(body.sessionId ?? body.sourceId ?? '').trim() || undefined;
+      const captureSession = vofiOrchestratorService.ensureExternalCaptureSession({
+        sessionId: requestedId,
+        targetLabel: typeof body.targetLabel === 'string' ? body.targetLabel : undefined,
+        capturePlatform: typeof body.capturePlatform === 'string' ? (body.capturePlatform as any) : undefined,
+        surfaceType: typeof body.surfaceType === 'string' ? (body.surfaceType as any) : undefined,
+        declaredInstrument: typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
+        declaredVenue: typeof body.declaredVenue === 'string' ? body.declaredVenue : null,
+        preferredPlatformProfile:
+          typeof body.preferredPlatformProfile === 'string'
+            ? (body.preferredPlatformProfile as any)
+            : 'AUTO',
+      });
       const actor = String((req as any).gdfOperatorIdentity || 'gdf_operator');
-      const minted = issueLiveSessionTicket({ sourceId: source.sourceId, actor });
+      const minted = issueLiveSessionTicket({
+        sessionId: captureSession.sessionId,
+        targetLabel: captureSession.targetLabel,
+        capturePlatform: captureSession.capturePlatform,
+        surfaceType: captureSession.surfaceType,
+        actor,
+      });
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       return res.json({
         status: 'SUCCESS',
         ticket: minted.ticket,
-        sourceId: minted.sourceId,
+        sessionId: minted.sessionId,
+        targetLabel: minted.targetLabel,
+        capturePlatform: minted.capturePlatform,
+        surfaceType: minted.surfaceType,
         wsPath: '/ws/vofi-live',
         model: GEMINI_LIVE_MODEL,
+        dataOriginTag: 'USER_PROVIDED_EXTERNAL_DATA',
         issuedAtIso: minted.issuedAtIso,
         expiresAtMs: minted.expiresAtMs,
       });
@@ -2553,17 +2584,41 @@ app.get('/api/vofi/desktop-capabilities', (req: Request, res: Response) => {
   const originUrl = host ? `${isHttps ? 'https' : 'http'}://${host}` : null;
   res.json({
     status: 'SUCCESS',
+    externalVisualCapture: {
+      youtubeIntelligenceRemoved: true,
+      compulsorySourceRegistrationRequired: false,
+      dataOriginTag: 'USER_PROVIDED_EXTERNAL_DATA',
+      manualApprovalGateRequired: true,
+      httpsDetected: isHttps,
+      originUrl,
+      permissionsPolicyHeader: 'display-capture=(self)',
+      platforms: {
+        windowsDesktopElectron: {
+          supported: true,
+          mechanism: 'Electron desktopCapturer + pendingCaptureSelection + setDisplayMediaRequestHandler',
+          supportsWindowsAndMonitors: true,
+        },
+        desktopBrowser: {
+          supported: true,
+          mechanism: 'navigator.mediaDevices.getDisplayMedia (Chrome, Edge, Firefox)',
+          supportsWindowsAndMonitors: true,
+        },
+        androidNative: {
+          supportedViaNativeBridge: true,
+          mechanism: 'Android MediaProjection foreground service bridged to window.GdfAndroidMediaProjection',
+          mobileBrowserLimitation:
+            'Standard mobile browsers do not expose getDisplayMedia; Android live capture requires the native GdfAndroidMediaProjection WebView bridge (otherwise returns ANDROID_BRIDGE_UNAVAILABLE honestly).',
+        },
+      },
+      geminiLiveConfigured: isGeminiLiveConfigured(),
+      geminiLiveModel: GEMINI_LIVE_MODEL,
+      wsPath: '/ws/vofi-live',
+    },
+    // Backwards-compatible shape for desktop Settings connectivity probe
     desktopWebApp: {
       httpsDetected: isHttps,
       originUrl,
       permissionsPolicyHeader: 'display-capture=(self)',
-      supportedDesktopBrowsers: [
-        { name: 'Google Chrome (Desktop)', screenCaptureSupported: true, tabWindowScreen: true },
-        { name: 'Microsoft Edge (Desktop)', screenCaptureSupported: true, tabWindowScreen: true },
-        { name: 'Mozilla Firefox (Desktop)', screenCaptureSupported: true, tabWindowScreen: true },
-      ],
-      mobilePolicyNote:
-        'Mobile Chrome (Android) and iOS Safari do not expose navigator.mediaDevices.getDisplayMedia(). Mobile remains accessible for monitoring, charts, and Authorized Screenshot/Recording Upload; live screen capture requires Desktop Chrome, Edge, or Firefox.',
       geminiLiveConfigured: isGeminiLiveConfigured(),
       geminiLiveModel: GEMINI_LIVE_MODEL,
       wsPath: '/ws/vofi-live',
@@ -2571,160 +2626,12 @@ app.get('/api/vofi/desktop-capabilities', (req: Request, res: Response) => {
   });
 });
 
-app.get('/api/vofi/youtube/embed-diagnostics', async (req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-
-  const rawVideoId = String(req.query.videoId || '').trim();
-  if (!/^[a-zA-Z0-9_-]{11}$/.test(rawVideoId)) {
-    return res.status(400).json({
-      status: 'ERROR',
-      error: 'Query parameter "videoId" must be a valid 11-character YouTube video ID.',
-    });
-  }
-
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
-  const isHttps = Boolean(req.secure || forwardedProto.includes('https'));
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-  const originUrl = host ? `${isHttps ? 'https' : 'http'}://${host}` : null;
-
-  const standardEmbedUrl = `https://www.youtube.com/embed/${rawVideoId}?enablejsapi=1&rel=0&modestbranding=1&playsinline=1`;
-  const nocookieEmbedUrl = `https://www.youtube-nocookie.com/embed/${rawVideoId}?enablejsapi=1&rel=0&modestbranding=1&playsinline=1`;
-  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${rawVideoId}`)}&format=json`;
-
-  const probeHead = async (url: string) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    try {
-      const r = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: controller.signal });
-      return {
-        reachable: true,
-        httpStatus: r.status,
-        xFrameOptions: r.headers.get('x-frame-options'),
-        csp: r.headers.get('content-security-policy'),
-        vary: r.headers.get('vary'),
-        hasSetCookie: Boolean(r.headers.get('set-cookie')),
-      };
-    } catch (err: any) {
-      return {
-        reachable: false,
-        httpStatus: 0,
-        error: err?.message || 'Probe failed',
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
-  const probeOembed = async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    try {
-      const r = await fetch(oembedUrl, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (!r.ok) {
-        return {
-          embeddableByOembed: false,
-          httpStatus: r.status,
-          note:
-            r.status === 401 || r.status === 403
-              ? 'YouTube oEmbed rejected embedding for this video (channel disabled embeds or restricted video).'
-              : `YouTube oEmbed returned HTTP ${r.status}.`,
-        };
-      }
-      const data: any = await r.json();
-      return {
-        embeddableByOembed: true,
-        httpStatus: r.status,
-        title: typeof data?.title === 'string' ? data.title : null,
-        authorName: typeof data?.author_name === 'string' ? data.author_name : null,
-      };
-    } catch (err: any) {
-      return {
-        embeddableByOembed: null,
-        httpStatus: 0,
-        error: err?.message || 'oEmbed probe failed',
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
-  const [oembed, standardProbe, nocookieProbe] = await Promise.all([
-    probeOembed(),
-    probeHead(standardEmbedUrl),
-    probeHead(nocookieEmbedUrl),
-  ]);
-
-  return res.json({
-    status: 'SUCCESS',
-    videoId: rawVideoId,
-    gdfOrigin: originUrl,
-    gdfReferrerPolicy: 'strict-origin-when-cross-origin',
-    recommendedMode: 'standard',
-    explanation:
-      'Standard youtube.com/embed shares the user’s browser youtube.com session context, whereas youtube-nocookie.com/embed is an isolated cookie-less origin that frequently triggers YouTube anti-bot "Sign in to confirm you’re not a bot" prompts even when signed in on youtube.com.',
-    oembed,
-    standardPlayer: {
-      host: 'https://www.youtube.com',
-      embedUrl: standardEmbedUrl,
-      probe: standardProbe,
-    },
-    privacyEnhancedPlayer: {
-      host: 'https://www.youtube-nocookie.com',
-      embedUrl: nocookieEmbedUrl,
-      probe: nocookieProbe,
-    },
-  });
-});
-
-app.post(
-  '/api/vofi/sources/register-screen-capture',
-  requireOperatorMutationAuth('/api/vofi/sources/register-screen-capture'),
-  (req: Request, res: Response) => {
-    try {
-      const body = req.body ?? {};
-      const allowedSurfaces = new Set(['browser', 'window', 'monitor', 'unknown']);
-      const rawSurface = String(body.displaySurface || 'browser').toLowerCase().trim();
-      const displaySurface = (
-        allowedSurfaces.has(rawSurface) ? rawSurface : 'unknown'
-      ) as 'browser' | 'window' | 'monitor' | 'unknown';
-      const actor = String((req as any).gdfOperatorIdentity || 'desktop_operator');
-      const source = vofiOrchestratorService.registerDesktopScreenCaptureSource({
-        customName: typeof body.customName === 'string' ? body.customName : null,
-        displaySurface,
-        declaredInstrument: typeof body.declaredInstrument === 'string' ? body.declaredInstrument : null,
-        declaredVenue: typeof body.declaredVenue === 'string' ? body.declaredVenue : null,
-        preferredPlatformProfile:
-          typeof body.preferredPlatformProfile === 'string'
-            ? (body.preferredPlatformProfile as any)
-            : 'AUTO',
-        samplingIntervalMs:
-          body.samplingIntervalMs !== undefined ? Number(body.samplingIntervalMs) : undefined,
-        actor,
-      });
-      res.status(201).json({
-        status: 'SUCCESS',
-        source,
-        snapshot: vofiOrchestratorService.getObservatorySnapshot(),
-      });
-    } catch (err: any) {
-      res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to register desktop screen capture source.',
-      });
-    }
-  },
-);
-
 app.get('/api/vofi/pending-observations', (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.json({
     status: 'SUCCESS',
+    dataOriginTag: 'USER_PROVIDED_EXTERNAL_DATA',
     pendingObservations: vofiOrchestratorService.getPendingGeminiLiveObservations(),
   });
 });
@@ -2734,6 +2641,7 @@ app.get('/api/vofi/ingestion-gateway', (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.json({
     status: 'SUCCESS',
+    dataOriginTag: 'USER_PROVIDED_EXTERNAL_DATA',
     gdfVisualIngestionGateway: vofiOrchestratorService.buildGdfVisualIngestionGatewaySnapshot(),
   });
 });
@@ -2755,13 +2663,11 @@ app.post(
         req.body?.actor || (req as any).gdfOperatorIdentity || 'gdf_operator',
       );
       const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
-      const approveSourceIfNeeded = Boolean(req.body?.approveSourceIfNeeded);
       const result = vofiOrchestratorService.reviewGeminiLiveObservation({
         observationId,
         decision: rawDecision,
         actor,
         reason,
-        approveSourceIfNeeded,
       });
       return res.json({
         status: 'SUCCESS',
@@ -2777,44 +2683,161 @@ app.post(
   },
 );
 
+const handleSessionResearchApproval = (req: Request, res: Response) => {
+  try {
+    const sessionId = String(req.params.sessionId ?? req.params.sourceId ?? '').trim();
+    if (typeof req.body?.approved !== 'boolean') {
+      return res.status(400).json({
+        status: 'ERROR',
+        error: 'Field "approved" (boolean) is required.',
+      });
+    }
+    const actor = String(
+      req.body?.actor || (req as any).gdfOperatorIdentity || 'gdf_operator',
+    );
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    const updated = vofiOrchestratorService.setSessionResearchApproval(
+      sessionId,
+      req.body.approved,
+      actor,
+      reason,
+    );
+    return res.json({
+      status: 'SUCCESS',
+      session: updated,
+      externalVisualObservationLayer:
+        vofiOrchestratorService.buildExternalVisualObservationLayerSnapshot(),
+      gdfVisualIngestionGateway:
+        vofiOrchestratorService.buildGdfVisualIngestionGatewaySnapshot(),
+    });
+  } catch (err: any) {
+    return res.status(400).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to update capture session research approval.',
+    });
+  }
+};
+
+app.post(
+  '/api/vofi/capture/sessions/:sessionId/research-approval',
+  requireOperatorMutationAuth('/api/vofi/capture/sessions/:sessionId/research-approval'),
+  handleSessionResearchApproval,
+);
+
 app.post(
   '/api/vofi/sources/:sourceId/research-approval',
   requireOperatorMutationAuth('/api/vofi/sources/:sourceId/research-approval'),
-  (req: Request, res: Response) => {
-    try {
-      const sourceId = String(req.params.sourceId ?? '').trim();
-      if (typeof req.body?.approved !== 'boolean') {
-        return res.status(400).json({
-          status: 'ERROR',
-          error: 'Field "approved" (boolean) is required.',
-        });
-      }
-      const actor = String(
-        req.body?.actor || (req as any).gdfOperatorIdentity || 'gdf_operator',
-      );
-      const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
-      const updated = vofiOrchestratorService.setSourceResearchApproval(
-        sourceId,
-        req.body.approved,
-        actor,
-        reason,
-      );
-      return res.json({
-        status: 'SUCCESS',
-        source: updated,
-        externalVisualObservationLayer:
-          vofiOrchestratorService.buildExternalVisualObservationLayerSnapshot(),
-        gdfVisualIngestionGateway:
-          vofiOrchestratorService.buildGdfVisualIngestionGatewaySnapshot(),
-      });
-    } catch (err: any) {
-      return res.status(400).json({
-        status: 'ERROR',
-        error: err?.message || 'Failed to update source research approval.',
-      });
-    }
-  },
+  handleSessionResearchApproval,
 );
+
+// ============================================================================
+// GDF Hierarchical Micro-Macro, 5-Bucket Multi-DTE, Multi-Asset & ORB API
+// ============================================================================
+app.get('/api/hierarchical/snapshot', async (req: Request, res: Response) => {
+  try {
+    const asset = normalizeSupportedChartAsset(req.query.asset || 'XAUUSD');
+    const timeframeQuery = String(req.query.timeframe || req.query.interval || '15m');
+    const timeframe = VALID_INTERVALS[timeframeQuery] ? timeframeQuery : '15m';
+    const orbWindowMinutes: 15 | 30 = String(req.query.orbMinutes || '15') === '30' ? 30 : 15;
+    const btcOrbAnchorMode =
+      String(req.query.btcOrbAnchor || '') === 'UTC_0000_DAILY_RESET'
+        ? 'UTC_0000_DAILY_RESET'
+        : 'NY_0930_ET_CONVENTIONAL';
+    const forceRefresh = req.query.forceRefresh === '1' || req.query.forceRefresh === 'true';
+
+    const snapshot = await evaluateHierarchicalMultiScaleSnapshot({
+      asset,
+      timeframe,
+      orbWindowMinutes,
+      btcOrbAnchorMode,
+      forceRefresh,
+    });
+    res.json({ status: 'SUCCESS', snapshot });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to compute hierarchical multi-scale snapshot.',
+    });
+  }
+});
+
+app.get('/api/hierarchical/multi-asset-comparison', async (req: Request, res: Response) => {
+  try {
+    const timeframeQuery = String(req.query.timeframe || req.query.interval || '15m');
+    const timeframe = VALID_INTERVALS[timeframeQuery] ? timeframeQuery : '15m';
+    const comparison = await evaluateMultiAssetComparisonSnapshot(timeframe);
+    res.json({ status: 'SUCCESS', comparison });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to compute multi-asset comparison.',
+    });
+  }
+});
+
+app.get('/api/macro-multi-dte', async (req: Request, res: Response) => {
+  try {
+    const asset = normalizeSupportedChartAsset(req.query.asset || 'XAUUSD');
+    const forceRefresh = req.query.forceRefresh === '1' || req.query.forceRefresh === 'true';
+    const market = await fetchUnifiedAssetMarketBundle(asset, '15m');
+    const evaluation = await evaluateMacroMultiDteForAsset(
+      asset,
+      market.layer1Market.currentPrice,
+      forceRefresh,
+    );
+    res.json({
+      status: 'SUCCESS',
+      asset,
+      chartReferencePrice: market.layer1Market.currentPrice,
+      layer2LocalGreeks: evaluation.layer2LocalGreeks,
+      layer3MacroMultiDte: evaluation.layer3MacroMultiDte,
+      failureDiagnostics: evaluation.diagnostics,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to evaluate multi-DTE macro layer.',
+    });
+  }
+});
+
+app.get('/api/orb/snapshot', async (req: Request, res: Response) => {
+  try {
+    const asset = normalizeSupportedChartAsset(req.query.asset || 'XAUUSD');
+    const timeframeQuery = String(req.query.timeframe || req.query.interval || '5m');
+    const timeframe = VALID_INTERVALS[timeframeQuery] ? timeframeQuery : '5m';
+    const orbWindowMinutes: 15 | 30 = String(req.query.orbMinutes || '15') === '30' ? 30 : 15;
+    const btcOrbAnchorMode =
+      String(req.query.btcOrbAnchor || '') === 'UTC_0000_DAILY_RESET'
+        ? 'UTC_0000_DAILY_RESET'
+        : 'NY_0930_ET_CONVENTIONAL';
+    const selectedDateIso =
+      typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date
+        : null;
+
+    const market = await fetchUnifiedAssetMarketBundle(asset, timeframe);
+    const orb = evaluateAssetOpeningRangeBreakout({
+      asset,
+      candles: market.candles,
+      intervalStepSeconds: market.intervalStepSeconds,
+      windowMinutes: orbWindowMinutes,
+      btcAnchorMode: btcOrbAnchorMode,
+      selectedDateIso,
+    });
+    res.json({
+      status: 'SUCCESS',
+      asset,
+      timeframe,
+      orb,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to compute asset-specific ORB snapshot.',
+    });
+  }
+});
 
 // Strict API 404 JSON Guard: Never allow unknown /api/* routes to fall through to the HTML SPA catch-all
 app.all('/api/*', (req: Request, res: Response) => {
@@ -2884,9 +2907,14 @@ httpServer.on('clientError', (_err: Error, socket) => {
 });
 
 attachGeminiLiveWebSocketServer(httpServer, {
-  getSource: (sourceId) => vofiOrchestratorService.getSource(sourceId),
-  updateLiveDiagnostics: (sourceId, patch) =>
-    vofiOrchestratorService.updateLiveDiagnostics(sourceId, patch),
+  ensureCaptureSession: (params) =>
+    vofiOrchestratorService.ensureExternalCaptureSession(params),
+  getCaptureSession: (sessionId) =>
+    vofiOrchestratorService.getCaptureSession(sessionId),
+  updateCaptureSessionTarget: (sessionId, patch) =>
+    vofiOrchestratorService.updateCaptureSessionTarget(sessionId, patch),
+  updateLiveDiagnostics: (sessionId, patch) =>
+    vofiOrchestratorService.updateLiveDiagnostics(sessionId, patch),
   ingestGeminiLiveObservation: (params) =>
     vofiOrchestratorService.ingestGeminiLiveObservation(params),
   quarantineMalformedObservation: (params) =>

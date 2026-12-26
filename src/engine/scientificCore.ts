@@ -1765,8 +1765,15 @@ export function evaluateLatentStateFilterOnInformationClock(params: {
     pointInTimeMacroSeries,
   } = params;
 
+  const isExplicitZeroOrUnavailableMacro =
+    liveMacro.status === 'MACRO_FEED_UNAVAILABLE' ||
+    (liveMacro.netMacroLift === 0 &&
+      liveMacro.realYieldGravity === 0 &&
+      liveMacro.dollarDrag === 0 &&
+      liveMacro.centralBankTide === 0);
   const macroSeries: PointInTimeMacroObservation[] =
-    pointInTimeMacroSeries ?? loadPointInTimeMacroSeriesFromFixture().observations;
+    pointInTimeMacroSeries ??
+    (isExplicitZeroOrUnavailableMacro ? [] : loadPointInTimeMacroSeriesFromFixture().observations);
 
   const n = candles.length;
   const logReturns: number[] = [0];
@@ -3669,8 +3676,15 @@ export function evaluateScientificCorePipeline(params: {
 
   const originTimestampSec = candles.length > 0 ? candles[candles.length - 1].time : 0;
   const hasExplicitPointInTimeSeries = Array.isArray(pointInTimeMacroSeries);
+  const isExplicitZeroOrUnavailableMacro =
+    liveMacro.status === 'MACRO_FEED_UNAVAILABLE' ||
+    (liveMacro.netMacroLift === 0 &&
+      liveMacro.realYieldGravity === 0 &&
+      liveMacro.dollarDrag === 0 &&
+      liveMacro.centralBankTide === 0);
   const macroSeries: PointInTimeMacroObservation[] =
-    pointInTimeMacroSeries ?? loadPointInTimeMacroSeriesFromFixture().observations;
+    pointInTimeMacroSeries ??
+    (isExplicitZeroOrUnavailableMacro ? [] : loadPointInTimeMacroSeriesFromFixture().observations);
   const causalLiveMacroAtOrigin =
     macroSeries.length > 0 && originTimestampSec > 0
       ? resolvePointInTimeMacroAt(originTimestampSec, macroSeries)

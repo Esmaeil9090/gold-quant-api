@@ -92,10 +92,10 @@ export interface ClientUpdateEvaluationResult {
   allowedActions: AllowedUpdateMenuAction[];
 }
 
-export const AUTHORITATIVE_CLIENT_VERSION = '2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar';
-export const AUTHORITATIVE_CLIENT_BUILD_ID = 'gdf-client-20261027-v80.0';
-export const AUTHORITATIVE_SERVER_VERSION = '2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar';
-export const AUTHORITATIVE_API_CONTRACT_VERSION = '2026.10-v80';
+export const AUTHORITATIVE_CLIENT_VERSION = '2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore';
+export const AUTHORITATIVE_CLIENT_BUILD_ID = 'gdf-client-20261225-v89.0';
+export const AUTHORITATIVE_SERVER_VERSION = '2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore';
+export const AUTHORITATIVE_API_CONTRACT_VERSION = '2026.12-v89';
 
 const INVALID_VERSION_TOKENS = new Set([
   '',

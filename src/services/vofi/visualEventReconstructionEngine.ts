@@ -41,8 +41,6 @@ interface SourceTemporalState {
 export interface ReconstructionContext {
   sourceId: string;
   sessionId: string | null;
-  youtubeVideoId: string | null;
-  channelId: string | null;
   sourceUrl: string;
   captureMethod: VofiCaptureMethod;
   instrumentIdentity: string | null;
@@ -164,8 +162,7 @@ export class VisualEventReconstructionEngine {
         observationId: makeObservationId(),
         sourceId: ctx.sourceId,
         sessionId: ctx.sessionId,
-        youtubeVideoId: ctx.youtubeVideoId,
-        channelId: ctx.channelId,
+        dataOriginTag: 'USER_PROVIDED_EXTERNAL_DATA',
         sourceUrl: ctx.sourceUrl,
         captureMethod: ctx.captureMethod,
         platformRecognition: rec.recognizedPlatform,

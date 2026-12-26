@@ -18,8 +18,8 @@
 <meta name="description" content="GDF (Gold Dynamic Flow) — Institutional quantitative-finance and market-analysis platform with Adaptive Market-State Estimation (Scalar-Gain Kalman Observer), GARCH(1,1) Conditional Volatility, Volume-Synchronized Information Clock, and Out-of-Sample Residual Analysis.">
 <meta property="og:title" content="GDF — Gold Dynamic Flow · Quantitative Market-State &amp; Forecasting Platform">
 <meta property="og:description" content="GDF (Gold Dynamic Flow) — Bilingual (EN/FA) quantitative market-state estimation, GARCH(1,1) volatility regimes, OHLCV order-flow imbalance proxies, and walk-forward forecast verification.">
-<meta name="gdf-client-version" content="2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar">
-<meta name="gdf-client-build-id" content="gdf-client-20261027-v80.0">
+<meta name="gdf-client-version" content="2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore">
+<meta name="gdf-client-build-id" content="gdf-client-20261225-v89.0">
 <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
@@ -2989,11 +2989,12 @@ input:checked + .toggle-slider:before {
     <div class="tier1-primary-ribbon" id="tier1PrimaryRibbon">
       <div class="tier1-ribbon-group">
         <span style="font-size: 9px; font-weight: 800; color: var(--cyan); letter-spacing: 0.8px; text-transform: uppercase;" data-i18n="tier1Tag">TIER 1 · PRIMARY RIBBON</span>
-        <div class="tier1-pill" id="tier1AssetPill" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;" title="Switch Institutional Asset: Gold (PAXG / COMEX) vs Bitcoin (BTC/USD)">
+        <div class="tier1-pill" id="tier1AssetPill" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;" title="Switch Independent Primary Chart Asset: XAUUSD (Gold) · US100 (Nasdaq-100) · BTC (Bitcoin)">
           <span class="tier1-pill-label" data-i18n="tier1AssetLbl">ASSET:</span>
           <div class="asset-btn-group" style="display: inline-flex; gap: 4px;">
-            <button type="button" class="btn-asset-toggle active" id="btnAssetGold" onclick="switchActiveAsset('GOLD')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(245, 215, 110, 0.8); background: rgba(245, 215, 110, 0.25); color: #f5d76e; cursor: pointer;">🟡 GOLD</button>
-            <button type="button" class="btn-asset-toggle" id="btnAssetBtc" onclick="switchActiveAsset('BTC')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(0, 229, 255, 0.3); background: rgba(0, 229, 255, 0.05); color: #80deea; cursor: pointer;">₿ BTC/USD</button>
+            <button type="button" class="btn-asset-toggle active" id="btnAssetGold" onclick="switchActiveAsset('GOLD')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(245, 215, 110, 0.8); background: rgba(245, 215, 110, 0.25); color: #f5d76e; cursor: pointer;">XAUUSD</button>
+            <button type="button" class="btn-asset-toggle" id="btnAssetUs100" onclick="switchActiveAsset('US100')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(168, 85, 247, 0.35); background: rgba(168, 85, 247, 0.08); color: #d8b4fe; cursor: pointer;">US100</button>
+            <button type="button" class="btn-asset-toggle" id="btnAssetBtc" onclick="switchActiveAsset('BTC')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(0, 229, 255, 0.3); background: rgba(0, 229, 255, 0.05); color: #80deea; cursor: pointer;">BTC</button>
           </div>
         </div>
         <div class="tier1-pill" id="tier1CircuitBreakerPill">
@@ -3393,7 +3394,7 @@ input:checked + .toggle-slider:before {
           <span class="deck-label" data-i18n="layersLabel">Layers:</span>
           <button class="deck-layer-btn active" id="btnParticles" data-i18n="layerStream">Streamlines</button>
           <button class="deck-layer-btn active" id="btnIsobars" data-i18n="layerIsobars" title="Toggle Waiting-Money Resting Liquidity Heat Bands">Waiting Money</button>
-          <button class="deck-layer-btn active" id="btnEnsemble" data-i18n="layerPlumes">Confidence (68%·95%)</button>
+          <button class="deck-layer-btn active" id="btnEnsemble" data-i18n="layerPlumes" title="Calibrated Residual Quantile Intervals (Empirical P25-P75 / P5-P95)">Calibrated Intervals (P25-75 · P5-95)</button>
           <button class="deck-layer-btn active" id="btnExperimentalDrift" style="border-color: rgba(245, 215, 110, 0.55); color: #f5d76e;" title="Toggle Experimental Drift Trajectory Line (unvalidated rawStepDrift)">Exp. Drift</button>
           <button class="deck-layer-btn active" id="btnParallelCandidate" style="border-color: rgba(224, 64, 251, 0.55); color: #f381ff;" title="Toggle Parallel Universe Candidate Trajectory Line (#e040fb)">Candidate</button>
           <button class="deck-layer-btn active" id="btnCandles" data-i18n="layerBattle">Spectrum Candles</button>
@@ -3539,6 +3540,9 @@ input:checked + .toggle-slider:before {
       </div>
     </div>
 
+    <!-- Stage 6: GDF Analytical Workstation V2 & GLRC 10-Mechanism Liquidity Intelligence (Backend Contract Driven, Reversible via ENABLE_WORKSTATION_V2_UI) -->
+    <section id="gdfAnalyticalWorkstationRoot" aria-label="GDF Analytical Workstation and GLRC Liquidity Intelligence"></section>
+
     <!-- 4. Expandable Chart Visual Language Legend (Collapsed by Default — Tap to Expand / Collapse) -->
     <div class="chart-visual-legend-section" id="chartVisualLegendSection">
       <button type="button" class="chart-visual-legend-toggle" id="btnToggleChartLegend" aria-expanded="false" aria-controls="chartVisualLegendDrawer">
@@ -3662,144 +3666,7 @@ input:checked + .toggle-slider:before {
       </div>
     </div>
 
-    <!-- 5. Docked YouTube Livestream & Gemini Live Visual Intelligence Window (Immediately Below Candlestick Chart) -->
-    <section id="gdfYouTubeLiveDockSection" aria-label="YouTube Livestream and Gemini Live Visual Intelligence Dock" style="margin: 10px 0 12px 0; background: linear-gradient(180deg, rgba(11,17,31,0.96) 0%, rgba(8,13,24,0.98) 100%); border: 1px solid rgba(56,189,248,0.32); border-radius: 10px; padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(51,65,85,0.65);">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:12px;font-weight:800;letter-spacing:0.6px;color:#f8fafc;text-transform:uppercase;">▶ YouTube Livestream &amp; Gemini Live Visual Intelligence</span>
-          <span class="epistemic-badge" style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-size:9.5px;padding:2px 6px;border-radius:4px;">[OBSERVATION-ONLY · LIVE API]</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <button type="button" id="gdfLiveDockBtnOpenPanel14" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;border-radius:5px;padding:4px 9px;font-size:10.5px;font-weight:700;cursor:pointer;">⚙ Source Manager (Panel 14)</button>
-          <button type="button" id="gdfLiveDockBtnRefresh" style="background:rgba(255,255,255,0.06);border:1px solid rgba(100,116,139,0.5);color:#cbd5e1;border-radius:5px;padding:4px 8px;font-size:10.5px;cursor:pointer;">↻ Sync</button>
-          <button type="button" id="gdfLiveDockToggleCollapse" style="background:rgba(255,255,255,0.06);border:1px solid rgba(100,116,139,0.5);color:#cbd5e1;border-radius:5px;padding:4px 8px;font-size:10.5px;cursor:pointer;">▴ Collapse Dock</button>
-        </div>
-      </div>
-
-      <div id="gdfLiveDockBody" style="margin-top:10px;">
-        <!-- Quick Source Selector & Registration Bar (Synced with VOFI Panel 14) -->
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
-          <select id="gdfLiveDockSourceSelect" aria-label="Select Registered YouTube Livestream" style="flex:1 1 220px;min-width:190px;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:5px;padding:6px 8px;font-size:11px;">
-            <option value="">Loading VOFI YouTube sources...</option>
-          </select>
-          <input id="gdfLiveDockUrlInput" type="text" placeholder="Paste YouTube livestream URL or video ID..." style="flex:1.4 1 220px;min-width:190px;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:5px;padding:6px 8px;font-size:11px;" />
-          <input id="gdfLiveDockNameInput" type="text" placeholder="Custom name (e.g. GC Bookmap Live)" style="flex:0.9 1 150px;min-width:130px;background:#0f172a;border:1px solid #334155;color:#f8fafc;border-radius:5px;padding:6px 8px;font-size:11px;" />
-          <button type="button" id="gdfLiveDockBtnRegister" style="background:rgba(245,215,110,0.16);border:1px solid rgba(245,215,110,0.55);color:#f5d76e;border-radius:5px;padding:6px 11px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">+ Register &amp; Load</button>
-        </div>
-
-        <!-- 8 Separate Independent Status Indicators (Never Collapsed Into One READY Badge) -->
-        <div id="gdfLiveDockEightStatuses" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;"></div>
-
-        <!-- Inline Status / Error Notice -->
-        <div id="gdfLiveDockNotice" style="display:none;margin-bottom:8px;padding:7px 10px;border-radius:5px;border:1px solid rgba(56,189,248,0.45);background:rgba(15,23,42,0.85);font-size:11px;line-height:1.4;"></div>
-
-        <!-- Main Dock Grid: Dedicated YouTube Player Window (Left) + Gemini Live Visual Intelligence Console (Right) -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start;">
-          <!-- Left: Embedded Official YouTube Livestream Window -->
-          <div>
-            <div id="gdfLiveDockPlayerSlot" style="width:100%;aspect-ratio:16 / 9;background:#020617;border:1px solid rgba(56,189,248,0.4);border-radius:8px;overflow:hidden;position:relative;"></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:10px;color:#94a3b8;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <label style="display:inline-flex;align-items:center;gap:4px;">
-                  <span>Player:</span>
-                  <select id="gdfLiveDockEmbedModeSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
-                    <option value="standard">Standard (youtube.com)</option>
-                    <option value="nocookie">Privacy (nocookie)</option>
-                  </select>
-                </label>
-                <button type="button" id="gdfLiveDockBtnSignInYouTube" style="display:none;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.5);color:#6ee7b7;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">Sign in to YouTube (In-App)</button>
-                <button type="button" id="gdfLiveDockBtnOpenYouTubeExternal" style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">Open on YouTube ↗</button>
-                <button type="button" id="gdfLiveDockBtnEmbedDiag" style="background:rgba(245,215,110,0.12);border:1px solid rgba(245,215,110,0.45);color:#fde68a;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">A/B Embed Test ↗</button>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <label style="display:inline-flex;align-items:center;gap:4px;">
-                  <span>Rate:</span>
-                  <select id="gdfLiveDockIntervalSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
-                    <option value="1000">1s (1 FPS Max)</option>
-                    <option value="2000" selected>2s (0.5 FPS)</option>
-                    <option value="3000">3s</option>
-                    <option value="5000">5s</option>
-                    <option value="10000">10s</option>
-                  </select>
-                </label>
-                <label style="display:inline-flex;align-items:center;gap:4px;">
-                  <span>Crop:</span>
-                  <select id="gdfLiveDockCropSelect" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:4px;padding:2px 5px;font-size:10px;">
-                    <option value="AUTO_PLAYER" selected>Auto Player Window</option>
-                    <option value="FULL_CAPTURE">Full Shared Region</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <!-- Right: Real-Time Gemini Live Controls, Telemetry & Research Approval -->
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <!-- Primary Action Buttons -->
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <button type="button" id="gdfLiveDockBtnStart" style="flex:1 1 180px;background:linear-gradient(135deg,#059669,#0284c7);border:1px solid rgba(56,189,248,0.65);color:#ffffff;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;letter-spacing:0.4px;cursor:pointer;">● START GDF VISUAL INTELLIGENCE</button>
-              <button type="button" id="gdfLiveDockBtnPause" disabled style="flex:0 1 120px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.55);color:#fde68a;border-radius:6px;padding:9px 10px;font-size:11.5px;font-weight:800;cursor:pointer;opacity:0.45;">⏸ PAUSE</button>
-              <button type="button" id="gdfLiveDockBtnStop" disabled style="flex:0 1 130px;background:rgba(225,29,72,0.18);border:1px solid rgba(244,63,94,0.55);color:#fda4af;border-radius:6px;padding:9px 12px;font-size:11.5px;font-weight:800;cursor:pointer;opacity:0.45;">■ STOP ANALYSIS</button>
-            </div>
-
-            <!-- Live Telemetry Strip -->
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;font-family:monospace;">
-              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
-                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">GEMINI CONNECTION STATUS</div>
-                <div id="gdfLiveDockGeminiStatus" style="font-size:11px;font-weight:700;color:#94a3b8;margin-top:2px;">DISCONNECTED (gemini-4-live)</div>
-              </div>
-              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
-                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">SCREEN CAPTURE STATUS</div>
-                <div id="gdfLiveDockCaptureStatus" style="font-size:11px;font-weight:700;color:#94a3b8;margin-top:2px;">INACTIVE</div>
-              </div>
-              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
-                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">LAST FRAME RECEIVED</div>
-                <div id="gdfLiveDockLastFrame" style="font-size:10.5px;color:#e2e8f0;margin-top:2px;">None received</div>
-              </div>
-              <div style="background:#0f172a;border:1px solid #1e293b;border-radius:5px;padding:7px;">
-                <div style="font-size:9px;color:#64748b;text-transform:uppercase;">FRAMES PROCESSED</div>
-                <div id="gdfLiveDockFramesProcessed" style="font-size:10.5px;color:#e2e8f0;margin-top:2px;">0 sent · 0 obs · 0 dropped · 0 quar</div>
-              </div>
-            </div>
-
-            <!-- Last Gemini Observation -->
-            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:6px;padding:8px;">
-              <div style="font-size:9.5px;font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;">LAST GEMINI OBSERVATION</div>
-              <div id="gdfLiveDockLastObservationBox"></div>
-            </div>
-
-            <!-- Explicit User-Controlled Mathematical Research Approval Toggle (Default OFF) -->
-            <div style="background:rgba(15,23,42,0.92);border:1px solid rgba(245,158,11,0.4);border-radius:6px;padding:8px 10px;">
-              <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="gdfLiveDockResearchApproveCheckbox" style="margin-top:2px;width:15px;height:15px;accent-color:#10b981;cursor:pointer;" />
-                <div style="flex:1;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span style="font-size:11px;font-weight:800;color:#fde68a;letter-spacing:0.3px;">APPROVE THIS SOURCE FOR GDF MATHEMATICAL RESEARCH</span>
-                    <span id="gdfLiveDockResearchApproveTag" style="font-family:monospace;font-size:9.5px;font-weight:700;color:#94a3b8;">OFF (DEFAULT)</span>
-                  </div>
-                  <div style="font-size:10px;color:#94a3b8;margin-top:2px;line-height:1.35;">
-                    Default OFF. When enabled, validated observations from this source enter ONLY the separate experimental External Visual Observation Layer — never merged into GDF's real-data waterfall or production equations.
-                  </div>
-                </div>
-              </label>
-            </div>
-
-            <!-- Observation & Audit Controls -->
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              <button type="button" id="gdfLiveDockBtnViewObs" style="flex:1 1 120px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);color:#7dd3fc;border-radius:5px;padding:6px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">VIEW OBSERVATIONS</button>
-              <button type="button" id="gdfLiveDockBtnHistory" style="flex:1 1 130px;background:rgba(245,215,110,0.12);border:1px solid rgba(245,215,110,0.38);color:#f5d76e;border-radius:5px;padding:6px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">OBSERVATION HISTORY</button>
-              <button type="button" id="gdfLiveDockBtnResearchLayer" style="flex:1 1 150px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);color:#6ee7b7;border-radius:5px;padding:6px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">RESEARCH LAYER &amp; AUDIT</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Inline Expandable Drawer (Observations / History + Quarantine / Research Layer + Audit) -->
-        <div id="gdfLiveDockDrawerHost"></div>
-
-        <!-- Honest Technical & Legal/Policy Disclosure -->
-        <div id="gdfLiveDockDeviceDisclosure" style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(51,65,85,0.45);font-size:10px;color:#64748b;line-height:1.4;"></div>
-      </div>
-    </section>
+    <!-- External Visual Capture is strictly on-demand (opened via Panel 14 or Desktop Bar; zero fixed dock below chart) -->
 
     <!-- Tier 2 Core Filtered State Estimates (with ±1σ / ±2σ Uncertainty) & Main Validation Badge -->
     <div class="tier2-core-summary-strip" id="tier2CoreSummaryStrip">
@@ -4916,17 +4783,30 @@ input:checked + .toggle-slider:before {
       </div>
     </div>
 
-    <!-- Panel 14: GDF → Visual Market Intelligence → YouTube Observatory (VOFI · Collapsed by Default) -->
+    <!-- Panel 14: GDF → External Visual Capture & Pending Review (VOFI · On-Demand · Collapsed by Default) -->
+    <!-- Hierarchical Micro-Macro, 5-Bucket Multi-DTE Greeks, Asset-Specific ORB & Cross-Asset Panel -->
+    <div class="collapsible-panel" id="panelHierarchicalMultiScale" style="margin-bottom: 12px;">
+      <div class="panel-accordion-header" data-panel="panelHierarchicalMultiScale">
+        <div class="panel-accordion-title-group">
+          <span class="panel-accordion-chevron">▶</span>
+          <span class="panel-accordion-title">HIERARCHICAL MICRO–MACRO · 5-BUCKET MULTI-DTE GREEKS · ORB · MULTI-ASSET (XAUUSD · US100 · BTC)</span>
+          <span id="hierarchicalHeaderStatusPill" style="font-family: monospace; font-size: 10px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.45); background: rgba(56,189,248,0.12); color: #7dd3fc;">INITIALIZING</span>
+        </div>
+      </div>
+      <div class="panel-accordion-body" style="padding: 12px 14px;">
+        <div id="hierarchicalMultiAssetContent"></div>
+      </div>
+    </div>
+
     <div class="collapsible-panel" id="panelVofiYouTubeObservatory">
       <div class="panel-accordion-header" data-panel="panelVofiYouTubeObservatory">
         <div class="accordion-title-left">
           <span class="accordion-icon">▶</span>
-          <span class="accordion-title">Visual Market Intelligence · Live Screen Capture &amp; YouTube Observatory (VOFI)</span>
-          <span class="epistemic-badge epistemic-proxy" data-epistemic="VISUAL_OBSERVATION_ONLY">[OBSERVATION-ONLY]</span>
-          <button type="button" class="spec-badge-btn spec-proxy" data-model-spec="VOFI_YOUTUBE_VISUAL_INTELLIGENCE" title="QUALIFIED_PROXY: Inspect VOFI Visual Market Intelligence Spec">VOFI · Spec ⓘ</button>
+          <span class="accordion-title">External Visual Capture &amp; Pending Review (VOFI · On-Demand)</span>
+          <span class="epistemic-badge epistemic-proxy" data-epistemic="USER_PROVIDED_EXTERNAL_DATA">[USER_PROVIDED_EXTERNAL_DATA]</span>
         </div>
         <div class="accordion-header-right">
-          <span class="accordion-status-pill" id="vofiHeaderStatusPill" style="color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45);">LIVE SCREEN · YOUTUBE · OBSERVATION-ONLY</span>
+          <span class="accordion-status-pill" id="vofiHeaderStatusPill" style="color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45);">ON-DEMAND EXTERNAL CAPTURE · MANUAL REVIEW GATE</span>
           <span class="accordion-arrow">▼</span>
         </div>
       </div>
@@ -4934,12 +4814,13 @@ input:checked + .toggle-slider:before {
         <div class="recharts-card" style="margin-bottom: 0; border-color: rgba(56, 189, 248, 0.38);">
           <div class="recharts-header" style="margin-bottom: 10px;">
             <div class="recharts-title-box">
-              <span class="recharts-badge" style="color: #7dd3fc;">GDF → Panel 14 → Desktop Live Screen Capture (getDisplayMedia) · Gemini Live · YouTube Observatory · Pending Review &amp; GDF Ingestion Gateway</span>
-              <h3 class="recharts-title">Desktop Live Screen Intelligence, YouTube Monitoring &amp; Visual Observation Gateway (VOFI)</h3>
+              <span class="recharts-badge" style="color: #7dd3fc;">GDF → Panel 14 → Platform-Agnostic External Screen/Window Capture · Gemini Live · 6-Stage Pipeline · Manual Pending Review</span>
+              <h3 class="recharts-title">External Visual Capture &amp; Manual Approval Gateway</h3>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <button type="button" class="btn" id="btnVofiRefresh" style="border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; font-size: 11px; padding: 6px 11px;">↻ Sync Observatory</button>
-              <span id="vofiHeaderAuditBadge" style="font-family: monospace; font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 5px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7;">OBS-ONLY</span>
+              <button type="button" class="btn" id="btnVofiLaunchExternalCapture" style="border-color: rgba(16, 185, 129, 0.65); background: rgba(16, 185, 129, 0.16); color: #6ee7b7; font-size: 11px; padding: 6px 11px; font-weight: 800;">● Capture External Screen</button>
+              <button type="button" class="btn" id="btnVofiRefresh" style="border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; font-size: 11px; padding: 6px 11px;">↻ Sync Queue</button>
+              <span id="vofiHeaderAuditBadge" style="font-family: monospace; font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a;">USER_PROVIDED_EXTERNAL_DATA</span>
             </div>
           </div>
 
@@ -4948,7 +4829,7 @@ input:checked + .toggle-slider:before {
           <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;" id="vofiTabBar"></div>
 
           <div id="vofiContentArea" style="font-size: 11.5px; color: #dbe7f6;">
-            Expand this panel or click "Sync Observatory" to open GDF YouTube Visual Market Intelligence (VOFI).
+            Expand this panel or click "Capture External Screen" to capture any external application window or monitor on demand.
           </div>
         </div>
       </div>
@@ -5072,7 +4953,7 @@ input:checked + .toggle-slider:before {
       <div class="setting-row" style="border-top: 1px solid rgba(40, 60, 95, 0.4); padding-top: 14px; margin-top: 6px;">
         <div class="setting-info">
           <span class="setting-label" style="color: #f5d76e;">⚡ <span data-i18n="setUpdateTitle">Self-Updating Engine</span></span>
-          <span class="setting-sub" id="pwaVersionLabel">Client: 2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar · Status: CHECKING</span>
+          <span class="setting-sub" id="pwaVersionLabel">Client: 2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore · Status: CHECKING</span>
         </div>
         <button class="deck-btn deck-btn-gold" id="btnManualUpdateCheck" style="padding: 6px 12px; font-size: 11px;">
           <span>🔄</span>
@@ -5179,7 +5060,7 @@ input:checked + .toggle-slider:before {
         </div>
         <div style="background: rgba(12, 20, 36, 0.9); border: 1px solid rgba(245, 215, 110, 0.35); border-radius: 10px; padding: 10px 12px;">
           <div style="font-size: 9px; color: #7d8ba1; text-transform: uppercase; font-weight: 800;">Build &amp; App Version</div>
-          <div style="font-size: 11.5px; font-weight: 800; color: var(--gold); font-family: monospace; margin-top: 3px;" id="bugRepVersion">2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar</div>
+          <div style="font-size: 11.5px; font-weight: 800; color: var(--gold); font-family: monospace; margin-top: 3px;" id="bugRepVersion">2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore</div>
           <div style="font-size: 10px; color: #9cb0cc; margin-top: 2px; font-family: monospace;" id="bugRepActiveVenue">Active Provider: —</div>
         </div>
       </div>
@@ -5220,8 +5101,8 @@ input:checked + .toggle-slider:before {
       <div class="update-version-strip" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; background: rgba(5, 10, 18, 0.85); padding: 12px; border-radius: 10px; border: 1px solid rgba(40, 60, 95, 0.7);">
         <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0;">
           <span style="font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted);" id="lblClientVer" data-i18n="lblClientVer">Installed Client Release</span>
-          <span id="updateClientVersionLabel" style="font-family: monospace; font-size: 11px; font-weight: 700; color: #cbd5e1; word-break: break-all; direction: ltr; unicode-bidi: isolate;">2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar</span>
-          <span id="updateClientBuildIdLabel" style="font-family: monospace; font-size: 9.5px; color: #7d8ba1; direction: ltr; unicode-bidi: isolate;">Build: gdf-client-20261027-v80.0</span>
+          <span id="updateClientVersionLabel" style="font-family: monospace; font-size: 11px; font-weight: 700; color: #cbd5e1; word-break: break-all; direction: ltr; unicode-bidi: isolate;">2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore</span>
+          <span id="updateClientBuildIdLabel" style="font-family: monospace; font-size: 9.5px; color: #7d8ba1; direction: ltr; unicode-bidi: isolate;">Build: gdf-client-20261225-v89.0</span>
         </div>
         <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0;">
           <span style="font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted);" id="lblServerVer" data-i18n="lblServerVer">Published Client Manifest</span>
@@ -5935,8 +5816,8 @@ document.getElementById('langBtn').addEventListener('click', () => {
 // ==========================================================
 // Authoritative HTML Client Self-Update Engine & 9-State Machine
 // ==========================================================
-const CLIENT_APP_VERSION = '2026.10.27-v80.0-ScientificLatentCoreAndPulseEchoSonar';
-const CLIENT_BUILD_ID = 'gdf-client-20261027-v80.0';
+const CLIENT_APP_VERSION = '2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore';
+const CLIENT_BUILD_ID = 'gdf-client-20261225-v89.0';
 const CLIENT_TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const UPDATE_LOCK_STORAGE_KEY = 'gdf_client_update_lock';
 const UPDATE_LOCK_TTL_MS = 30000;
@@ -7591,55 +7472,65 @@ function updateBarCountdown() {
 setInterval(updateBarCountdown, 1000);
 updateBarCountdown();
 
-// Unified Asset Switching Controller (Gold vs Bitcoin)
-let currentAsset = (new URLSearchParams(window.location.search).get('asset') || '').toUpperCase() === 'BTC' ? 'BTC' : 'GOLD';
+// Unified 3-Asset Switching Controller (XAUUSD / US100 / BTC)
+const _urlAssetParam = (new URLSearchParams(window.location.search).get('asset') || '').toUpperCase();
+let currentAsset = _urlAssetParam === 'BTC' ? 'BTC' : (_urlAssetParam === 'US100' || _urlAssetParam === 'NASDAQ' || _urlAssetParam === 'NDX') ? 'US100' : 'GOLD';
 
 function updateAssetToggleUI(asset) {
   const btnGold = document.getElementById('btnAssetGold');
+  const btnUs100 = document.getElementById('btnAssetUs100');
   const btnBtc = document.getElementById('btnAssetBtc');
-  if (btnGold && btnBtc) {
-    if (asset === 'GOLD') {
-      btnGold.classList.add('active');
-      btnGold.style.background = 'rgba(245, 215, 110, 0.25)';
-      btnGold.style.borderColor = 'rgba(245, 215, 110, 0.8)';
-      btnGold.style.color = '#f5d76e';
-      btnBtc.classList.remove('active');
-      btnBtc.style.background = 'rgba(0, 229, 255, 0.05)';
-      btnBtc.style.borderColor = 'rgba(0, 229, 255, 0.3)';
-      btnBtc.style.color = '#80deea';
-    } else {
-      btnBtc.classList.add('active');
-      btnBtc.style.background = 'rgba(0, 229, 255, 0.25)';
-      btnBtc.style.borderColor = 'rgba(0, 229, 255, 0.8)';
-      btnBtc.style.color = '#00e5ff';
-      btnGold.classList.remove('active');
-      btnGold.style.background = 'rgba(245, 215, 110, 0.05)';
-      btnGold.style.borderColor = 'rgba(245, 215, 110, 0.3)';
-      btnGold.style.color = '#d4af37';
-    }
+  const norm = asset === 'XAUUSD' ? 'GOLD' : asset;
+  if (btnGold) {
+    const active = norm === 'GOLD';
+    btnGold.classList.toggle('active', active);
+    btnGold.style.background = active ? 'rgba(245, 215, 110, 0.25)' : 'rgba(245, 215, 110, 0.05)';
+    btnGold.style.borderColor = active ? 'rgba(245, 215, 110, 0.8)' : 'rgba(245, 215, 110, 0.3)';
+    btnGold.style.color = active ? '#f5d76e' : '#d4af37';
+  }
+  if (btnUs100) {
+    const active = norm === 'US100';
+    btnUs100.classList.toggle('active', active);
+    btnUs100.style.background = active ? 'rgba(168, 85, 247, 0.28)' : 'rgba(168, 85, 247, 0.06)';
+    btnUs100.style.borderColor = active ? 'rgba(192, 132, 252, 0.9)' : 'rgba(168, 85, 247, 0.35)';
+    btnUs100.style.color = active ? '#f3e8ff' : '#c084fc';
+  }
+  if (btnBtc) {
+    const active = norm === 'BTC';
+    btnBtc.classList.toggle('active', active);
+    btnBtc.style.background = active ? 'rgba(0, 229, 255, 0.25)' : 'rgba(0, 229, 255, 0.05)';
+    btnBtc.style.borderColor = active ? 'rgba(0, 229, 255, 0.8)' : 'rgba(0, 229, 255, 0.3)';
+    btnBtc.style.color = active ? '#00e5ff' : '#80deea';
   }
 }
 
 function switchActiveAsset(newAsset) {
-  if (newAsset !== 'GOLD' && newAsset !== 'BTC') return;
-  currentAsset = newAsset;
+  const norm = newAsset === 'XAUUSD' ? 'GOLD' : newAsset;
+  if (norm !== 'GOLD' && norm !== 'US100' && norm !== 'BTC') return;
+  currentAsset = norm;
+  window.currentAsset = norm;
+  window.__gdfActiveOrbSnapshot = null;
   if (window.GDFTelemetryAnimator && typeof window.GDFTelemetryAnimator.reset === 'function') {
     window.GDFTelemetryAnimator.reset();
   }
-  updateAssetToggleUI(newAsset);
+  updateAssetToggleUI(norm);
 
   const url = new URL(window.location.href);
-  url.searchParams.set('asset', newAsset);
+  url.searchParams.set('asset', norm === 'GOLD' ? 'XAUUSD' : norm);
   window.history.replaceState({}, '', url.toString());
 
   const atmSub = document.getElementById('atmSubLabel');
   if (atmSub) {
+    const assetName = norm === 'BTC' ? 'Bitcoin (BTC/USD)' : norm === 'US100' ? 'Nasdaq-100 (US100 / ^NDX)' : 'Gold (XAUUSD / PAXG)';
     atmSub.textContent = currentLang === 'fa'
-      ? `در حال دریافت کندل‌های واقعی ${newAsset === 'BTC' ? 'بیت‌کوین (BTC/USD)' : 'طلا (PAXG)'}...`
-      : `Syncing verified live ${newAsset === 'BTC' ? 'Bitcoin (BTC/USD)' : 'Gold (PAXG)'} waterfall...`;
+      ? `در حال دریافت کندل‌های واقعی ${assetName}...`
+      : `Syncing verified live ${assetName} waterfall...`;
   }
 
   fetchQuantData(currentTimeframe, true);
+  if (window.GDFHierarchicalPanel && typeof window.GDFHierarchicalPanel.refresh === 'function') {
+    window.GDFHierarchicalPanel.refresh(false);
+  }
 }
 
 // Unified Timeframe Switching Controller (Instant UI + 2D/3D Sync + Non-blocking Live Fetch)
@@ -7687,6 +7578,9 @@ function changeTimeframe(newTf) {
 
   // Trigger non-blocking live API / Binance klines fetch for the new timeframe
   fetchQuantData(currentTimeframe, true);
+  if (window.GDFHierarchicalPanel && typeof window.GDFHierarchicalPanel.refresh === 'function') {
+    window.GDFHierarchicalPanel.refresh(false);
+  }
 }
 
 // Wire 2D Timeframe Dropdown, 3D Timeframe Dropdown, and Quick Timeframe Pills
@@ -8524,13 +8418,20 @@ async function fetchQuantData(interval = currentTimeframe, force = false) {
   if (refreshBtn) refreshBtn.disabled = true;
 
   let timeoutId = null;
-  const endpointRoute = (typeof currentAsset !== 'undefined' && currentAsset === 'BTC') ? '/api/btc-forecast' : '/api/gold-forecast';
+  const endpointRoute =
+    typeof currentAsset !== 'undefined' && currentAsset === 'BTC'
+      ? '/api/btc-forecast'
+      : typeof currentAsset !== 'undefined' && currentAsset === 'US100'
+        ? '/api/us100-forecast'
+        : '/api/gold-forecast';
   try {
     const urlParams = new URLSearchParams(window.location.search);
     const simFail = urlParams.get('simulateFailure') || '';
     const fixReplay = urlParams.get('fixtureReplay') || '';
-    let apiPath = `${endpointRoute}?interval=${encodeURIComponent(targetInterval)}&_t=${Date.now()}`;
-    if (typeof currentAsset !== 'undefined' && currentAsset === 'BTC') apiPath += '&asset=BTC';
+    const orbMin = window.__gdfOrbWindowMinutes === 30 ? 30 : 15;
+    const btcAnchor = window.__gdfBtcOrbAnchorMode || 'NY_0930_ET_CONVENTIONAL';
+    let apiPath = `${endpointRoute}?interval=${encodeURIComponent(targetInterval)}&orbMinutes=${orbMin}&btcOrbAnchor=${encodeURIComponent(btcAnchor)}&_t=${Date.now()}`;
+    if (typeof currentAsset !== 'undefined' && (currentAsset === 'BTC' || currentAsset === 'US100')) apiPath += `&asset=${currentAsset}`;
     if (force) apiPath += '&forceRefresh=1';
     if (simFail) apiPath += `&simulateFailure=${encodeURIComponent(simFail)}`;
     if (fixReplay) apiPath += `&fixtureReplay=${encodeURIComponent(fixReplay)}`;
@@ -9301,7 +9202,11 @@ function renderHUD(d) {
     window.GDFClientCore.syncModelSpecRegistry(d.modelSpecRegistry);
   }
   const isBtcAsset = d.asset === 'BTC' || d.instrumentIdentity === 'BTC_SPOT_USD' || d.instrumentIdentity === 'BTC_USD_SPOT' || (d.activeSymbol && d.activeSymbol.includes('BTC'));
-  const activeAssetKey = isBtcAsset ? 'BTC' : 'GOLD';
+  const isUs100Asset = d.asset === 'US100' || d.instrumentIdentity === 'US100_CASH_INDEX' || d.instrumentIdentity === 'CME_NQ_FUTURES' || d.instrumentIdentity === 'QQQ_ETF_PROXY';
+  const activeAssetKey = isBtcAsset ? 'BTC' : isUs100Asset ? 'US100' : 'GOLD';
+  if (d.orbSnapshot) {
+    window.__gdfActiveOrbSnapshot = d.orbSnapshot;
+  }
   if (window.__lastRenderedHudAsset && window.__lastRenderedHudAsset !== activeAssetKey) {
     if (window.GDFTelemetryAnimator && typeof window.GDFTelemetryAnimator.reset === 'function') {
       window.GDFTelemetryAnimator.reset();
@@ -9314,7 +9219,10 @@ function renderHUD(d) {
   document.getElementById('headPrice').textContent = '$' + d.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const spotLabelEl = document.querySelector('[data-i18n="spotGold"]');
   if (spotLabelEl) {
-    if (d.instrumentIdentity === 'COMEX_GOLD_FUTURES') {
+    if (isUs100Asset) {
+      const sym = d.activeSymbol || '^NDX';
+      spotLabelEl.textContent = currentLang === 'fa' ? `نزدک ۱۰۰ (${sym} · تاخیر ۱۵ دقیقه)` : `US100 (${sym} · ${d.delayClass || 'DELAYED_15M'})`;
+    } else if (d.instrumentIdentity === 'COMEX_GOLD_FUTURES') {
       spotLabelEl.textContent = currentLang === 'fa' ? 'آتی طلای کامکس (GC=F)' : 'COMEX Gold Futures (GC=F)';
     } else if (isBtcAsset) {
       const sym = d.activeSymbol || 'BTC/USD';
@@ -12849,6 +12757,48 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         ctx.fillStyle = '#f5d76e';
         ctx.textAlign = 'left';
         ctx.fillText(repTxt, bx + 6, 22);
+        ctx.restore();
+      }
+    }
+
+    // 10.5 Asset-Specific Opening Range Breakout (ORB) Horizontal Lines (Current Trading Day ONLY — Backend Contract)
+    const activeOrb = (forecastData && forecastData.orbSnapshot) || window.__gdfActiveOrbSnapshot || null;
+    if (activeOrb && activeOrb.currentDayOnly && activeOrb.visualLines && (activeOrb.status === 'FORMING' || activeOrb.status === 'FIXED')) {
+      const orbSpecs = [
+        activeOrb.visualLines.upper,
+        activeOrb.visualLines.lower,
+        activeOrb.visualLines.midpoint,
+      ].filter(Boolean);
+      if (orbSpecs.length > 0 && candles.length > 0) {
+        const startSec = activeOrb.windowStartUnixSec;
+        let orbStartIdx = candles.findIndex((c) => c.time >= startSec);
+        if (orbStartIdx < 0) orbStartIdx = Math.max(0, candles.length - 12);
+        const orbStartX = Math.max(0, orbStartIdx * candleStep);
+
+        ctx.save();
+        for (const spec of orbSpecs) {
+          const y = priceToY(spec.price, minP, maxP, mainHeight);
+          if (y < 4 || y > mainHeight - 4) continue;
+          ctx.strokeStyle = spec.color;
+          ctx.lineWidth = spec.lineStyle === 'DOTTED' ? 1.35 : 1.7;
+          ctx.setLineDash(spec.lineStyle === 'DOTTED' ? [2, 4] : []);
+          ctx.beginPath();
+          ctx.moveTo(orbStartX, y);
+          ctx.lineTo(mainWidth, y);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          const tagTxt = `${spec.label} $${spec.price.toFixed(1)}`;
+          ctx.font = '700 9px monospace';
+          const tw = ctx.measureText(tagTxt).width + 10;
+          const tx = Math.max(orbStartX + 4, mainWidth - tw - 6);
+          const ty = y - 13;
+          ctx.fillStyle = 'rgba(6, 11, 20, 0.88)';
+          ctx.fillRect(tx, ty, tw, 12);
+          ctx.fillStyle = spec.color;
+          ctx.textAlign = 'left';
+          ctx.fillText(tagTxt, tx + 5, ty + 9);
+        }
         ctx.restore();
       }
     }
@@ -20321,6 +20271,431 @@ document.addEventListener('DOMContentLoaded', () => {
       gap: 6px !important;
     }
   }
+
+  /* Stage 6: Analytical Workstation V2 & GLRC Liquidity Intelligence (Restrained Slate Design) */
+  #gdfAnalyticalWorkstationRoot {
+    margin: 14px 0 18px 0;
+  }
+  .ws-shell {
+    background: #0b111e;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 14px 16px;
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+  }
+  .ws-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .ws-brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ws-brand-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #f8fafc;
+  }
+  .ws-prov-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .ws-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ws-seg-group {
+    display: inline-flex;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .ws-seg-btn {
+    background: #111827;
+    color: #94a3b8;
+    border: none;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ws-seg-btn.active {
+    background: #1e293b;
+    color: #f8fafc;
+    box-shadow: inset 0 -2px 0 #38bdf8;
+  }
+  .ws-select, .ws-btn-sm {
+    background: #111827;
+    color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ws-btn-sm:hover {
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+  .ws-btn-sm.active {
+    border-color: #34d399;
+    color: #34d399;
+  }
+  .ws-layer-bar, .ws-scrubber-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    font-size: 11px;
+  }
+  .ws-bar-label {
+    color: #94a3b8;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 10px;
+  }
+  .ws-layer-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #cbd5e1;
+    cursor: pointer;
+    user-select: none;
+  }
+  .ws-scrubber-bar input[type="range"] {
+    flex: 1 1 200px;
+    accent-color: #38bdf8;
+  }
+  .ws-scrubber-meta {
+    color: #cbd5e1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+  .ws-prov-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .ws-tag-observed {
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(16, 185, 129, 0.08);
+  }
+  .ws-tag-proxy {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.45);
+    background: rgba(245, 158, 11, 0.08);
+  }
+  .ws-tag-estimated {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(14, 165, 233, 0.08);
+  }
+  .ws-tag-halted {
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(239, 68, 68, 0.12);
+  }
+  .ws-zones-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .ws-zone-card {
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 8px;
+    padding: 12px;
+    transition: border-color 0.15s ease;
+  }
+  .ws-zone-card[data-zone-id="LIQUIDITY_INTELLIGENCE"],
+  .ws-zone-card[data-zone-id="MAIN_MARKET_THEATRE"] {
+    grid-column: span 2;
+  }
+  .ws-zone-card.ws-drag-over {
+    border-color: #38bdf8;
+  }
+  .ws-zone-card.ws-dragging {
+    opacity: 0.55;
+  }
+  .ws-zone-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .ws-zone-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ws-drag-handle {
+    cursor: grab;
+    color: #64748b;
+    font-size: 13px;
+    user-select: none;
+  }
+  .ws-zone-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #f1f5f9;
+    letter-spacing: 0.02em;
+  }
+  .ws-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+  }
+  .ws-kpi {
+    background: #111c30;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 6px;
+    padding: 9px 11px;
+  }
+  .ws-kpi-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10px;
+    color: #94a3b8;
+    margin-bottom: 4px;
+  }
+  .ws-kpi-val {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f8fafc;
+  }
+  .ws-kpi-val.ws-kpi-sm {
+    font-size: 13px;
+  }
+  .ws-kpi-sub {
+    margin-top: 3px;
+    font-size: 10px;
+    color: #94a3b8;
+  }
+  .ws-disclaimer-bar {
+    margin-top: 10px;
+    padding: 7px 10px;
+    border-left: 3px solid #fbbf24;
+    background: rgba(251, 191, 36, 0.06);
+    color: #fde68a;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .ws-mech-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 8px;
+  }
+  .ws-mech-card {
+    background: #111c30;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .ws-mech-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .ws-mech-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    color: #94a3b8;
+  }
+  .ws-mech-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #e2e8f0;
+    margin-bottom: 4px;
+  }
+  .ws-mech-value {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+  }
+  .ws-mech-detail, .ws-mech-unc {
+    margin-top: 3px;
+    font-size: 10px;
+    color: #94a3b8;
+    line-height: 1.35;
+  }
+  .ws-heatmap-box {
+    margin-top: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: #0b1324;
+  }
+  .ws-hm-head, .ws-hm-row {
+    display: grid;
+    grid-template-columns: 88px 1fr 78px;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+  }
+  .ws-hm-head {
+    color: #94a3b8;
+    font-weight: 600;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    margin-bottom: 4px;
+  }
+  .ws-hm-row {
+    padding: 2px 0;
+  }
+  .ws-hm-row.ws-hm-mid {
+    background: rgba(56, 189, 248, 0.08);
+    border-radius: 4px;
+  }
+  .ws-hm-price {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #e2e8f0;
+  }
+  .ws-hm-bars {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .ws-hm-bid-wrap {
+    display: flex;
+    justify-content: flex-end;
+    background: rgba(16, 185, 129, 0.08);
+    height: 10px;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .ws-hm-ask-wrap {
+    display: flex;
+    justify-content: flex-start;
+    background: rgba(239, 68, 68, 0.08);
+    height: 10px;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .ws-hm-bid {
+    background: #10b981;
+    height: 100%;
+  }
+  .ws-hm-ask {
+    background: #ef4444;
+    height: 100%;
+  }
+  .ws-contract-chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: #94a3b8;
+    margin-bottom: 8px;
+  }
+  .ws-layer-chip {
+    background: #111c30;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #cbd5e1;
+  }
+  .ws-table-wrap {
+    overflow-x: auto;
+  }
+  .ws-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .ws-table th, .ws-table td {
+    text-align: left;
+    padding: 5px 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .ws-table th {
+    color: #94a3b8;
+    font-weight: 600;
+  }
+  .ws-limitations {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    font-size: 11px;
+    color: #cbd5e1;
+  }
+  .ws-lim-title {
+    font-weight: 700;
+    color: #fbbf24;
+    margin-bottom: 4px;
+  }
+  .ws-limitations ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+  .ws-limitations li {
+    margin: 3px 0;
+    line-height: 1.4;
+  }
+  .ws-zone-note p {
+    margin: 0 0 8px 0;
+    font-size: 11px;
+    color: #cbd5e1;
+    line-height: 1.5;
+  }
+  .ws-inline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ws-kv {
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .ws-empty {
+    padding: 16px;
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+  }
+  @media (max-width: 960px) {
+    .ws-zones-grid {
+      grid-template-columns: 1fr;
+    }
+    .ws-zone-card[data-zone-id="LIQUIDITY_INTELLIGENCE"],
+    .ws-zone-card[data-zone-id="MAIN_MARKET_THEATRE"] {
+      grid-column: span 1;
+    }
+  }
 </style>
 
 <script>
@@ -20923,9 +21298,10 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 <script src="/js/gdfDesktopBridge.js"></script>
-<script src="/js/vofiYouTubeObservatory.js"></script>
-<script src="/js/vofiGeminiLiveDock.js"></script>
+<script src="/js/externalVisualCaptureController.js"></script>
+<script src="/js/hierarchicalMultiAssetPanel.js"></script>
 <script src="/js/freeDataControlPanel.js"></script>
+<script src="/js/gdfWorkstation.js"></script>
 
 </body>
 </html>

@@ -1,29 +1,35 @@
 /**
- * @file src/services/vofi/youtubeVisualAcquisitionEngine.ts
- * @description YouTubeVisualAcquisitionEngine for GDF VOFI.
+ * @file src/services/vofi/externalVisualCapture.ts
+ * @description Platform-agnostic External Visual Capture Engine for GDF.
  *
- * CRITICAL INVARIANTS:
- * 1. Embedded YouTube iframes (`youtube-nocookie.com/embed/...`) are cross-origin isolated.
- *    Browser JavaScript CANNOT read pixels from an embedded YouTube iframe.
- * 2. Playback availability (`playbackAvailable: true`) is STRICTLY separated from visual frame
- *    acquisition (`visualAnalysisAvailable: true`). A stream playing in an embedded iframe WITHOUT
- *    an active authorized capture method MUST resolve to `EMBEDDED_PLAYBACK_ONLY`.
- * 3. Evidence files are validated (MIME allowlist, size limit, safe IDs) and stored with strict
- *    `path.resolve` + `path.sep` directory confinement.
+ * Replaces YouTube-specific visual acquisition with a clean, source-agnostic capture
+ * validation, evidence persistence, and resize/diagnostic tracking layer supporting:
+ * - Windows Desktop (Electron desktopCapturer + pendingCaptureSelection)
+ * - Desktop Browser (navigator.mediaDevices.getDisplayMedia)
+ * - Native Android (MediaProjection bridge)
+ * - Direct user-uploaded frame images
+ *
+ * SECURITY & INTEGRITY INVARIANTS:
+ * 1. Validates magic bytes (JPEG 0xFFD8 / PNG / WebP) and non-zero pixel dimensions.
+ * 2. Persists evidence files with SHA-256 digest and strict path.resolve + path.sep confinement.
+ * 3. Never fabricates frames or silently accepts empty/corrupt buffers.
  */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  VofiCaptureDiagnosticCode,
+  VofiCaptureDiagnosticEvent,
   VofiCaptureMethod,
+  VofiCapturePlatform,
+  VofiCaptureSurfaceType,
   VofiEvidenceReference,
   VofiPixelFeatureSummary,
-  VofiSourceKind,
-  VofiVisibilityAndAcquisitionState,
 } from '../../contracts/vofiContracts.js';
 
 export const VOFI_MAX_EVIDENCE_BYTES_PER_FRAME = 4_000_000; // 4 MB hard cap
+export const VOFI_MIN_IMAGE_BYTES = 64;
 
 const ALLOWED_IMAGE_MIMES: Record<string, string> = {
   'image/png': 'png',
@@ -33,28 +39,12 @@ const ALLOWED_IMAGE_MIMES: Record<string, string> = {
 
 export const AUTHORIZED_VISUAL_CAPTURE_METHODS = new Set<VofiCaptureMethod>([
   'AUTHORIZED_BROWSER_SCREEN_CAPTURE',
+  'WINDOWS_ELECTRON_DESKTOP_CAPTURE',
+  'ANDROID_MEDIA_PROJECTION_CAPTURE',
   'USER_AUTHORIZED_LOCAL_CAPTURE',
-  'CREATOR_AUTHORIZED_VISUAL_FEED',
-  'USER_UPLOADED_RECORDING',
-  'AUTHORIZED_VIDEO_PROCESSING_INPUT',
   'AUTHORIZED_IMAGE_FRAME_UPLOAD',
+  'USER_UPLOADED_RECORDING',
 ]);
-
-export interface VisibilityResolutionInput {
-  sourceKind: VofiSourceKind;
-  hasEmbeddableVideoId: boolean;
-  captureMethod: VofiCaptureMethod;
-  framesIngested: number;
-  hasHistoricalSession?: boolean;
-}
-
-export interface VisibilityResolutionResult {
-  visibilityState: VofiVisibilityAndAcquisitionState;
-  playbackAvailable: boolean;
-  visualAnalysisAvailable: boolean;
-  acquisitionLimitationReason: string | null;
-  supportedAcquisitionGuidanceEn: string;
-}
 
 export function resolveVofiDataDirectory(): string {
   const persistentRoot =
@@ -72,70 +62,33 @@ export function resolveVofiEvidenceDirectory(): string {
   return dir;
 }
 
-/**
- * Strictly separates Playback Availability from Visual Analysis Availability.
- * NEVER marks an embedded YouTube player as `VISUAL_ANALYSIS_ACTIVE` unless an authorized
- * capture method is actually providing frames.
- */
-export function resolveVisibilityAndAcquisitionState(
-  input: VisibilityResolutionInput,
-): VisibilityResolutionResult {
-  const playbackAvailable =
-    input.hasEmbeddableVideoId || input.sourceKind === 'USER_UPLOADED_VIDEO';
-  const isAuthorizedCapture = AUTHORIZED_VISUAL_CAPTURE_METHODS.has(input.captureMethod);
+export function normalizeCapturePlatform(raw: unknown): VofiCapturePlatform {
+  const s = String(raw || '').toUpperCase().trim();
+  if (s === 'WINDOWS_ELECTRON_DESKTOP') return 'WINDOWS_ELECTRON_DESKTOP';
+  if (s === 'ANDROID_MEDIA_PROJECTION') return 'ANDROID_MEDIA_PROJECTION';
+  if (s === 'UPLOADED_FRAME') return 'UPLOADED_FRAME';
+  return 'BROWSER_DISPLAY_MEDIA';
+}
 
-  // Case 1: Active authorized visual frame acquisition
-  if (isAuthorizedCapture && input.framesIngested > 0) {
-    return {
-      visibilityState: 'VISUAL_ANALYSIS_ACTIVE',
-      playbackAvailable,
-      visualAnalysisAvailable: true,
-      acquisitionLimitationReason: null,
-      supportedAcquisitionGuidanceEn: `Authorized visual frame acquisition active via ${input.captureMethod}.`,
-    };
+export function normalizeCaptureSurfaceType(raw: unknown, platform?: VofiCapturePlatform): VofiCaptureSurfaceType {
+  if (platform === 'ANDROID_MEDIA_PROJECTION') return 'ANDROID_MEDIA_PROJECTION_CAPTURE';
+  const s = String(raw || '').toLowerCase().trim();
+  if (s === 'browser' || s === 'browser_tab_capture') return 'BROWSER_TAB_CAPTURE';
+  if (s === 'window' || s === 'browser_window_capture' || s === 'external_window') {
+    return 'BROWSER_WINDOW_CAPTURE';
   }
-
-  // Case 2: Eligible historical recording / uploaded file ready for frame sampling
-  if (
-    input.sourceKind === 'USER_UPLOADED_VIDEO' ||
-    input.hasHistoricalSession ||
-    input.captureMethod === 'USER_UPLOADED_RECORDING' ||
-    input.captureMethod === 'AUTHORIZED_VIDEO_PROCESSING_INPUT'
-  ) {
-    return {
-      visibilityState: 'HISTORICAL_RECORDING_READY',
-      playbackAvailable,
-      visualAnalysisAvailable: false,
-      acquisitionLimitationReason:
-        'Historical recording registered. Sample authorized frames in the Historical Recordings tab or ingest frames via authorized capture to produce visual observations.',
-      supportedAcquisitionGuidanceEn:
-        'Load the local/authorized recording in Historical Recordings to extract timestamped frames and replay events.',
-    };
+  if (s === 'monitor' || s === 'screen' || s === 'full_screen_capture') {
+    return 'FULL_SCREEN_CAPTURE';
   }
+  if (s === 'authorized_image_frame') return 'AUTHORIZED_IMAGE_FRAME';
+  return 'DESKTOP_SCREEN_CAPTURE';
+}
 
-  // Case 3: Embedded YouTube playback works, but cross-origin iframe does NOT expose video frames
-  if (playbackAvailable) {
-    return {
-      visibilityState: 'EMBEDDED_PLAYBACK_ONLY',
-      playbackAvailable: true,
-      visualAnalysisAvailable: false,
-      acquisitionLimitationReason:
-        'Playback available via official YouTube embed, but visual frame analysis is UNAVAILABLE: browser security isolates cross-origin YouTube iframes and blocks direct pixel extraction. Start Authorized Browser Screen Capture (getDisplayMedia), upload an authorized recording, or connect a creator-authorized frame feed.',
-      supportedAcquisitionGuidanceEn:
-        'Click "Start Authorized Screen Capture" in Visual Recognition to grant browser tab/window capture permission, or analyze an eligible recording in Historical Recordings.',
-    };
-  }
-
-  // Case 4: Channel or metadata-only source without playable video ID
-  return {
-    visibilityState: 'METADATA_ONLY',
-    playbackAvailable: false,
-    visualAnalysisAvailable: false,
-    acquisitionLimitationReason:
-      'Metadata-only YouTube channel or unresolved source. Register a specific live broadcast or recording video ID for embedded playback, then authorize a supported visual capture method.',
-    supportedAcquisitionGuidanceEn:
-      'Register a specific YouTube video ID from this channel to enable playback and authorized visual capture.',
-  };
+export function captureMethodForPlatform(platform: VofiCapturePlatform): VofiCaptureMethod {
+  if (platform === 'WINDOWS_ELECTRON_DESKTOP') return 'WINDOWS_ELECTRON_DESKTOP_CAPTURE';
+  if (platform === 'ANDROID_MEDIA_PROJECTION') return 'ANDROID_MEDIA_PROJECTION_CAPTURE';
+  if (platform === 'UPLOADED_FRAME') return 'AUTHORIZED_IMAGE_FRAME_UPLOAD';
+  return 'AUTHORIZED_BROWSER_SCREEN_CAPTURE';
 }
 
 function clampUnit(value: unknown, fallback = 0): number {
@@ -149,10 +102,6 @@ function sanitizeUnitArray(arr: unknown, maxLen = 128): number[] | undefined {
   return arr.slice(0, maxLen).map((v) => clampUnit(v, 0));
 }
 
-/**
- * Validates and sanitizes an authorized pixel feature summary submitted from browser canvas
- * screen capture, local video frame sampling, or creator-authorized ingestion.
- */
 export function sanitizePixelFeatureSummary(raw: Partial<VofiPixelFeatureSummary>): VofiPixelFeatureSummary {
   const width = Math.max(32, Math.min(7680, Math.round(Number(raw.width ?? 640)) || 640));
   const height = Math.max(32, Math.min(4320, Math.round(Number(raw.height ?? 360)) || 360));
@@ -211,10 +160,7 @@ export function sanitizePixelFeatureSummary(raw: Partial<VofiPixelFeatureSummary
   };
 }
 
-/**
- * Inspects PNG header dimensions if buffer is a valid PNG (signature + IHDR).
- */
-function inspectPngDimensions(buffer: Buffer): { width: number; height: number } | null {
+export function inspectPngDimensions(buffer: Buffer): { width: number; height: number } | null {
   if (buffer.length < 24) return null;
   const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   if (!buffer.subarray(0, 8).equals(pngSig)) return null;
@@ -224,7 +170,7 @@ function inspectPngDimensions(buffer: Buffer): { width: number; height: number }
   return { width, height };
 }
 
-function inspectJpegDimensions(buffer: Buffer): { width: number; height: number } | null {
+export function inspectJpegDimensions(buffer: Buffer): { width: number; height: number } | null {
   if (buffer.length < 12 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
   let offset = 2;
   while (offset + 9 < buffer.length) {
@@ -233,7 +179,6 @@ function inspectJpegDimensions(buffer: Buffer): { width: number; height: number 
       continue;
     }
     const marker = buffer[offset + 1];
-    // SOF0..SOF3 (baseline / progressive / lossless)
     if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2 || marker === 0xc3) {
       const height = buffer.readUInt16BE(offset + 5);
       const width = buffer.readUInt16BE(offset + 7);
@@ -251,10 +196,112 @@ function inspectJpegDimensions(buffer: Buffer): { width: number; height: number 
   return null;
 }
 
-export class YouTubeVisualAcquisitionEngine {
+export function isWebpBuffer(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 16 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  );
+}
+
+export interface ValidatedJpegFrameResult {
+  ok: true;
+  jpegBase64: string;
+  buffer: Buffer;
+  width: number;
+  height: number;
+  byteLength: number;
+}
+
+export interface InvalidJpegFrameResult {
+  ok: false;
+  code: VofiCaptureDiagnosticCode;
+  reason: string;
+}
+
+/**
+ * Strictly validates an incoming base64 JPEG frame (magic bytes 0xFFD8, size bounds, SOF dimensions).
+ * Rejects blank, truncated, non-JPEG, or 0x0 frames with explicit `INVALID_FRAME` diagnostic.
+ */
+export function validateRawJpegBase64Frame(
+  rawBase64: unknown,
+  declaredWidth?: unknown,
+  declaredHeight?: unknown,
+): ValidatedJpegFrameResult | InvalidJpegFrameResult {
+  if (typeof rawBase64 !== 'string') {
+    return { ok: false, code: 'INVALID_FRAME', reason: 'Frame payload is missing jpegBase64 string.' };
+  }
+  const clean = rawBase64.replace(/^data:image\/jpeg;base64,/i, '').replace(/\s+/g, '');
+  if (!clean || clean.length < 80) {
+    return { ok: false, code: 'INVALID_FRAME', reason: 'JPEG base64 payload is empty or too short.' };
+  }
+  if (clean.length > 3_200_000) {
+    return {
+      ok: false,
+      code: 'INVALID_FRAME',
+      reason: `JPEG base64 payload exceeds hard transport cap (${clean.length} chars).`,
+    };
+  }
+  if (!/^[A-Za-z0-9+/=]+$/.test(clean)) {
+    return { ok: false, code: 'INVALID_FRAME', reason: 'JPEG base64 contains invalid base64 characters.' };
+  }
+
+  const buffer = Buffer.from(clean, 'base64');
+  if (buffer.length < VOFI_MIN_IMAGE_BYTES || buffer.length > VOFI_MAX_EVIDENCE_BYTES_PER_FRAME) {
+    return {
+      ok: false,
+      code: 'INVALID_FRAME',
+      reason: `Decoded JPEG byte length (${buffer.length}) is outside [${VOFI_MIN_IMAGE_BYTES}, ${VOFI_MAX_EVIDENCE_BYTES_PER_FRAME}].`,
+    };
+  }
+  if (buffer[0] !== 0xff || buffer[1] !== 0xd8) {
+    return {
+      ok: false,
+      code: 'INVALID_FRAME',
+      reason: 'Buffer failed JPEG SOI magic-byte verification (expected 0xFF 0xD8).',
+    };
+  }
+
+  const inspected = inspectJpegDimensions(buffer);
+  const wNum = inspected?.width ?? Math.round(Number(declaredWidth ?? 0));
+  const hNum = inspected?.height ?? Math.round(Number(declaredHeight ?? 0));
+  if (!Number.isFinite(wNum) || !Number.isFinite(hNum) || wNum < 16 || hNum < 16) {
+    return {
+      ok: false,
+      code: 'INVALID_FRAME',
+      reason: `Frame dimensions are invalid or zero (${wNum}x${hNum}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    jpegBase64: clean,
+    buffer,
+    width: wNum,
+    height: hNum,
+    byteLength: buffer.length,
+  };
+}
+
+export function createDiagnosticEvent(
+  code: VofiCaptureDiagnosticCode,
+  message: string,
+  sessionId?: string | null,
+  details?: Record<string, unknown>,
+): VofiCaptureDiagnosticEvent {
+  return {
+    code,
+    message: String(message || code).slice(0, 400),
+    timestampIso: new Date().toISOString(),
+    sessionId: sessionId ?? null,
+    ...(details ? { details } : {}),
+  };
+}
+
+export class ExternalVisualCaptureEngine {
   /**
-   * Validates capture method authorization and persists visual evidence with SHA-256 digest
-   * and strict directory confinement.
+   * Validates capture method authorization and persists external visual frame evidence
+   * with SHA-256 digest and strict directory confinement.
    */
   public persistAuthorizedFrameEvidence(params: {
     sourceId: string;
@@ -268,10 +315,7 @@ export class YouTubeVisualAcquisitionEngine {
     decodedMimeType: string | null;
   } {
     if (!AUTHORIZED_VISUAL_CAPTURE_METHODS.has(params.captureMethod)) {
-      throw new Error(
-        `Capture method "${params.captureMethod}" is not an authorized visual acquisition path. ` +
-          'Embedded YouTube iframes cannot supply frames directly.',
-      );
+      throw new Error(`Capture method "${params.captureMethod}" is not an authorized visual acquisition path.`);
     }
 
     const evidenceDir = resolveVofiEvidenceDirectory();
@@ -299,24 +343,28 @@ export class YouTubeVisualAcquisitionEngine {
       }
       const rawBase64 = match[2].replace(/\s+/g, '');
       const imageBuffer = Buffer.from(rawBase64, 'base64');
-      if (imageBuffer.length === 0 || imageBuffer.length > VOFI_MAX_EVIDENCE_BYTES_PER_FRAME) {
+      if (imageBuffer.length < VOFI_MIN_IMAGE_BYTES || imageBuffer.length > VOFI_MAX_EVIDENCE_BYTES_PER_FRAME) {
         throw new Error(
-          `Evidence frame exceeds hard size cap (${VOFI_MAX_EVIDENCE_BYTES_PER_FRAME} bytes) or is empty.`,
+          `Evidence frame size (${imageBuffer.length} bytes) outside allowed bounds [${VOFI_MIN_IMAGE_BYTES}, ${VOFI_MAX_EVIDENCE_BYTES_PER_FRAME}].`,
         );
       }
 
       if (detectedMime === 'image/png') {
         const dims = inspectPngDimensions(imageBuffer);
-        if (dims) {
-          width = dims.width;
-          height = dims.height;
-        }
+        if (!dims) throw new Error('PNG header signature or IHDR dimensions invalid.');
+        width = dims.width;
+        height = dims.height;
       } else if (detectedMime === 'image/jpeg') {
+        if (imageBuffer[0] !== 0xff || imageBuffer[1] !== 0xd8) {
+          throw new Error('JPEG magic bytes (0xFF 0xD8) missing.');
+        }
         const dims = inspectJpegDimensions(imageBuffer);
         if (dims) {
           width = dims.width;
           height = dims.height;
         }
+      } else if (detectedMime === 'image/webp' && !isWebpBuffer(imageBuffer)) {
+        throw new Error('WebP RIFF/WEBP header signature invalid.');
       }
 
       const targetPath = path.resolve(evidenceDir, `${safeEvidenceId}.${ext}`);
@@ -332,7 +380,6 @@ export class YouTubeVisualAcquisitionEngine {
       sha256Digest = crypto.createHash('sha256').update(imageBuffer).digest('hex');
       decodedImageBase64 = rawBase64;
     } else {
-      // Feature-only authorized evidence (store canonical JSON digest without inventing image bytes)
       const featurePayload = JSON.stringify({
         sourceId: params.sourceId,
         frameId: params.frameId,
@@ -382,10 +429,9 @@ export class YouTubeVisualAcquisitionEngine {
       return null;
     }
     const ext = path.extname(clean).toLowerCase();
-    const mimeType =
-      ext === '.png' ? 'image/png' : ext === '.jpg' ? 'image/jpeg' : 'image/webp';
+    const mimeType = ext === '.png' ? 'image/png' : ext === '.jpg' ? 'image/jpeg' : 'image/webp';
     return { absolutePath: targetPath, mimeType };
   }
 }
 
-export const youtubeVisualAcquisitionEngine = new YouTubeVisualAcquisitionEngine();
+export const externalVisualCaptureEngine = new ExternalVisualCaptureEngine();

@@ -1,40 +1,18 @@
 /**
  * @file desktop/src/authAndNavigationPolicy.ts
- * @description Pure, security-hardened URL classification, User-Agent sanitization,
- * persistent YouTube/Google authentication state detection, and display-capture origin
- * authorization policies for the GDF Windows Desktop Application.
+ * @description Security-hardened URL classification, User-Agent sanitization,
+ * and display-capture origin authorization policies for the GDF Windows Desktop Application.
  *
  * Kept free of Electron runtime imports so every policy invariant can be verified
  * deterministically by automated unit tests across platforms.
  */
 
-export type NavigationActionKind =
-  | 'LOCAL_APP'
-  | 'IN_APP_YOUTUBE_AUTH'
-  | 'EXTERNAL_YOUTUBE'
-  | 'EXTERNAL_SUPPORT'
-  | 'DENIED';
+export type NavigationActionKind = 'LOCAL_APP' | 'DENIED';
 
 export interface NavigationDecision {
   kind: NavigationActionKind;
   normalizedUrl: string | null;
   reason: string;
-}
-
-export interface CookieSummaryInput {
-  name?: string;
-  domain?: string;
-  expirationDate?: number;
-  session?: boolean;
-}
-
-export interface YouTubeAuthStatus {
-  signedIn: boolean;
-  state: 'SIGNED_IN' | 'NOT_SIGNED_IN';
-  hasGoogleSessionCookie: boolean;
-  hasYouTubeSessionCookie: boolean;
-  matchedCookieCount: number;
-  checkedAtIso: string;
 }
 
 export interface CaptureOriginCheckResult {
@@ -43,55 +21,9 @@ export interface CaptureOriginCheckResult {
   reason: string;
 }
 
-const YOUTUBE_GOOGLE_AUTH_HOSTS = new Set([
-  'accounts.google.com',
-  'accounts.youtube.com',
-  'myaccount.google.com',
-  'consent.youtube.com',
-  'consent.google.com',
-  'gds.google.com',
-  'ogs.google.com',
-  'signin.google.com',
-]);
-
-const YOUTUBE_PUBLIC_HOSTS = new Set([
-  'youtube.com',
-  'www.youtube.com',
-  'm.youtube.com',
-  'youtu.be',
-  'studio.youtube.com',
-]);
-
-const GOOGLE_SUPPORT_HOSTS = new Set([
-  'support.google.com',
-  'policies.google.com',
-]);
-
-// Auth cookie names used by Google/YouTube sessions (checked for presence ONLY; values never read/logged)
-const GOOGLE_AUTH_COOKIE_NAMES = new Set([
-  'SAPISID',
-  '__Secure-3PAPISID',
-  '__Secure-1PAPISID',
-  'SSID',
-  'HSID',
-  'SID',
-  '__Secure-3PSID',
-  '__Secure-1PSID',
-]);
-
-const YOUTUBE_AUTH_COOKIE_NAMES = new Set([
-  'LOGIN_INFO',
-  'SAPISID',
-  '__Secure-3PAPISID',
-  '__Secure-1PAPISID',
-  '__Secure-3PSID',
-  '__Secure-1PSID',
-]);
-
 /**
  * Strips Electron and app-specific tokens from the Chromium User-Agent string
- * while preserving the authentic Chromium/Chrome version so Google/YouTube do
- * not reject the embedded desktop browser profile as an unsupported/automated client.
+ * while preserving the authentic Chromium/Chrome version.
  */
 export function sanitizeDesktopUserAgent(rawUa: string): string {
   const input = String(rawUa || '').trim();
@@ -108,8 +40,8 @@ export function sanitizeDesktopUserAgent(rawUa: string): string {
 }
 
 /**
- * Normalizes and classifies any popup or navigation target URL requested by the
- * main GDF window or its embedded YouTube player iframe.
+ * Classifies navigation requests from the main GDF desktop window.
+ * Only GDF's own local loopback origin is permitted inside the Electron window.
  */
 export function classifyNavigationUrl(rawUrl: string, localOrigin: string | null): NavigationDecision {
   const trimmed = String(rawUrl || '').trim();
@@ -139,156 +71,10 @@ export function classifyNavigationUrl(rawUrl: string, localOrigin: string | null
     }
   }
 
-  // All non-local navigations MUST be strict HTTPS
-  if (parsed.protocol !== 'https:') {
-    return {
-      kind: 'DENIED',
-      normalizedUrl: null,
-      reason: `Non-HTTPS protocol "${parsed.protocol}" is blocked.`,
-    };
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const pathname = parsed.pathname.toLowerCase();
-
-  // 1. Google / YouTube authentication & consent flows -> open in managed in-app GDF Sign-In window
-  //    sharing the EXACT same persistent Electron session as the embedded YouTube player.
-  if (YOUTUBE_GOOGLE_AUTH_HOSTS.has(host)) {
-    return {
-      kind: 'IN_APP_YOUTUBE_AUTH',
-      normalizedUrl: parsed.toString(),
-      reason: `Google/YouTube authentication host "${host}" routed to in-app GDF persistent-profile sign-in window.`,
-    };
-  }
-
-  if (
-    YOUTUBE_PUBLIC_HOSTS.has(host) &&
-    (pathname.startsWith('/signin') ||
-      pathname.startsWith('/sign_in') ||
-      pathname.startsWith('/account') ||
-      pathname.startsWith('/logout') ||
-      pathname.startsWith('/switch_accounts'))
-  ) {
-    return {
-      kind: 'IN_APP_YOUTUBE_AUTH',
-      normalizedUrl: parsed.toString(),
-      reason: `YouTube account/sign-in route "${host}${pathname}" routed to in-app GDF persistent-profile sign-in window.`,
-    };
-  }
-
-  // 2. Official YouTube watch / channel links -> open in user's external browser safely
-  if (YOUTUBE_PUBLIC_HOSTS.has(host)) {
-    return {
-      kind: 'EXTERNAL_YOUTUBE',
-      normalizedUrl: parsed.toString(),
-      reason: `Official YouTube URL "${host}" allowed to open externally.`,
-    };
-  }
-
-  // 3. Google / YouTube help ("Learn more") links -> open safely in external browser
-  if (GOOGLE_SUPPORT_HOSTS.has(host)) {
-    return {
-      kind: 'EXTERNAL_SUPPORT',
-      normalizedUrl: parsed.toString(),
-      reason: `Official Google Support URL "${host}" allowed to open externally.`,
-    };
-  }
-
   return {
     kind: 'DENIED',
     normalizedUrl: null,
-    reason: `Untrusted external host "${host}" blocked by GDF desktop navigation policy.`,
-  };
-}
-
-/**
- * Validates whether a URL is allowed to load inside the managed in-app YouTube/Google
- * authentication BrowserWindow (strict HTTPS allowlist for Google/YouTube auth & landing).
- */
-export function isAllowedInAuthWindow(rawUrl: string): boolean {
-  const trimmed = String(rawUrl || '').trim();
-  if (!trimmed) return false;
-  if (trimmed === 'about:blank') return true;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'https:') return false;
-  const host = parsed.hostname.toLowerCase();
-  if (
-    YOUTUBE_GOOGLE_AUTH_HOSTS.has(host) ||
-    YOUTUBE_PUBLIC_HOSTS.has(host) ||
-    GOOGLE_SUPPORT_HOSTS.has(host)
-  ) {
-    return true;
-  }
-  // Allow Google sign-in regional/verification subdomains (*.google.com, *.youtube.com, *.gstatic.com)
-  if (
-    host.endsWith('.accounts.google.com') ||
-    host.endsWith('.youtube.com') ||
-    host === 'www.google.com' ||
-    host === 'google.com' ||
-    host === 'challenges.cloudflare.com' ||
-    host.endsWith('.gstatic.com')
-  ) {
-    return true;
-  }
-  return false;
-}
-
-/**
- * Evaluates cookie presence ONLY (never inspects or returns cookie values/secrets)
- * to determine whether the persistent Electron Chromium profile holds an active
- * YouTube / Google signed-in session.
- */
-export function evaluateYouTubeAuthCookies(
-  cookies: CookieSummaryInput[],
-  nowEpochSec: number = Math.floor(Date.now() / 1000),
-): YouTubeAuthStatus {
-  let hasGoogleSessionCookie = false;
-  let hasYouTubeSessionCookie = false;
-  const matchedNames = new Set<string>();
-
-  for (const cookie of cookies || []) {
-    if (!cookie || typeof cookie.name !== 'string') continue;
-    // Skip expired persistent cookies
-    if (
-      typeof cookie.expirationDate === 'number' &&
-      Number.isFinite(cookie.expirationDate) &&
-      cookie.expirationDate > 0 &&
-      cookie.expirationDate <= nowEpochSec
-    ) {
-      continue;
-    }
-
-    const name = cookie.name.trim();
-    const domain = String(cookie.domain || '').toLowerCase();
-    const isGoogleDomain = domain === 'google.com' || domain.endsWith('.google.com');
-    const isYouTubeDomain = domain === 'youtube.com' || domain.endsWith('.youtube.com');
-
-    if (isGoogleDomain && GOOGLE_AUTH_COOKIE_NAMES.has(name)) {
-      hasGoogleSessionCookie = true;
-      matchedNames.add(`google:${name}`);
-    }
-    if (isYouTubeDomain && YOUTUBE_AUTH_COOKIE_NAMES.has(name)) {
-      hasYouTubeSessionCookie = true;
-      matchedNames.add(`youtube:${name}`);
-    }
-  }
-
-  // Require at least one real YouTube session cookie OR strong Google auth cookie
-  // (`SAPISID` / `__Secure-3PAPISID` / `__Secure-3PSID` / `LOGIN_INFO`).
-  const signedIn = hasYouTubeSessionCookie || hasGoogleSessionCookie;
-
-  return {
-    signedIn,
-    state: signedIn ? 'SIGNED_IN' : 'NOT_SIGNED_IN',
-    hasGoogleSessionCookie,
-    hasYouTubeSessionCookie,
-    matchedCookieCount: matchedNames.size,
-    checkedAtIso: new Date(nowEpochSec * 1000).toISOString(),
+    reason: `External origin "${parsed.origin}" blocked by GDF desktop navigation policy.`,
   };
 }
 

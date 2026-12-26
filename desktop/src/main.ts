@@ -7,24 +7,18 @@ import {
   ipcMain,
   Menu,
   session,
-  shell,
   type MenuItemConstructorOptions,
 } from 'electron';
 import {
   classifyNavigationUrl,
-  evaluateYouTubeAuthCookies,
-  isAllowedInAuthWindow,
   isCaptureOriginAuthorized,
   sanitizeDesktopUserAgent,
-  type YouTubeAuthStatus,
 } from './authAndNavigationPolicy';
 import { startLocalAssetServer, type LocalAssetServerHandle } from './localAssetServer';
 import { DesktopSettingsStore, validateApiBaseUrl } from './settingsStore';
 
 const APP_USER_MODEL_ID = 'com.gdfquant.desktop';
 const CAPTURE_SELECTION_TTL_MS = 30_000;
-const DEFAULT_YOUTUBE_SIGNIN_URL =
-  'https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F&hl=en';
 
 interface CaptureDiagnosticRecord {
   code: string;
@@ -35,7 +29,6 @@ interface CaptureDiagnosticRecord {
 }
 
 let mainWindow: BrowserWindow | null = null;
-let youtubeAuthWindow: BrowserWindow | null = null;
 let localServer: LocalAssetServerHandle | null = null;
 let settingsStore: DesktopSettingsStore | null = null;
 let isShuttingDown = false;
@@ -111,230 +104,9 @@ function getAppInfoPayload() {
     platform: process.platform,
     arch: process.arch,
     apiBaseUrl: settings?.apiBaseUrl || 'https://gold-quant-api.onrender.com',
-    youtubeEmbedMode: settings?.youtubeEmbedMode || 'standard',
     localOrigin: localServer?.origin || '',
     profileDirectory: app.getPath('userData'),
   };
-}
-
-async function checkYouTubeAuthStatus(): Promise<
-  YouTubeAuthStatus & { authWindowOpen: boolean; profileDirectory: string }
-> {
-  const defaultSession = session.defaultSession;
-  const [ytCookies, googleCookies] = await Promise.all([
-    defaultSession.cookies.get({ domain: 'youtube.com' }).catch(() => []),
-    defaultSession.cookies.get({ domain: 'google.com' }).catch(() => []),
-  ]);
-
-  const evaluated = evaluateYouTubeAuthCookies([...ytCookies, ...googleCookies]);
-  return {
-    ...evaluated,
-    authWindowOpen: Boolean(youtubeAuthWindow && !youtubeAuthWindow.isDestroyed()),
-    profileDirectory: app.getPath('userData'),
-  };
-}
-
-async function broadcastYouTubeAuthState(reason: string): Promise<void> {
-  const status = await checkYouTubeAuthStatus();
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    try {
-      mainWindow.webContents.send('gdf:youtube-auth:changed', {
-        signedIn: status.signedIn,
-        state: status.state,
-        authWindowOpen: status.authWindowOpen,
-        reason,
-        checkedAtIso: status.checkedAtIso,
-      });
-    } catch {
-      // Ignore teardown send race
-    }
-  }
-}
-
-async function signOutYouTubeInGdfProfile(): Promise<{ ok: boolean; removedCookies: number; error?: string }> {
-  try {
-    const defaultSession = session.defaultSession;
-    const [ytCookies, googleCookies] = await Promise.all([
-      defaultSession.cookies.get({ domain: 'youtube.com' }).catch(() => []),
-      defaultSession.cookies.get({ domain: 'google.com' }).catch(() => []),
-    ]);
-
-    const seen = new Set<string>();
-    const allCookies = [...ytCookies, ...googleCookies];
-    let removed = 0;
-
-    for (const c of allCookies) {
-      const domain = (c.domain || '').replace(/^\./, '');
-      if (!domain) continue;
-      const protocol = c.secure ? 'https:' : 'http:';
-      const cookieUrl = `${protocol}//${domain}${c.path || '/'}`;
-      const key = `${cookieUrl}::${c.name}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      try {
-        await defaultSession.cookies.remove(cookieUrl, c.name);
-        removed += 1;
-      } catch {
-        // Ignore individual cookie removal error
-      }
-    }
-
-    await defaultSession.cookies.flushStore().catch(() => {});
-    await broadcastYouTubeAuthState('signed_out');
-    return { ok: true, removedCookies: removed };
-  } catch (err) {
-    return {
-      ok: false,
-      removedCookies: 0,
-      error: err instanceof Error ? err.message : 'Failed to clear YouTube session cookies.',
-    };
-  }
-}
-
-/**
- * Opens a dedicated, sandboxed in-app Google / YouTube Sign-In BrowserWindow sharing
- * GDF's persistent `session.defaultSession` so authentication cookies directly apply
- * to the embedded YouTube player inside GDF without copying external browser cookies.
- */
-function openYouTubeAuthWindow(rawTargetUrl?: string): { ok: boolean; alreadyOpen?: boolean; error?: string } {
-  let targetUrl = DEFAULT_YOUTUBE_SIGNIN_URL;
-  if (typeof rawTargetUrl === 'string' && rawTargetUrl.trim().length > 0) {
-    if (isAllowedInAuthWindow(rawTargetUrl.trim())) {
-      targetUrl = rawTargetUrl.trim();
-    } else {
-      return { ok: false, error: 'Blocked non-Google/YouTube authentication URL.' };
-    }
-  }
-
-  if (youtubeAuthWindow && !youtubeAuthWindow.isDestroyed()) {
-    if (youtubeAuthWindow.isMinimized()) youtubeAuthWindow.restore();
-    youtubeAuthWindow.focus();
-    if (rawTargetUrl && isAllowedInAuthWindow(rawTargetUrl)) {
-      void youtubeAuthWindow.loadURL(targetUrl, { userAgent: cleanDesktopUserAgent });
-    }
-    return { ok: true, alreadyOpen: true };
-  }
-
-  const authWin = new BrowserWindow({
-    width: 540,
-    height: 740,
-    minWidth: 420,
-    minHeight: 560,
-    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
-    title: 'GDF — Sign in to YouTube (Persistent GDF Profile)',
-    icon: resolveWindowIconPath(),
-    backgroundColor: '#0b1120',
-    autoHideMenuBar: true,
-    webPreferences: {
-      // Strictly isolated: NO preload script, NO Node access, shares defaultSession cookies
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-      session: session.defaultSession,
-    },
-  });
-
-  youtubeAuthWindow = authWin;
-  authWin.webContents.setUserAgent(cleanDesktopUserAgent);
-  void broadcastYouTubeAuthState('signin_window_opened');
-
-  let authCompletionHandled = false;
-  const checkAndHandleAuthCompletion = async (currentUrl: string) => {
-    if (authCompletionHandled || authWin.isDestroyed()) return;
-    let parsed: URL;
-    try {
-      parsed = new URL(currentUrl);
-    } catch {
-      return;
-    }
-    const host = parsed.hostname.toLowerCase();
-    const pathname = parsed.pathname.toLowerCase();
-    const landedOnYouTube =
-      (host === 'www.youtube.com' || host === 'youtube.com' || host === 'm.youtube.com') &&
-      !pathname.startsWith('/signin') &&
-      !pathname.startsWith('/sign_in') &&
-      !pathname.startsWith('/logout');
-
-    if (!landedOnYouTube) return;
-
-    await session.defaultSession.cookies.flushStore().catch(() => {});
-    const status = await checkYouTubeAuthStatus();
-    if (status.signedIn) {
-      authCompletionHandled = true;
-      await broadcastYouTubeAuthState('signin_completed');
-      sendNavigationNotice(
-        'info',
-        'youtube_signin_completed',
-        'YouTube sign-in succeeded in your persistent GDF desktop profile. Reloading embedded YouTube player...',
-      );
-      setTimeout(() => {
-        if (!authWin.isDestroyed()) {
-          authWin.close();
-        }
-      }, 650);
-    }
-  };
-
-  authWin.webContents.on('will-navigate', (event, navUrl) => {
-    if (!isAllowedInAuthWindow(navUrl)) {
-      event.preventDefault();
-      const decision = classifyNavigationUrl(navUrl, localServer?.origin || null);
-      if ((decision.kind === 'EXTERNAL_YOUTUBE' || decision.kind === 'EXTERNAL_SUPPORT') && decision.normalizedUrl) {
-        void shell.openExternal(decision.normalizedUrl);
-      }
-    }
-  });
-
-  authWin.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedInAuthWindow(url)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 500,
-          height: 680,
-          title: 'GDF — Google Account Verification',
-          icon: resolveWindowIconPath(),
-          autoHideMenuBar: true,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-            webSecurity: true,
-            allowRunningInsecureContent: false,
-            webviewTag: false,
-            session: session.defaultSession,
-          },
-        },
-      };
-    }
-    const decision = classifyNavigationUrl(url, localServer?.origin || null);
-    if ((decision.kind === 'EXTERNAL_YOUTUBE' || decision.kind === 'EXTERNAL_SUPPORT') && decision.normalizedUrl) {
-      void shell.openExternal(decision.normalizedUrl);
-    }
-    return { action: 'deny' };
-  });
-
-  authWin.webContents.on('did-navigate', (_event, url) => {
-    void checkAndHandleAuthCompletion(url);
-  });
-
-  authWin.webContents.on('did-finish-load', () => {
-    void checkAndHandleAuthCompletion(authWin.webContents.getURL());
-  });
-
-  authWin.on('closed', () => {
-    youtubeAuthWindow = null;
-    void session.defaultSession.cookies.flushStore().catch(() => {});
-    if (!authCompletionHandled) {
-      void broadcastYouTubeAuthState('signin_window_closed');
-    }
-  });
-
-  void authWin.loadURL(targetUrl, { userAgent: cleanDesktopUserAgent });
-  return { ok: true, alreadyOpen: false };
 }
 
 function buildApplicationMenu(): Menu {
@@ -361,54 +133,6 @@ function buildApplicationMenu(): Menu {
         },
         { type: 'separator' },
         { role: 'quit', label: 'Exit GDF' },
-      ],
-    },
-    {
-      label: 'Account',
-      submenu: [
-        {
-          label: 'Sign in to YouTube (GDF Persistent Profile)...',
-          click: () => {
-            openYouTubeAuthWindow();
-          },
-        },
-        {
-          label: 'Check YouTube Session Status',
-          click: () => {
-            void checkYouTubeAuthStatus().then((status) => {
-              void dialog.showMessageBox({
-                type: 'info',
-                title: 'GDF YouTube Session Status',
-                message: status.signedIn
-                  ? 'YouTube Session: SIGNED IN (Persistent GDF Profile)'
-                  : 'YouTube Session: NOT SIGNED IN',
-                detail: [
-                  `Matched auth cookies: ${status.matchedCookieCount} (values are never logged or exported)`,
-                  `YouTube session cookie: ${status.hasYouTubeSessionCookie ? 'Present' : 'Not present'}`,
-                  `Google session cookie: ${status.hasGoogleSessionCookie ? 'Present' : 'Not present'}`,
-                  `Persistent profile path: ${status.profileDirectory}`,
-                  '',
-                  'Tip: Signing in inside GDF uses GDF\'s own persistent Chromium profile so embedded YouTube livestreams remain authenticated across restarts.',
-                ].join('\n'),
-              });
-            });
-          },
-        },
-        { type: 'separator' },
-        {
-          label: 'Sign Out of YouTube (Clear GDF Profile Cookies)',
-          click: () => {
-            void signOutYouTubeInGdfProfile().then((res) => {
-              sendNavigationNotice(
-                res.ok ? 'info' : 'error',
-                'youtube_signout',
-                res.ok
-                  ? `Cleared ${res.removedCookies} YouTube/Google cookies from GDF's persistent profile.`
-                  : `YouTube sign-out failed: ${res.error || 'Unknown error'}`,
-              );
-            });
-          },
-        },
       ],
     },
     {
@@ -468,32 +192,9 @@ function buildApplicationMenu(): Menu {
 
 function registerSessionSecurityAndCaptureHandlers(): void {
   const defaultSession = session.defaultSession;
-
-  // Apply clean Chromium User-Agent to persistent default session so Google/YouTube
-  // recognize GDF's embedded browser as standard Chrome instead of an Electron bot client.
   defaultSession.setUserAgent(cleanDesktopUserAgent);
 
-  // Ensure outgoing requests to YouTube embeds include a clean Referer from GDF's loopback origin
-  // while preserving third-party cookies within GDF's own persistent Chromium profile.
-  defaultSession.webRequest.onBeforeSendHeaders(
-    {
-      urls: [
-        'https://www.youtube.com/*',
-        'https://www.youtube-nocookie.com/*',
-        'https://accounts.google.com/*',
-        'https://accounts.youtube.com/*',
-      ],
-    },
-    (details, callback) => {
-      const headers = { ...details.requestHeaders };
-      if (headers['User-Agent']) {
-        headers['User-Agent'] = cleanDesktopUserAgent;
-      }
-      callback({ requestHeaders: headers });
-    },
-  );
-
-  // Restrict session permissions strictly to display-capture & official YouTube playback
+  // Restrict session permissions strictly to local GDF origin display-capture & UI media/clipboard
   const allowedPermissions = new Set(['display-capture', 'fullscreen', 'media', 'clipboard-sanitized-write']);
 
   defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
@@ -502,17 +203,7 @@ function registerSessionSecurityAndCaptureHandlers(): void {
       return false;
     }
     const candidateOrigin = requestingOrigin || webContents?.getURL() || '';
-    if (perm === 'display-capture' || perm === 'clipboard-sanitized-write') {
-      return isLocalOriginUrl(candidateOrigin);
-    }
-    if (perm === 'fullscreen' || perm === 'media') {
-      return (
-        isLocalOriginUrl(candidateOrigin) ||
-        candidateOrigin.startsWith('https://www.youtube.com') ||
-        candidateOrigin.startsWith('https://www.youtube-nocookie.com')
-      );
-    }
-    return false;
+    return isLocalOriginUrl(candidateOrigin);
   });
 
   defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
@@ -522,25 +213,13 @@ function registerSessionSecurityAndCaptureHandlers(): void {
       return;
     }
     const origin = details.requestingUrl || webContents.getURL() || '';
-    if (perm === 'display-capture' || perm === 'clipboard-sanitized-write') {
-      callback(isLocalOriginUrl(origin));
-      return;
-    }
-    if (perm === 'fullscreen' || perm === 'media') {
-      callback(
-        isLocalOriginUrl(origin) ||
-          origin.startsWith('https://www.youtube.com') ||
-          origin.startsWith('https://www.youtube-nocookie.com'),
-      );
-      return;
-    }
-    callback(false);
+    callback(isLocalOriginUrl(origin));
   });
 
   defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     try {
-      // CRITICAL FIX: Validate BOTH request.securityOrigin AND request.frame?.url because
-      // in sandboxed Electron renderers request.frame may be null while securityOrigin holds the true origin.
+      // Validate BOTH request.securityOrigin AND request.frame?.url because in sandboxed
+      // Electron renderers request.frame may be null while securityOrigin carries the true origin.
       const originCheck = isCaptureOriginAuthorized(
         (request as unknown as { securityOrigin?: string }).securityOrigin,
         request.frame?.url,
@@ -625,7 +304,6 @@ function registerIpcHandlers(): void {
     const info = getAppInfoPayload();
     event.returnValue = {
       apiBaseUrl: info.apiBaseUrl,
-      youtubeEmbedMode: info.youtubeEmbedMode,
       appName: info.appName,
       appVersion: info.appVersion,
       electronVersion: info.electronVersion,
@@ -648,14 +326,6 @@ function registerIpcHandlers(): void {
       return { ok: false, error: 'Settings store unavailable.' };
     }
     return settingsStore.setApiBaseUrl(rawUrl);
-  });
-
-  ipcMain.handle('gdf:settings:set-youtube-embed-mode', (_event, rawMode: unknown) => {
-    if (!settingsStore) {
-      return { ok: false, error: 'Settings store unavailable.' };
-    }
-    const settings = settingsStore.setYoutubeEmbedMode(rawMode);
-    return { ok: true, settings };
   });
 
   ipcMain.handle('gdf:desktop:test-backend', async (_event, candidateUrl: unknown) => {
@@ -778,33 +448,6 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('gdf:capture:get-last-diagnostic', () => lastCaptureDiagnostic);
 
-  ipcMain.handle('gdf:youtube-auth:get-status', async () => checkYouTubeAuthStatus());
-
-  ipcMain.handle('gdf:youtube-auth:open-signin', (_event, rawUrl: unknown) => {
-    const targetUrl = typeof rawUrl === 'string' && rawUrl.trim().length > 0 ? rawUrl.trim() : undefined;
-    return openYouTubeAuthWindow(targetUrl);
-  });
-
-  ipcMain.handle('gdf:youtube-auth:sign-out', async () => signOutYouTubeInGdfProfile());
-
-  ipcMain.handle('gdf:external:open-youtube', async (_event, rawUrl: unknown) => {
-    const decision = classifyNavigationUrl(String(rawUrl || ''), localServer?.origin || null);
-    if (decision.kind === 'IN_APP_YOUTUBE_AUTH' && decision.normalizedUrl) {
-      return openYouTubeAuthWindow(decision.normalizedUrl);
-    }
-    if (
-      (decision.kind === 'EXTERNAL_YOUTUBE' || decision.kind === 'EXTERNAL_SUPPORT') &&
-      decision.normalizedUrl
-    ) {
-      await shell.openExternal(decision.normalizedUrl);
-      return { ok: true };
-    }
-    return {
-      ok: false,
-      error: 'Only official HTTPS YouTube URLs may be opened externally.',
-    };
-  });
-
   ipcMain.handle('gdf:app:reload', () => {
     pendingCaptureSelection = null;
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -815,33 +458,11 @@ function registerIpcHandlers(): void {
   });
 }
 
-function handleMainWindowNavigationPolicy(targetUrl: string): 'allow_local' | 'handled' | 'denied' {
+function handleMainWindowNavigationPolicy(targetUrl: string): 'allow_local' | 'denied' {
   const decision = classifyNavigationUrl(targetUrl, localServer?.origin || null);
   if (decision.kind === 'LOCAL_APP') {
     return 'allow_local';
   }
-  if (decision.kind === 'IN_APP_YOUTUBE_AUTH' && decision.normalizedUrl) {
-    openYouTubeAuthWindow(decision.normalizedUrl);
-    sendNavigationNotice(
-      'info',
-      'in_app_youtube_signin_opened',
-      'Opened GDF in-app YouTube Sign-In window (same persistent Chromium profile). Complete sign-in there to authenticate the embedded YouTube player.',
-    );
-    return 'handled';
-  }
-  if (
-    (decision.kind === 'EXTERNAL_YOUTUBE' || decision.kind === 'EXTERNAL_SUPPORT') &&
-    decision.normalizedUrl
-  ) {
-    void shell.openExternal(decision.normalizedUrl);
-    sendNavigationNotice(
-      'info',
-      decision.kind === 'EXTERNAL_SUPPORT' ? 'opened_google_support' : 'opened_external_youtube',
-      `Opened ${new URL(decision.normalizedUrl).hostname} in your default browser.`,
-    );
-    return 'handled';
-  }
-
   sendNavigationNotice('warning', 'navigation_blocked', decision.reason);
   return 'denied';
 }
@@ -926,13 +547,6 @@ function createMainWindow(): BrowserWindow {
       });
     }
     pendingCaptureSelection = null;
-    if (youtubeAuthWindow && !youtubeAuthWindow.isDestroyed()) {
-      try {
-        youtubeAuthWindow.close();
-      } catch {
-        // Ignore teardown race
-      }
-    }
     if (!win.isDestroyed()) {
       try {
         win.webContents.send('gdf:capture:force-stop', 'window_close');
@@ -954,28 +568,6 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (localServer && url.startsWith(`${localServer.origin}/vofi-youtube-embed-diagnostic.html`)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 1180,
-          height: 820,
-          title: 'GDF — YouTube Embed Diagnostic',
-          icon: resolveWindowIconPath(),
-          backgroundColor: '#070b14',
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-            webSecurity: true,
-            allowRunningInsecureContent: false,
-            webviewTag: false,
-            session: session.defaultSession,
-          },
-        },
-      };
-    }
-
     handleMainWindowNavigationPolicy(url);
     return { action: 'deny' };
   });
@@ -988,14 +580,6 @@ async function cleanupResources(): Promise<void> {
   if (isShuttingDown) return;
   isShuttingDown = true;
   pendingCaptureSelection = null;
-  if (youtubeAuthWindow && !youtubeAuthWindow.isDestroyed()) {
-    try {
-      youtubeAuthWindow.close();
-    } catch {
-      // Ignore teardown race
-    }
-    youtubeAuthWindow = null;
-  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
       mainWindow.webContents.send('gdf:capture:force-stop', 'app_quit');

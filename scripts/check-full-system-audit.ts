@@ -50,7 +50,7 @@ async function runAuditSuite() {
         });
       let rejectedHtml = false;
       try {
-        await fetchSafeJson('https://example.com/api/klines', 'MockHTMLProvider', 1000);
+        await fetchSafeJson('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=5', 'MockHTMLProvider', 1000);
       } catch (e: any) {
         rejectedHtml = /NON_JSON_UPSTREAM_RESPONSE/i.test(e.message);
       }
@@ -77,7 +77,7 @@ async function runAuditSuite() {
         });
       let rejected404 = false;
       try {
-        await fetchSafeJson('https://example.com/v8/chart', 'Mock404Provider', 1000);
+        await fetchSafeJson('https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=15m&range=1d', 'Mock404Provider', 1000);
       } catch (e: any) {
         rejected404 = /HTTP 404/i.test(e.message);
       }
@@ -105,7 +105,7 @@ async function runAuditSuite() {
         });
       let timedOut = false;
       try {
-        await fetchSafeJson('https://example.com/slow', 'MockTimeoutProvider', 80);
+        await fetchSafeJson('https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval=15', 'MockTimeoutProvider', 80);
       } catch (_) {
         timedOut = true;
       }

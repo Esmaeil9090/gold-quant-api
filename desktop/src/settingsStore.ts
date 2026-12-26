@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type YouTubeEmbedMode = 'standard' | 'nocookie';
-
 export interface WindowBounds {
   width: number;
   height: number;
@@ -13,7 +11,6 @@ export interface WindowBounds {
 
 export interface DesktopSettings {
   apiBaseUrl: string;
-  youtubeEmbedMode: YouTubeEmbedMode;
   windowBounds: WindowBounds;
   updatedAtIso: string;
 }
@@ -62,10 +59,6 @@ export function validateApiBaseUrl(rawInput: unknown): ApiBaseUrlValidationResul
   const cleanPath = parsed.pathname.replace(/\/+$/, '');
   const normalized = cleanPath && cleanPath !== '/' ? `${parsed.origin}${cleanPath}` : parsed.origin;
   return { ok: true, normalized };
-}
-
-export function validateYouTubeEmbedMode(rawInput: unknown): YouTubeEmbedMode {
-  return rawInput === 'nocookie' ? 'nocookie' : 'standard';
 }
 
 export function sanitizeWindowBounds(raw: Partial<WindowBounds> | undefined): WindowBounds {
@@ -118,7 +111,6 @@ export class DesktopSettingsStore {
   private createDefaultState(): DesktopSettings {
     return {
       apiBaseUrl: resolveInitialDefaultApiBaseUrl(),
-      youtubeEmbedMode: 'standard',
       windowBounds: sanitizeWindowBounds(undefined),
       updatedAtIso: new Date().toISOString(),
     };
@@ -135,7 +127,6 @@ export class DesktopSettingsStore {
       const urlCheck = validateApiBaseUrl(parsed.apiBaseUrl);
       return {
         apiBaseUrl: urlCheck.ok ? urlCheck.normalized : defaults.apiBaseUrl,
-        youtubeEmbedMode: validateYouTubeEmbedMode(parsed.youtubeEmbedMode),
         windowBounds: sanitizeWindowBounds(parsed.windowBounds),
         updatedAtIso:
           typeof parsed.updatedAtIso === 'string' ? parsed.updatedAtIso : defaults.updatedAtIso,
@@ -172,16 +163,6 @@ export class DesktopSettingsStore {
     };
     this.persistToDisk();
     return { ok: true, settings: this.getSettings() };
-  }
-
-  public setYoutubeEmbedMode(mode: unknown): DesktopSettings {
-    this.state = {
-      ...this.state,
-      youtubeEmbedMode: validateYouTubeEmbedMode(mode),
-      updatedAtIso: new Date().toISOString(),
-    };
-    this.persistToDisk();
-    return this.getSettings();
   }
 
   public setWindowBounds(bounds: Partial<WindowBounds>): DesktopSettings {

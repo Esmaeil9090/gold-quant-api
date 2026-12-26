@@ -2700,3 +2700,4 @@ export interface GdfDualGammaIntelligenceBundle {
 
 export * from './vofiContracts.js';
 export * from './optionsIntelligenceContracts.js';
+export * from './glrcContracts.js';

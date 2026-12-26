@@ -22,6 +22,10 @@ export interface FeatureFlags {
   ENABLE_PARALLEL_UNIVERSE_CORE: boolean;
   /** Intelligence & Awareness Core: Allow automatic promotion ONLY when candidate reaches VERIFIED_FOR_PROMOTION across all 8 gates */
   ALLOW_AUTO_ARCHITECTURE_PROMOTION: boolean;
+  /** Stage 4/7: Enable Gold & Nasdaq Liquidity Reconstruction Core (10-mechanism GLRC module) */
+  ENABLE_GLRC_CORE: boolean;
+  /** Stage 6/7: Enable Analytical Workstation V2 UI (6-zone workspace, layer toggles, DnD layout, historical scrubber) */
+  ENABLE_WORKSTATION_V2_UI: boolean;
 }
 
 function parseBoolEnv(val: string | undefined, defaultValue: boolean): boolean {
@@ -47,6 +51,8 @@ export function getFeatureFlags(): FeatureFlags {
     ALLOW_VERIFIED_FIXTURE_REPLAY_IN_TEST: parseBoolEnv(rawFixtureEnv, !isProduction),
     ENABLE_PARALLEL_UNIVERSE_CORE: parseBoolEnv(process.env.GDF_ENABLE_PARALLEL_UNIVERSE_CORE, true),
     ALLOW_AUTO_ARCHITECTURE_PROMOTION: parseBoolEnv(process.env.GDF_ALLOW_AUTO_ARCHITECTURE_PROMOTION, false),
+    ENABLE_GLRC_CORE: parseBoolEnv(process.env.GDF_ENABLE_GLRC_CORE, true),
+    ENABLE_WORKSTATION_V2_UI: parseBoolEnv(process.env.GDF_ENABLE_WORKSTATION_V2_UI, true),
   };
 }
 

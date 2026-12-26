@@ -2,7 +2,8 @@
  * @file src/services/vofi/platformRecognitionEngine.ts
  * @description Visual Platform Recognition Adapters & Bookmap Visual Intelligence Engine for GDF VOFI.
  *
- * Recognizes software visually displayed INSIDE YouTube video frames:
+ * Recognizes software visually displayed INSIDE user-captured external visual frames
+ * (Windows desktop capture, browser getDisplayMedia, Android MediaProjection, or uploaded frames):
  * - BOOKMAP (dark canvas + horizontal continuous liquidity heatmap streaks + circular trade bubbles + right DOM)
  * - SIERRA_CHART (high-contrast right price axis + footprint/cluster columns + volume/delta strip + numbers bars)
  * - ATAS (order-flow cluster grid + distinct bid/ask footprint imbalances + right DOM + bottom delta bars)
@@ -302,9 +303,9 @@ async function runOptionalGeminiVisionBookmapExtraction(params: {
         {
           type: 'text',
           text:
-            'You are a strict forensic visual market-intelligence observer analyzing a single captured frame from a YouTube livestream or recording.\n' +
+            'You are a strict forensic visual market-intelligence observer analyzing a single user-captured external visual frame (USER_PROVIDED_EXTERNAL_DATA).\n' +
             'RULES (ZERO FABRICATION):\n' +
-            '1. Determine whether this frame genuinely shows Bookmap, Sierra Chart, ATAS, DOM, Footprint, or Liquidity Heatmap software. If it is NOT a market chart (e.g. a presenter webcam, blank screen, logo, YouTube UI only), set isBookmapOrOrderFlowChart=false and recognizedPlatformHint="UNKNOWN", leave all prices null and arrays empty, and state the reason in limitations.\n' +
+            '1. Determine whether this frame genuinely shows Bookmap, Sierra Chart, ATAS, DOM, Footprint, or Liquidity Heatmap software. If it is NOT a market chart (e.g. a blank screen, logo, generic browser UI only), set isBookmapOrOrderFlowChart=false and recognizedPlatformHint="UNKNOWN", leave all prices null and arrays empty, and state the reason in limitations.\n' +
             '2. Read ONLY clearly readable instrument text (e.g. GC, XAUUSD, ES, NQ, BTCUSDT) and vertical price-axis ticks. If numbers are blurry, occluded, or absent, return empty axisPriceTicks and null bounds.\n' +
             '3. Identify normalized bounding boxes (0..1 relative to full frame) for chartRegionNorm (main heatmap/chart canvas), priceAxisRegionNorm (vertical price scale), timeAxisRegionNorm (bottom time scale), and domColumnRegionNorm (right-side resting order-book column if present).\n' +
             '4. List ONLY clearly visible horizontal heatmap liquidity concentrations in visibleLiquidityZones (strong bright yellow/orange/white/cyan resting bands). Include visibleSizeLabel ONLY if an actual contract/size number is visibly printed next to that band (e.g. "450" or "1.2K"), otherwise null.\n' +

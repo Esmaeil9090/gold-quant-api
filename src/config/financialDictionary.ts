@@ -846,6 +846,30 @@ export const FINANCIAL_TERMINOLOGY_DICTIONARY: Record<string, FinancialConceptEn
     deprecatedTermsEn: [],
     deprecatedTermsFa: [],
     localizationNotes: 'Preserve "Historical Replay" in navigation and storyboard controls.'
+  },
+
+  GLRC_LIQUIDITY_RECONSTRUCTION_CORE: {
+    id: 'GLRC_LIQUIDITY_RECONSTRUCTION_CORE',
+    domain: 'MODEL_ESTIMATOR',
+    canonicalEn: 'Gold & Nasdaq Liquidity Reconstruction Core (GLRC)',
+    canonicalFa: 'هسته بازسازی نقدینگی طلا و نزدک (GLRC)',
+    shortLabelEn: 'GLRC Liquidity Core',
+    shortLabelFa: 'هسته نقدینگی GLRC',
+    tooltipEn: '10-mechanism liquidity reconstruction engine operating strictly on free delayed exchange bars and crypto-gold L2 proxies, separating OBSERVED, PROXY, and ESTIMATED states.',
+    tooltipFa: 'موتور ۱۰-مکانیزمی بازسازی نقدینگی مبتنی بر داده‌های رایگان تأخیری و پروکسی عمق رمزارزی با تفکیک دقیق وضعیت‌های مشاهده‌شده، پروکسی و برآوردشده.',
+    technicalDefinitionEn:
+      'Computes OFI, liquidity density, large-order tail footprints, absorption, strict iceberg lower bounds, liquidity withdrawal, latent Kalman inventory pressure, Kyle lambda, dynamic microprice, and liquidity regime posteriors.',
+    technicalDefinitionFa:
+      'محاسبه OFI، چگالی نقدینگی، ردپای سفارش‌های بزرگ، جذب غیرفعال، کران پایین آیسبرگ، عقب‌نشینی نقدینگی، فشار موجودی نهان کالمن، لاندای کایل، میکروقیمت پویا و رژیم نقدینگی.',
+    variableOrEquation: 'VisualisationPayload = Pipeline(Raw -> Normalised -> Derived -> Latent -> Interpretation)',
+    unitAndSignConvention: 'All GLRC mechanisms carry is_observed=false and explicit PROXY or ESTIMATED provenance tags.',
+    epistemicClassification: 'estimated',
+    implementationStatus: 'implemented_and_verified',
+    approvedAliasesEn: ['GLRC', 'Liquidity Reconstruction Core'],
+    approvedAliasesFa: ['هسته بازسازی نقدینگی (GLRC)', 'هوش نقدینگی طلا و نزدک'],
+    deprecatedTermsEn: ['Confirmed CME L2 Depth', 'Confirmed Dealer Inventory'],
+    deprecatedTermsFa: ['عمق تأییدشده CME', 'موجودی تأییدشده بازارساز'],
+    localizationNotes: 'Always clarify that GLRC estimates are PROXY or ESTIMATED and never real-time CME L2/L3.'
   }
 };
 

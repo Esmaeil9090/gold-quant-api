@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 export interface GdfDesktopBootstrapPayload {
   apiBaseUrl: string;
-  youtubeEmbedMode: 'standard' | 'nocookie';
   appName: string;
   appVersion: string;
   electronVersion: string;
@@ -21,7 +20,6 @@ export interface GdfDesktopCaptureSource {
 
 const fallbackBootstrap: GdfDesktopBootstrapPayload = {
   apiBaseUrl: 'https://gold-quant-api.onrender.com',
-  youtubeEmbedMode: 'standard',
   appName: 'GDF',
   appVersion: '1.0.0',
   electronVersion: process.versions.electron || 'unknown',
@@ -40,7 +38,6 @@ try {
 }
 
 contextBridge.exposeInMainWorld('GDF_API_BASE_URL', bootstrap.apiBaseUrl);
-contextBridge.exposeInMainWorld('GDF_YOUTUBE_EMBED_MODE', bootstrap.youtubeEmbedMode);
 
 contextBridge.exposeInMainWorld('gdfDesktop', {
   isElectronDesktop: true,
@@ -50,13 +47,10 @@ contextBridge.exposeInMainWorld('gdfDesktop', {
   platform: bootstrap.platform,
   arch: bootstrap.arch,
   initialApiBaseUrl: bootstrap.apiBaseUrl,
-  initialYoutubeEmbedMode: bootstrap.youtubeEmbedMode,
 
   getAppInfo: () => ipcRenderer.invoke('gdf:app:get-info'),
   getSettings: () => ipcRenderer.invoke('gdf:settings:get'),
   setApiBaseUrl: (url: string) => ipcRenderer.invoke('gdf:settings:set-api-base-url', url),
-  setYoutubeEmbedMode: (mode: 'standard' | 'nocookie') =>
-    ipcRenderer.invoke('gdf:settings:set-youtube-embed-mode', mode),
   testBackendConnectivity: (candidateUrl?: string) =>
     ipcRenderer.invoke('gdf:desktop:test-backend', candidateUrl),
   listCaptureSources: (): Promise<GdfDesktopCaptureSource[]> =>
@@ -72,24 +66,6 @@ contextBridge.exposeInMainWorld('gdfDesktop', {
     sourceId: string | null;
     authorized: boolean;
   } | null> => ipcRenderer.invoke('gdf:capture:get-last-diagnostic'),
-  openExternalYouTube: (url: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('gdf:external:open-youtube', url),
-  getYouTubeAuthStatus: (): Promise<{
-    signedIn: boolean;
-    state: 'SIGNED_IN' | 'NOT_SIGNED_IN';
-    hasGoogleSessionCookie: boolean;
-    hasYouTubeSessionCookie: boolean;
-    matchedCookieCount: number;
-    checkedAtIso: string;
-    authWindowOpen: boolean;
-    profileDirectory: string;
-  }> => ipcRenderer.invoke('gdf:youtube-auth:get-status'),
-  openYouTubeSignIn: (
-    targetUrl?: string,
-  ): Promise<{ ok: boolean; alreadyOpen?: boolean; error?: string }> =>
-    ipcRenderer.invoke('gdf:youtube-auth:open-signin', targetUrl),
-  signOutYouTube: (): Promise<{ ok: boolean; removedCookies: number; error?: string }> =>
-    ipcRenderer.invoke('gdf:youtube-auth:sign-out'),
   reloadApp: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('gdf:app:reload'),
 
   onForceStopCapture: (callback: (reason: string) => void): (() => void) => {
@@ -115,29 +91,6 @@ contextBridge.exposeInMainWorld('gdfDesktop', {
     ipcRenderer.on('gdf:ui:open-settings', listener);
     return () => {
       ipcRenderer.removeListener('gdf:ui:open-settings', listener);
-    };
-  },
-
-  onYouTubeAuthChanged: (
-    callback: (payload: {
-      signedIn: boolean;
-      state: 'SIGNED_IN' | 'NOT_SIGNED_IN';
-      authWindowOpen: boolean;
-      reason: string;
-      checkedAtIso: string;
-    }) => void,
-  ): (() => void) => {
-    if (typeof callback !== 'function') {
-      return () => undefined;
-    }
-    const listener = (_event: Electron.IpcRendererEvent, payload: any) => {
-      if (payload && typeof payload === 'object') {
-        callback(payload);
-      }
-    };
-    ipcRenderer.on('gdf:youtube-auth:changed', listener);
-    return () => {
-      ipcRenderer.removeListener('gdf:youtube-auth:changed', listener);
     };
   },
 
