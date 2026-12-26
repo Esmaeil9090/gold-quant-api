@@ -551,6 +551,9 @@ export function evaluateProviderQuorum(diagnostics: ProviderAttemptDiagnostic[])
   };
 }
 
+const VENUE_BLOCK_COOLDOWN_MS = 5 * 60 * 1000;
+const blockedVenueCooldownMap = new Map<string, { blockedUntilMs: number; reason: string }>();
+
 async function runIsolatedProvider(
   tier: ProviderTier,
   providerName: string,
@@ -564,6 +567,7 @@ async function runIsolatedProvider(
   const tStart = Date.now();
   const venueGroupId = inferVenueGroupId(providerName, endpoint);
   const stepSec = INTERVAL_STEP_SECONDS_MAP[interval] || 900;
+  const cooldownKey = `${providerName}:${symbol}`;
   if (skipByTest) {
     return {
       res: null,
@@ -582,8 +586,29 @@ async function runIsolatedProvider(
       },
     };
   }
+  const activeCooldown = blockedVenueCooldownMap.get(cooldownKey);
+  if (activeCooldown && tStart < activeCooldown.blockedUntilMs) {
+    return {
+      res: null,
+      diag: {
+        tier,
+        providerName,
+        symbol,
+        endpoint,
+        venueGroupId,
+        instrumentIdentity,
+        status: 'FAILED',
+        isHtmlResponse: false,
+        latencyMs: 0,
+        candleCount: 0,
+        errorMessage: `Fast-skip geo/WAF cooldown (${activeCooldown.reason})`,
+        timestampIso: new Date().toISOString(),
+      },
+    };
+  }
   try {
     const out = await fetcher();
+    blockedVenueCooldownMap.delete(cooldownKey);
     const cleanCandles = normalizeAndDeduplicateCandles(out.candles);
     assertVerifiedProvenance(cleanCandles, {
       providerName,
@@ -633,6 +658,12 @@ async function runIsolatedProvider(
   } catch (err: any) {
     const msg = err?.message || 'Provider error';
     const isHtml = /NON_JSON_UPSTREAM_RESPONSE/i.test(msg);
+    if (/\bHTTP\s*(403|451)\b/i.test(msg)) {
+      blockedVenueCooldownMap.set(cooldownKey, {
+        blockedUntilMs: Date.now() + VENUE_BLOCK_COOLDOWN_MS,
+        reason: msg.slice(0, 80),
+      });
+    }
     return {
       res: null,
       diag: {

@@ -272,6 +272,30 @@
       'rgba(253, 224, 71, 0.78)',
     );
 
+    // Quiet bottom-left background caption: explicit modeled label + live data age/delay
+    if (mainWidth >= 320 && mainHeight >= 160) {
+      const ageSec = Number.isFinite(gamma.dataAgeSec) ? Math.max(0, Math.round(gamma.dataAgeSec)) : null;
+      const ageLabel =
+        ageSec === null
+          ? ''
+          : ageSec < 60
+            ? `${ageSec}s ago`
+            : `${Math.round(ageSec / 60)}m ago`;
+      const staleTag = gamma.isStaleFallback ? ' · STALE CACHE' : '';
+      const srcTag = gamma.sourceIdentity ? gamma.sourceIdentity.replace(/_/g, ' ') : 'PUBLIC OPTIONS';
+      const caption = `GAMMA (${srcTag}${ageLabel ? ` · ${ageLabel}` : ''}${staleTag}) · ${gamma.modeledLabel || 'Modeled from public OI + IV (dealer-sign convention)'}`;
+      ctx.font = '500 8.5px "JetBrains Mono", monospace';
+      const cw = Math.min(mainWidth - 16, ctx.measureText(caption).width + 12);
+      const cx = 6;
+      const cy = mainHeight - 16;
+      ctx.fillStyle = 'rgba(10, 15, 26, 0.68)';
+      ctx.fillRect(cx, cy - 1, cw, 13);
+      ctx.fillStyle = gamma.isStaleFallback ? 'rgba(251, 191, 36, 0.85)' : 'rgba(148, 163, 184, 0.78)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(caption, cx + 6, cy + 5.5, mainWidth - 26);
+    }
+
     ctx.restore();
   }
 
@@ -605,6 +629,25 @@
         ? `$${fmtPrice(pr.outerLow, digits)} – $${fmtPrice(pr.outerHigh, digits)}`
         : '—';
 
+    const gammaAgeSec =
+      gamma && Number.isFinite(gamma.dataAgeSec)
+        ? Math.max(0, Math.round(gamma.dataAgeSec))
+        : syn.macroRegime.gammaDataAgeSec ?? null;
+    const gammaAgeText =
+      gammaAgeSec === null
+        ? ''
+        : gammaAgeSec < 60
+          ? `${gammaAgeSec}s ago`
+          : `${Math.round(gammaAgeSec / 60)}m ago`;
+    const gammaModeledTag =
+      gamma?.modeledLabel ||
+      syn.macroRegime.gammaModeledLabel ||
+      'Modeled from public OI + IV (dealer-sign convention)';
+    const gammaDiagnosticsList =
+      (Array.isArray(gamma?.chainDiagnostics) && gamma.chainDiagnostics.length > 0
+        ? gamma.chainDiagnostics
+        : syn.macroRegime.gammaDiagnostics) || [];
+
     const gammaLevelsLine = gamma?.available
       ? [
           gamma.zeroGammaFlip !== null ? `Zero Gamma $${fmtPrice(gamma.zeroGammaFlip, digits)}` : null,
@@ -614,7 +657,15 @@
         ]
           .filter(Boolean)
           .join(' · ')
-      : 'Options levels unavailable (zero fabrication)';
+      : gammaDiagnosticsList.length > 0
+        ? `Options levels unavailable (zero fabrication) — ${gammaDiagnosticsList[0]}`
+        : 'Options levels unavailable (zero fabrication)';
+
+    const gammaProvenanceSubline = gamma?.available
+      ? `${gammaModeledTag}${gammaAgeText ? ` · fetched ${gammaAgeText}` : ''}${gamma.isStaleFallback ? ' · STALE CACHE FALLBACK' : ''}${gamma.providerName ? ` · ${gamma.providerName}` : ''}`
+      : gammaDiagnosticsList.length > 1
+        ? gammaDiagnosticsList.slice(1).join(' | ')
+        : 'Free options providers checked (zero synthetic gamma)';
 
     const conflictBanner = integ.conflictWarningEn
       ? `<div class="gdf-exec-conflict" role="alert">
@@ -705,6 +756,7 @@
             </div>
             <div class="gdf-exec-sub">${escHtml(syn.macroRegime.gammaRegime.replace(/_/g, ' '))}</div>
             <div class="gdf-exec-sub gdf-exec-muted">${escHtml(gammaLevelsLine)}</div>
+            <div class="gdf-exec-sub gdf-exec-muted" style="font-size:10px;opacity:0.86;">${escHtml(gammaProvenanceSubline)}</div>
           </div>
 
           <div class="gdf-exec-cell">

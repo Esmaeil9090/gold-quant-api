@@ -27,6 +27,7 @@ import type {
   AssetOpeningRangeBreakoutSnapshot,
   BookmapMicrostructurePayload,
   BtcOrbAnchorMode,
+  ChartGammaStructureOverlay,
   HierarchicalConditionedOutput,
   HierarchicalConditioningTraceRow,
   HierarchicalDivergenceDiagnostics,
@@ -41,7 +42,7 @@ import type {
   UnifiedDecisionSynthesis,
 } from '../contracts/hierarchicalArchitectureContracts.js';
 import { AdaptiveDPObserver, evaluatePureQuantPipeline } from './quantEngine.js';
-import { evaluateMacroMultiDteForAsset } from './macroMultiDteEngine.js';
+import { evaluateMacroMultiDteForAsset, MODELED_GAMMA_LABEL } from './macroMultiDteEngine.js';
 import { evaluateAssetOpeningRangeBreakout } from './openingRangeBreakoutEngine.js';
 import { fetchUnifiedAssetMarketBundle } from '../services/multiAssetMarketService.js';
 import { vofiOrchestratorService } from '../services/vofi/vofiOrchestratorService.js';
@@ -304,6 +305,7 @@ export function buildUnifiedDecisionSynthesis(params: {
   orb: AssetOpeningRangeBreakoutSnapshot;
   approvedVisual: ApprovedExternalVisualLayerSnapshot;
   hierarchical: HierarchicalConditionedOutput;
+  gammaOverlay?: ChartGammaStructureOverlay;
   projectionRange: {
     coreLow: number | null;
     coreHigh: number | null;
@@ -313,6 +315,10 @@ export function buildUnifiedDecisionSynthesis(params: {
   };
 }): UnifiedDecisionSynthesis {
   const macroOperational = params.macroStateMt.status !== 'UNAVAILABLE';
+  const hasOptionsGamma =
+    params.gammaOverlay !== undefined
+      ? params.gammaOverlay.available
+      : params.macroStateMt.status === 'OPERATIONAL';
   const macroBias = macroOperational ? clamp(params.macroStateMt.macroBiasScore, -1, 1) : 0;
   const microOfi = params.bookmap.hasRealL2Book
     ? params.bookmap.orderFlowImbalance.ofiScore
@@ -425,22 +431,35 @@ export function buildUnifiedDecisionSynthesis(params: {
   let confidenceBase = params.hierarchical.adjustedMicroConfidence * 0.55 + rawAgreementRatio * 0.45;
   let conflictWarningEn: string | null = null;
 
+  const chainDiagSummary =
+    params.gammaOverlay?.chainDiagnostics && params.gammaOverlay.chainDiagnostics.length > 0
+      ? params.gammaOverlay.chainDiagnostics.join(' | ')
+      : null;
+
   if (!macroOperational) {
     integrationStatus = 'MACRO_UNAVAILABLE';
     confidenceBase = Math.min(0.45, confidenceBase);
-    conflictWarningEn = 'Macro options positioning unavailable — confidence is capped until Macro Regime is restored.';
+    conflictWarningEn = chainDiagSummary
+      ? `Macro options positioning unavailable (${chainDiagSummary}) — confidence is capped at 45% until Macro Regime is restored.`
+      : 'Macro options positioning unavailable — confidence is capped until Macro Regime is restored.';
+  } else if (!hasOptionsGamma) {
+    integrationStatus = 'MACRO_UNAVAILABLE';
+    confidenceBase = Math.min(0.45, confidenceBase);
+    conflictWarningEn = chainDiagSummary
+      ? `Options gamma chain unavailable (${chainDiagSummary}) — running on macro yields + microstructure with confidence capped at 45% (zero fabrication).`
+      : 'Options gamma chain unavailable — confidence capped at 45% until free options data recovers (zero fabrication).';
   } else if (
     params.hierarchical.divergenceDiagnostics.divergenceState === 'STRUCTURAL_DIVERGENCE' ||
     macroMicroConflict
   ) {
     integrationStatus = 'CONFLICT_REDUCED_CONFIDENCE';
-    confidenceBase = Math.min(0.48, confidenceBase * 0.68);
+    confidenceBase = Math.min(0.52, confidenceBase * 0.72);
     const macroDirWord = macroBias >= 0 ? 'bullish' : 'bearish';
     const microDirWord = microOfi >= 0 ? 'buying' : 'selling';
     conflictWarningEn = `Macro–Micro Conflict: Macro Regime leans ${macroDirWord} (${macroBias >= 0 ? '+' : ''}${macroBias.toFixed(2)}), while short-term microstructure shows ${microDirWord} pressure (${microOfi >= 0 ? '+' : ''}${microOfi.toFixed(2)}). Confidence reduced; short-term moves face background friction.`;
-  } else if (agreementScorePct >= 68 && disagreedWeight <= 0.18) {
+  } else if (agreementScorePct >= 66 && disagreedWeight <= 0.2) {
     integrationStatus = 'ALIGNED_HIGH_CONVICTION';
-    confidenceBase = Math.min(0.92, confidenceBase * 1.14);
+    confidenceBase = Math.min(0.92, confidenceBase * 1.15);
   }
 
   const confidenceScorePct = Math.round(clamp(confidenceBase * 100, 12, 92));
@@ -459,6 +478,14 @@ export function buildUnifiedDecisionSynthesis(params: {
   }
   if (params.macroStateMt.aggregateZeroGammaFlipChartMapped !== null) {
     macroDrivers.push(`Zero Gamma Flip: $${params.macroStateMt.aggregateZeroGammaFlipChartMapped.toFixed(1)}`);
+  }
+  if (params.gammaOverlay?.available) {
+    if (params.gammaOverlay.callWall !== null) {
+      macroDrivers.push(`Call Wall: $${params.gammaOverlay.callWall.toFixed(1)}`);
+    }
+    if (params.gammaOverlay.putWall !== null) {
+      macroDrivers.push(`Put Wall: $${params.gammaOverlay.putWall.toFixed(1)}`);
+    }
   }
   if (params.macroStateMt.macroFactors.tipsRealYield10Y !== null) {
     macroDrivers.push(`10Y Real Yield: ${params.macroStateMt.macroFactors.tipsRealYield10Y.toFixed(2)}%`);
@@ -508,12 +535,23 @@ export function buildUnifiedDecisionSynthesis(params: {
   }
 
   const honestyDisclosures: string[] = [params.bookmap.proxyDisclosure];
+  honestyDisclosures.push(
+    params.gammaOverlay?.modeledLabel
+      ? `${params.gammaOverlay.modeledLabel} (+Call GEX / -Put GEX)`
+      : `${MODELED_GAMMA_LABEL} (+Call GEX / -Put GEX)`,
+  );
   if (params.asset === 'XAUUSD') {
-    honestyDisclosures.push('Gold options Greeks use free delayed (~15m) GLD ETF options mapped to XAU/USD spot scale; dealer sign uses explicit +Call/-Put convention.');
+    honestyDisclosures.push(
+      `Gold gamma uses free delayed (~15m) GLD ETF options (${params.gammaOverlay?.providerName || 'Yahoo / Nasdaq OPRA'}) mapped onto the XAU/USD spot scale.`,
+    );
   } else if (params.asset === 'US100') {
-    honestyDisclosures.push('US100 candles (^NDX) and QQQ options carry ~15m Yahoo Finance public delay; no free CME NQ L2 book exists.');
+    honestyDisclosures.push(
+      `US100 candles (^NDX) and QQQ/^NDX options (${params.gammaOverlay?.providerName || 'Yahoo / Nasdaq OPRA'}) carry ~15m public delay; no free CME NQ L2 book exists.`,
+    );
   } else {
-    honestyDisclosures.push('BTC options use free real-time Deribit public Black-76 Greeks; 09:30 ET ORB is a conventional institutional-flow anchor.');
+    honestyDisclosures.push(
+      'BTC options use free real-time Deribit public Black-76 Greeks; 09:30 ET ORB is a conventional institutional-flow anchor.',
+    );
   }
 
   const tfLabelMap: Record<string, string> = {
@@ -550,6 +588,10 @@ export function buildUnifiedDecisionSynthesis(params: {
       dominantDteBucket: params.macroStateMt.dominantDteBucket,
       summaryEn: params.macroStateMt.explanationEn,
       keyDrivers: macroDrivers,
+      gammaModeledLabel: params.gammaOverlay?.modeledLabel || MODELED_GAMMA_LABEL,
+      gammaDataAgeSec: params.gammaOverlay?.dataAgeSec ?? null,
+      gammaDelayDisclosure: params.gammaOverlay?.delayDisclosure,
+      gammaDiagnostics: params.gammaOverlay?.chainDiagnostics || [],
     },
     microRegime: {
       stateLabel: params.bookmap.orderFlowImbalance.stateLabel,
@@ -862,6 +904,7 @@ export async function evaluateHierarchicalMultiScaleSnapshot(params: {
     orb: layer6Orb,
     approvedVisual: layer5ApprovedVisual,
     hierarchical: layer7HierarchicalOutput,
+    gammaOverlay: macroMultiDte.gammaChartOverlay,
     projectionRange,
   });
 

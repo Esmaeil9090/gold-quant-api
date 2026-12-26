@@ -266,7 +266,8 @@ export interface FreeOptionsDataSourceStatus {
     | 'YAHOO_FINANCE_HISTORICAL_OHLCV'
     | 'CME_GROUP_PUBLIC_DELAYED'
     | 'OCC_PUBLIC_VOLUME_OI'
-    | 'DERIBIT_PUBLIC_BTC_OPTIONS';
+    | 'DERIBIT_PUBLIC_BTC_OPTIONS'
+    | 'NASDAQ_PUBLIC_OPTIONS';
   providerName: string;
   status: 'OPERATIONAL_VERIFIED' | 'PARTIAL' | 'UNAVAILABLE_LICENSED_OR_BLOCKED';
   delayDisclosure: string;

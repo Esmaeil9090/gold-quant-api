@@ -3,19 +3,14 @@
  * @description Phase 4 — Multi-Asset Macro & 5-Bucket Multi-DTE Options Greek Layer.
  *
  * Computes for XAUUSD, US100, and BTC using 100% FREE public/delayed data:
- *   - XAUUSD: Free delayed GLD ETF options (Yahoo Finance) + Official CFTC COMEX GC (088691) COT + FRED/Yahoo Macro Yields & DXY
- *   - US100:  Free delayed QQQ / ^NDX options (Yahoo Finance) + Official CFTC CME NQ (209742) COT + Macro Yields & DXY
+ *   - XAUUSD: Free delayed GLD ETF options (Yahoo Finance dual-host -> Nasdaq Public OPRA fallback)
+ *             + Official CFTC COMEX GC (088691) COT + FRED/Yahoo Macro Yields & DXY
+ *   - US100:  Free delayed QQQ / ^NDX options (Yahoo Finance dual-host -> Nasdaq Public OPRA fallback)
+ *             + Official CFTC CME NQ (209742) COT + Macro Yields & DXY
  *   - BTC:    Free real-time public Deribit BTC European options + Macro Liquidity/Yields & DXY
  *
- * Locally computes exact Black-Scholes / Black-76 Greeks (Delta, Gamma, Theta, Vega, Charm, Vanna, Color, Speed)
- * via audited `computeExtendedOptionGreeks`, recording exact model version and inputs.
- *
- * Aggregates into the 5 mandatory DTE buckets:
- *   1. 0–7 DTE
- *   2. 8–45 DTE
- *   3. 46–120 DTE
- *   4. 121–365 DTE
- *   5. 365+ DTE
+ * Delegates all strike-level GEX, distinct Call/Put Wall selection, Zero Gamma Flip, exact Max Pain,
+ * and 5-bucket Multi-DTE aggregation to the reusable asset-agnostic `localGexEngine.ts`.
  *
  * Combines Multi-DTE Term Structure + free macro factors into Macro Positioning State `M_t`
  * with deterministic conditioning controls for the Hierarchical Micro–Macro Engine.
@@ -25,17 +20,21 @@
 import type { OptionsContractQuote } from '../contracts/quantContracts.js';
 import type { GdfSupportedAsset } from '../contracts/vofiContracts.js';
 import type {
-  ChartGammaStrikeBar,
   ChartGammaStructureOverlay,
   HierarchicalFailureDiagnostic,
   LocalGreekComputationMetadata,
   MacroGammaStabilizationRegime,
   MacroPositioningStateMt,
-  MultiDteBucketKey,
-  MultiDteBucketMetrics,
   MultiDteMacroLayerSnapshot,
 } from '../contracts/hierarchicalArchitectureContracts.js';
-import { computeExtendedOptionGreeks } from './optionsGammaIntelligenceEngine.js';
+import {
+  classifyDteToBucket,
+  computeLocalOptionsGexStructure,
+  LOCAL_GEX_DEALER_SIGN_CONVENTION,
+  LOCAL_GEX_MODEL_VERSION,
+  MANDATORY_FIVE_DTE_BUCKETS,
+  MODELED_GAMMA_LABEL,
+} from './localGexEngine.js';
 import {
   fetchCftcOptionsOnlyPositioningHistory,
   fetchDeribitPublicBtcOptionsChain,
@@ -43,32 +42,13 @@ import {
 } from '../services/optionsMarketDataAcquisition.js';
 import { fetchVerifiedMacroWaterfall } from '../services/realDataWaterfall.js';
 
-export const LOCAL_GREEK_MODEL_VERSION = 'GDF-BS-B76-EXTENDED-3.0';
-export const DEALER_SIGN_CONVENTION =
-  'DEALER_LONG_CALLS_SHORT_PUTS_CONVENTION (+Call GEX / -Put GEX; explicit structural assumption, NOT directly observed dealer inventory)';
-
-interface BucketSpec {
-  key: MultiDteBucketKey;
-  label: string;
-  dteMin: number;
-  dteMax: number | null;
-}
-
-export const MANDATORY_FIVE_DTE_BUCKETS: BucketSpec[] = [
-  { key: '0_7_DTE', label: '0–7 DTE (Tactical / Weekly)', dteMin: 0, dteMax: 7 },
-  { key: '8_45_DTE', label: '8–45 DTE (Monthly Core)', dteMin: 8, dteMax: 45 },
-  { key: '46_120_DTE', label: '46–120 DTE (Quarterly Cycle)', dteMin: 46, dteMax: 120 },
-  { key: '121_365_DTE', label: '121–365 DTE (Institutional Long-Dated)', dteMin: 121, dteMax: 365 },
-  { key: '365_PLUS_DTE', label: '365+ DTE (LEAPS Structural)', dteMin: 366, dteMax: null },
-];
-
-export function classifyDteToBucket(dteDays: number): MultiDteBucketKey {
-  if (dteDays <= 7) return '0_7_DTE';
-  if (dteDays <= 45) return '8_45_DTE';
-  if (dteDays <= 120) return '46_120_DTE';
-  if (dteDays <= 365) return '121_365_DTE';
-  return '365_PLUS_DTE';
-}
+export {
+  classifyDteToBucket,
+  MANDATORY_FIVE_DTE_BUCKETS,
+  MODELED_GAMMA_LABEL,
+};
+export const LOCAL_GREEK_MODEL_VERSION = LOCAL_GEX_MODEL_VERSION;
+export const DEALER_SIGN_CONVENTION = LOCAL_GEX_DEALER_SIGN_CONVENTION;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -80,57 +60,16 @@ function roundOrNull(v: number | null, digits = 2): number | null {
 }
 
 /**
- * Computes approximate zero-gamma flip price by scanning strike-level net GEX
- * for a clean sign transition around spot. Returns null + explicit reason if
- * insufficient strikes exist or net GEX never crosses zero.
+ * Recognizes all live/verified macro waterfall statuses emitted by `realDataWaterfall.ts`
+ * (and legacy unit-test fixture status `'LIVE_VERIFIED'`).
  */
-function estimateBucketZeroGammaFlip(
-  strikeNetGex: Map<number, number>,
-  spotRef: number,
-): { flipPrice: number | null; diagnostic: string } {
-  const strikes = Array.from(strikeNetGex.entries())
-    .filter(([k, g]) => Number.isFinite(k) && k > 0 && Number.isFinite(g))
-    .sort((a, b) => a[0] - b[0]);
-
-  if (strikes.length < 6) {
-    return {
-      flipPrice: null,
-      diagnostic: `INSUFFICIENT_STRIKES (${strikes.length} valid strikes; minimum 6 required for zero-gamma flip estimation).`,
-    };
-  }
-
-  // Compute cumulative net GEX profile around spot to locate cleanest crossing near spot
-  let bestCrossing: { price: number; dist: number } | null = null;
-  for (let i = 0; i < strikes.length - 1; i++) {
-    const [k1, g1] = strikes[i];
-    const [k2, g2] = strikes[i + 1];
-    if (g1 === 0) {
-      const dist = Math.abs(k1 - spotRef);
-      if (!bestCrossing || dist < bestCrossing.dist) {
-        bestCrossing = { price: k1, dist };
-      }
-      continue;
-    }
-    if ((g1 < 0 && g2 > 0) || (g1 > 0 && g2 < 0)) {
-      const frac = Math.abs(g1) / Math.max(1e-9, Math.abs(g1) + Math.abs(g2));
-      const cross = k1 + frac * (k2 - k1);
-      const dist = Math.abs(cross - spotRef);
-      if (!bestCrossing || dist < bestCrossing.dist) {
-        bestCrossing = { price: cross, dist };
-      }
-    }
-  }
-
-  if (!bestCrossing) {
-    return {
-      flipPrice: null,
-      diagnostic: 'No net GEX sign flip across observed strikes in this DTE bucket (single-polarity regime).',
-    };
-  }
-  return {
-    flipPrice: Number(bestCrossing.price.toFixed(2)),
-    diagnostic: `Interpolated strike-profile net GEX sign crossing near $${bestCrossing.price.toFixed(2)} (${strikes.length} strikes).`,
-  };
+export function isMacroYieldFeedLive(status: string | null | undefined): boolean {
+  return (
+    status === 'ONLINE_MULTI_SOURCE_VERIFIED' ||
+    status === 'DEGRADED_SINGLE_SOURCE' ||
+    status === 'DEGRADED_CACHED_REAL' ||
+    status === 'LIVE_VERIFIED'
+  );
 }
 
 export interface MacroMultiDteEvaluationResult {
@@ -142,9 +81,15 @@ export interface MacroMultiDteEvaluationResult {
 
 const macroMultiDteCache = new Map<
   GdfSupportedAsset,
-  { fetchedAtMs: number; chartRefPrice: number | null; result: MacroMultiDteEvaluationResult }
+  {
+    fetchedAtMs: number;
+    ttlMs: number;
+    chartRefPrice: number | null;
+    result: MacroMultiDteEvaluationResult;
+  }
 >();
-const MACRO_CACHE_TTL_MS = 3 * 60 * 1000;
+const MACRO_HEALTHY_CACHE_TTL_MS = 3 * 60 * 1000;
+const MACRO_FAILED_CACHE_TTL_MS = 15 * 1000; // Never lock into UNAVAILABLE for 3 full minutes
 
 /**
  * Core deterministic builder from an options chain + macro inputs (purely testable and auditable).
@@ -167,277 +112,51 @@ export function buildMultiDteMacroLayersFromChain(params: {
   expirationsIngestedCount: number;
   riskFreeRateAnnual: number;
   macroFactors: MacroPositioningStateMt['macroFactors'];
+  dataFetchedAtIso?: string;
+  isStaleFallback?: boolean;
+  chainDiagnostics?: string[];
 }): MacroMultiDteEvaluationResult {
-  const diagnostics: HierarchicalFailureDiagnostic[] = [];
   const nowIso = new Date().toISOString();
-  const spotRef =
-    params.optionsSpotRef !== null && Number.isFinite(params.optionsSpotRef) && params.optionsSpotRef > 0
-      ? params.optionsSpotRef
-      : params.chartSpotRef;
-  const scaleToChart =
-    spotRef !== null &&
-    params.chartSpotRef !== null &&
-    spotRef > 0 &&
-    params.chartSpotRef > 0
-      ? params.chartSpotRef / spotRef
-      : 1;
 
-  if (!params.contracts.length || !spotRef) {
-    diagnostics.push({
-      code: 'MISSING_OPTIONS_DATA',
-      severity: 'WARNING',
-      layer: 2,
-      message: `No live options contracts available for ${params.asset} (${params.optionsInstrumentIdentity}). Multi-DTE Greek exposures marked UNAVAILABLE without fabrication.`,
-    });
-  }
+  // Delegate strike-level GEX, distinct Call/Put Walls, Zero Gamma Flip, Max Pain, & 5-Bucket Multi-DTE
+  // to the asset-agnostic Local GEX Engine.
+  const localGex = computeLocalOptionsGexStructure({
+    asset: params.asset,
+    contracts: params.contracts,
+    optionsSpotRef: params.optionsSpotRef,
+    chartSpotRef: params.chartSpotRef,
+    modelUsed: params.modelUsed,
+    exerciseStyle: params.exerciseStyle,
+    underlyingKind: params.underlyingKind,
+    optionsInstrumentIdentity: params.optionsInstrumentIdentity,
+    optionsProviderName: params.optionsProviderName,
+    optionsDelayDisclosure: params.optionsDelayDisclosure,
+    contractMultiplier: params.contractMultiplier,
+    dividendYieldAnnual: params.dividendYieldAnnual,
+    riskFreeRateAnnual: params.riskFreeRateAnnual,
+    dataFetchedAtIso: params.dataFetchedAtIso,
+    isStaleFallback: params.isStaleFallback,
+    chainDiagnostics: params.chainDiagnostics,
+  });
 
-  // Group contracts by mandatory 5 DTE buckets
-  const bucketContracts = new Map<MultiDteBucketKey, OptionsContractQuote[]>();
-  for (const spec of MANDATORY_FIVE_DTE_BUCKETS) {
-    bucketContracts.set(spec.key, []);
-  }
-  for (const c of params.contracts) {
-    const dteDays = Math.max(0, c.timeToExpiryYears * 365);
-    const key = classifyDteToBucket(dteDays);
-    bucketContracts.get(key)!.push(c);
-  }
-
-  let totalContractsValidIv = 0;
-  let totalNetGex = 0;
-  let totalGrossGex = 0;
-  let totalNetDex = 0;
-  let totalNetCharm = 0;
-  let totalNetVanna = 0;
-  const globalStrikeNetGex = new Map<number, number>();
-  const globalStrikeGrossGex = new Map<number, number>();
-  const globalStrikeCallGex = new Map<number, number>();
-  const globalStrikePutGex = new Map<number, number>();
-  const globalStrikeOi = new Map<number, { callOi: number; putOi: number }>();
-  const keyMultiDteLevels: ChartGammaStructureOverlay['keyMultiDteLevels'] = [];
-  const buckets: MultiDteBucketMetrics[] = [];
-
-  for (const spec of MANDATORY_FIVE_DTE_BUCKETS) {
-    const list = bucketContracts.get(spec.key) || [];
-    if (list.length === 0 || !spotRef) {
-      buckets.push({
-        bucketKey: spec.key,
-        label: spec.label,
-        dteMin: spec.dteMin,
-        dteMax: spec.dteMax,
-        status: 'EMPTY_BUCKET',
-        contractCount: 0,
-        validIvContractCount: 0,
-        uniqueStrikesCount: 0,
-        expirationDates: [],
-        totalCallVolume: 0,
-        totalPutVolume: 0,
-        totalCallOi: 0,
-        totalPutOi: 0,
-        callPutVolumeRatio: null,
-        callPutOiRatio: null,
-        volumeWeightedIvPct: null,
-        oiWeightedIvPct: null,
-        netGammaExposureUsd: null,
-        grossGammaExposureUsd: null,
-        netDeltaExposureUsd: null,
-        netCharmExposureUsdPerDay: null,
-        netVannaExposureUsdPer1VolPt: null,
-        approxZeroGammaFlip: null,
-        approxZeroGammaFlipChartMapped: null,
-        zeroGammaDiagnostic: 'No contracts ingested in this DTE horizon.',
-      });
-      continue;
-    }
-
-    let validIvCount = 0;
-    let callVol = 0;
-    let putVol = 0;
-    let callOi = 0;
-    let putOi = 0;
-    let volIvNum = 0;
-    let volIvDen = 0;
-    let oiIvNum = 0;
-    let oiIvDen = 0;
-    let netGex = 0;
-    let grossGex = 0;
-    let netDex = 0;
-    let netCharm = 0;
-    let netVanna = 0;
-    const strikes = new Set<number>();
-    const expDates = new Set<string>();
-    const strikeNetGex = new Map<number, number>();
-    const bucketStrikeCallGex = new Map<number, number>();
-    const bucketStrikePutGex = new Map<number, number>();
-
-    for (const c of list) {
-      strikes.add(c.strike);
-      expDates.add(c.expirationIso);
-      if (c.optionType === 'CALL') {
-        callVol += c.volume;
-        callOi += c.openInterest;
-      } else {
-        putVol += c.volume;
-        putOi += c.openInterest;
-      }
-
-      const ivValid = c.ivQuality === 'OBSERVED_VALID' && c.impliedVolatility >= 0.02 && c.impliedVolatility <= 4.5;
-      if (!ivValid) continue;
-      validIvCount += 1;
-      totalContractsValidIv += 1;
-
-      if (c.volume > 0) {
-        volIvNum += c.impliedVolatility * 100 * c.volume;
-        volIvDen += c.volume;
-      }
-      if (c.openInterest > 0) {
-        oiIvNum += c.impliedVolatility * 100 * c.openInterest;
-        oiIvDen += c.openInterest;
-      }
-
-      const g = computeExtendedOptionGreeks({
-        modelUsed: params.modelUsed,
-        exerciseStyle: params.exerciseStyle,
-        underlyingKind: params.underlyingKind,
-        optionType: c.optionType,
-        underlyingPrice: spotRef,
-        strike: c.strike,
-        timeToExpiryYears: c.timeToExpiryYears,
-        riskFreeRate: params.riskFreeRateAnnual,
-        dividendYield: params.dividendYieldAnnual,
-        impliedVolatility: c.impliedVolatility,
-        openInterest: c.openInterest,
-        multiplier: c.multiplier || params.contractMultiplier,
-      });
-
-      // Explicit dealer positioning convention: +1 for calls (dealer long), -1 for puts (dealer short)
-      const sign = c.optionType === 'CALL' ? 1 : -1;
-      const signedGex = sign * g.unsignedGexPer1PctMoveUsd;
-      const mult = c.multiplier || params.contractMultiplier;
-      const signedDex = sign * g.delta * c.openInterest * mult * spotRef;
-      const signedCharm = sign * g.charmPerDay * c.openInterest * mult * spotRef;
-      const signedVanna = sign * g.vannaPer1VolPt * c.openInterest * mult * spotRef;
-
-      netGex += signedGex;
-      grossGex += g.unsignedGexPer1PctMoveUsd;
-      netDex += signedDex;
-      netCharm += signedCharm;
-      netVanna += signedVanna;
-
-      strikeNetGex.set(c.strike, (strikeNetGex.get(c.strike) || 0) + signedGex);
-      globalStrikeNetGex.set(c.strike, (globalStrikeNetGex.get(c.strike) || 0) + signedGex);
-      globalStrikeGrossGex.set(c.strike, (globalStrikeGrossGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
-      if (c.optionType === 'CALL') {
-        bucketStrikeCallGex.set(c.strike, (bucketStrikeCallGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
-        globalStrikeCallGex.set(c.strike, (globalStrikeCallGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
-      } else {
-        bucketStrikePutGex.set(c.strike, (bucketStrikePutGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
-        globalStrikePutGex.set(c.strike, (globalStrikePutGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
-      }
-      const oiRow = globalStrikeOi.get(c.strike) || { callOi: 0, putOi: 0 };
-      if (c.optionType === 'CALL') oiRow.callOi += c.openInterest;
-      else oiRow.putOi += c.openInterest;
-      globalStrikeOi.set(c.strike, oiRow);
-    }
-
-    totalNetGex += netGex;
-    totalGrossGex += grossGex;
-    totalNetDex += netDex;
-    totalNetCharm += netCharm;
-    totalNetVanna += netVanna;
-
-    const zFlip = estimateBucketZeroGammaFlip(strikeNetGex, spotRef);
-    const sufficientStrikes = strikes.size >= 6 && validIvCount >= 6;
-    if (!sufficientStrikes) {
-      diagnostics.push({
-        code: 'INSUFFICIENT_STRIKES',
-        severity: 'INFO',
-        layer: 3,
-        message: `${params.asset} bucket ${spec.key}: only ${strikes.size} unique strikes (${validIvCount} valid IV contracts).`,
-      });
-    }
-
-    // Extract per-bucket Call Wall and Put Wall mapped to chart scale
-    let bCallWall: number | null = null;
-    let bMaxCallGex = 0;
-    for (const [k, v] of bucketStrikeCallGex.entries()) {
-      if (k >= spotRef * 0.94 && v > bMaxCallGex) {
-        bMaxCallGex = v;
-        bCallWall = Number((k * scaleToChart).toFixed(2));
-      }
-    }
-    let bPutWall: number | null = null;
-    let bMaxPutGex = 0;
-    for (const [k, v] of bucketStrikePutGex.entries()) {
-      if (k <= spotRef * 1.06 && v > bMaxPutGex) {
-        bMaxPutGex = v;
-        bPutWall = Number((k * scaleToChart).toFixed(2));
-      }
-    }
-    keyMultiDteLevels.push({
-      bucketKey: spec.key,
-      label: spec.label,
-      zeroGammaFlip: zFlip.flipPrice !== null ? Number((zFlip.flipPrice * scaleToChart).toFixed(2)) : null,
-      callWall: bCallWall,
-      putWall: bPutWall,
-    });
-
-    buckets.push({
-      bucketKey: spec.key,
-      label: spec.label,
-      dteMin: spec.dteMin,
-      dteMax: spec.dteMax,
-      status: sufficientStrikes ? 'AVAILABLE' : 'INSUFFICIENT_STRIKES',
-      contractCount: list.length,
-      validIvContractCount: validIvCount,
-      uniqueStrikesCount: strikes.size,
-      expirationDates: Array.from(expDates).sort().slice(0, 12),
-      totalCallVolume: Math.round(callVol),
-      totalPutVolume: Math.round(putVol),
-      totalCallOi: Math.round(callOi),
-      totalPutOi: Math.round(putOi),
-      callPutVolumeRatio: putVol > 0 ? Number((callVol / putVol).toFixed(3)) : null,
-      callPutOiRatio: putOi > 0 ? Number((callOi / putOi).toFixed(3)) : null,
-      volumeWeightedIvPct: volIvDen > 0 ? Number((volIvNum / volIvDen).toFixed(2)) : null,
-      oiWeightedIvPct: oiIvDen > 0 ? Number((oiIvNum / oiIvDen).toFixed(2)) : null,
-      netGammaExposureUsd: validIvCount > 0 ? roundOrNull(netGex, 0) : null,
-      grossGammaExposureUsd: validIvCount > 0 ? roundOrNull(grossGex, 0) : null,
-      netDeltaExposureUsd: validIvCount > 0 ? roundOrNull(netDex, 0) : null,
-      netCharmExposureUsdPerDay: validIvCount > 0 ? roundOrNull(netCharm, 0) : null,
-      netVannaExposureUsdPer1VolPt: validIvCount > 0 ? roundOrNull(netVanna, 0) : null,
-      approxZeroGammaFlip: zFlip.flipPrice,
-      approxZeroGammaFlipChartMapped:
-        zFlip.flipPrice !== null ? Number((zFlip.flipPrice * scaleToChart).toFixed(2)) : null,
-      zeroGammaDiagnostic: zFlip.diagnostic,
-    });
-  }
-
-  // Determine dominant DTE bucket by gross gamma magnitude
-  let dominantDteBucket: MultiDteBucketKey | null = null;
-  let maxGrossGex = 0;
-  for (const b of buckets) {
-    if ((b.grossGammaExposureUsd ?? 0) > maxGrossGex) {
-      maxGrossGex = b.grossGammaExposureUsd ?? 0;
-      dominantDteBucket = b.bucketKey;
-    }
-  }
-
-  // Macro Term Structure IV Slope (long-dated 46-365D minus front 0-7D)
-  const frontIv = buckets[0]?.oiWeightedIvPct ?? buckets[0]?.volumeWeightedIvPct ?? null;
-  const backIv =
-    buckets[3]?.oiWeightedIvPct ??
-    buckets[2]?.oiWeightedIvPct ??
-    buckets[1]?.oiWeightedIvPct ??
-    null;
-  const macroTermStructureSlopeIvPct =
-    frontIv !== null && backIv !== null ? Number((backIv - frontIv).toFixed(2)) : null;
-
-  // Aggregate Zero Gamma Flip
-  const aggFlip = spotRef ? estimateBucketZeroGammaFlip(globalStrikeNetGex, spotRef) : { flipPrice: null, diagnostic: 'No spot.' };
-  const aggregateZeroGammaFlipChartMapped =
-    aggFlip.flipPrice !== null ? Number((aggFlip.flipPrice * scaleToChart).toFixed(2)) : null;
+  const diagnostics: HierarchicalFailureDiagnostic[] = [...localGex.diagnostics];
+  const {
+    hasOptionsGreeks,
+    totalContractsValidIv,
+    totalNetGex,
+    totalGrossGex,
+    totalNetDex,
+    totalNetCharm,
+    totalNetVanna,
+    spotRefUsed: spotRef,
+    buckets,
+    dominantDteBucket,
+    macroTermStructureSlopeIvPct,
+    aggregateZeroGammaFlipChartMapped,
+    gammaChartOverlay,
+  } = localGex;
 
   // Gamma stabilization regime
-  const hasOptionsGreeks = totalContractsValidIv >= 8 && totalGrossGex > 0;
   const netToGrossGexRatio = hasOptionsGreeks ? clamp(totalNetGex / Math.max(1, totalGrossGex), -1, 1) : 0;
   let gammaStabilizationRegime: MacroGammaStabilizationRegime = 'NEUTRAL_OR_UNAVAILABLE';
   if (hasOptionsGreeks) {
@@ -461,7 +180,10 @@ export function buildMultiDteMacroLayersFromChain(params: {
 
   // Asset-specific macro yield / DXY transmission
   let macroYieldComponent = 0;
-  const hasMacroYields = params.macroFactors.status === 'LIVE_VERIFIED' && params.macroFactors.tipsRealYield10Y !== null;
+  const hasMacroYields =
+    isMacroYieldFeedLive(params.macroFactors.status) &&
+    params.macroFactors.tipsRealYield10Y !== null &&
+    Number.isFinite(params.macroFactors.tipsRealYield10Y);
   if (!hasMacroYields) {
     diagnostics.push({
       code: 'MISSING_MACRO_YIELDS',
@@ -503,24 +225,25 @@ export function buildMultiDteMacroLayersFromChain(params: {
   let processNoiseMultiplier = 1.0;
   let observationNoiseMultiplier = 1.0;
   let shrinkageFactor = 0.15;
-  let shortTermConfidenceCap = 0.88;
+  let shortTermConfidenceCap = hasOptionsGreeks ? 0.88 : 0.45;
 
   if (gammaStabilizationRegime === 'POSITIVE_GAMMA_DAMPING') {
     processNoiseMultiplier = 0.82; // Positive dealer gamma dampens realized swings
     observationNoiseMultiplier = 0.95;
     shrinkageFactor = 0.22; // Stronger mean-reversion shrinkage on micro impulses
-    shortTermConfidenceCap = 0.82;
+    shortTermConfidenceCap = 0.84;
   } else if (gammaStabilizationRegime === 'NEGATIVE_GAMMA_AMPLIFYING') {
     processNoiseMultiplier = 1.32; // Negative dealer gamma amplifies trend/breakout variance
     observationNoiseMultiplier = 1.15;
     shrinkageFactor = 0.1; // Allow wider trend persistence while flagging elevated variance
-    shortTermConfidenceCap = 0.72;
+    shortTermConfidenceCap = 0.76;
   }
 
   const availableBucketsCount = buckets.filter((b) => b.status === 'AVAILABLE').length;
+  const stalePenalty = params.isStaleFallback ? 0.08 : 0;
   const macroConfidence = Number(
     clamp(
-      (hasOptionsGreeks ? 0.45 + 0.08 * availableBucketsCount : 0.1) +
+      (hasOptionsGreeks ? 0.48 + 0.08 * availableBucketsCount - stalePenalty : 0.15) +
         (hasMacroYields ? 0.18 : 0) +
         (params.macroFactors.cftcDealerOptionsNet !== null ? 0.08 : 0),
       0.1,
@@ -571,6 +294,11 @@ export function buildMultiDteMacroLayersFromChain(params: {
     provenanceClassification: 'CALCULATED_LOCALLY_FROM_FREE_OPTIONS_CHAIN',
   };
 
+  const failureDetailStr =
+    !hasOptionsGreeks && params.chainDiagnostics && params.chainDiagnostics.length > 0
+      ? ` Diagnostics: ${params.chainDiagnostics.join(' | ')}`
+      : '';
+
   const macroStateMt: MacroPositioningStateMt = {
     asset: params.asset,
     computedAtIso: nowIso,
@@ -594,85 +322,8 @@ export function buildMultiDteMacroLayersFromChain(params: {
     },
     confidence: macroConfidence,
     explanationEn: hasOptionsGreeks
-      ? `${params.asset} Macro Positioning M_t = ${macroBiasScore >= 0 ? '+' : ''}${macroBiasScore.toFixed(2)} (${macroRegimeLabel}). Computed locally via ${params.modelUsed} across ${totalContractsValidIv} valid contracts in ${availableBucketsCount}/5 DTE buckets (${params.optionsInstrumentIdentity}). Process noise multiplier Q=${processNoiseMultiplier.toFixed(2)}x, shrinkage=${(shrinkageFactor * 100).toFixed(0)}%.`
-      : `${params.asset} Macro Positioning M_t operating in degraded mode (options strike chain unavailable; macro yields ${hasMacroYields ? 'live' : 'unavailable'}). Zero synthetic options fabricated.`,
-  };
-
-  // Compute Chart Gamma Structure Overlay (Call Wall, Put Wall, Max Pain, Zero Gamma, Strike Profile)
-  let callWallChart: number | null = null;
-  let maxCallWallGex = 0;
-  let putWallChart: number | null = null;
-  let maxPutWallGex = 0;
-  let maxPainChart: number | null = null;
-  const strikeProfile: ChartGammaStrikeBar[] = [];
-
-  if (hasOptionsGreeks && spotRef) {
-    for (const [k, g] of globalStrikeCallGex.entries()) {
-      if (k >= spotRef * 0.96 && k <= spotRef * 1.22 && g > maxCallWallGex) {
-        maxCallWallGex = g;
-        callWallChart = Number((k * scaleToChart).toFixed(2));
-      }
-    }
-    for (const [k, g] of globalStrikePutGex.entries()) {
-      if (k <= spotRef * 1.04 && k >= spotRef * 0.78 && g > maxPutWallGex) {
-        maxPutWallGex = g;
-        putWallChart = Number((k * scaleToChart).toFixed(2));
-      }
-    }
-
-    // Exact argmin Max Pain across strikes with OI within ±20% of spot
-    const oiStrikes = Array.from(globalStrikeOi.entries())
-      .filter(([k, r]) => k >= spotRef * 0.8 && k <= spotRef * 1.2 && r.callOi + r.putOi > 0)
-      .sort((a, b) => a[0] - b[0]);
-    if (oiStrikes.length >= 4) {
-      let bestK = oiStrikes[0][0];
-      let minPayout = Infinity;
-      for (const [candK] of oiStrikes) {
-        let payout = 0;
-        for (const [k, r] of oiStrikes) {
-          if (candK > k) payout += (candK - k) * r.callOi;
-          if (candK < k) payout += (k - candK) * r.putOi;
-        }
-        if (payout < minPayout) {
-          minPayout = payout;
-          bestK = candK;
-        }
-      }
-      maxPainChart = Number((bestK * scaleToChart).toFixed(2));
-    }
-
-    // Build strike gamma profile histogram around spot (±15%) for calm background rendering
-    const nearbyStrikes = Array.from(globalStrikeNetGex.entries())
-      .filter(([k]) => k >= spotRef * 0.85 && k <= spotRef * 1.15)
-      .sort((a, b) => a[0] - b[0]);
-    const maxAbsNet = Math.max(1, ...nearbyStrikes.map(([, net]) => Math.abs(net)));
-    const stepStride = Math.max(1, Math.ceil(nearbyStrikes.length / 42));
-    for (let i = 0; i < nearbyStrikes.length; i += stepStride) {
-      const [k, net] = nearbyStrikes[i];
-      const gross = globalStrikeGrossGex.get(k) || Math.abs(net);
-      strikeProfile.push({
-        price: Number((k * scaleToChart).toFixed(2)),
-        rawStrike: k,
-        netGexUsd: Math.round(net),
-        grossGexUsd: Math.round(gross),
-        normalizedStrength: Number(clamp(Math.abs(net) / maxAbsNet, 0.05, 1.0).toFixed(3)),
-        polarity: net >= 0 ? 'POSITIVE' : 'NEGATIVE',
-      });
-    }
-  }
-
-  const gammaChartOverlay: ChartGammaStructureOverlay = {
-    available: hasOptionsGreeks,
-    sourceIdentity: params.optionsInstrumentIdentity,
-    providerName: params.optionsProviderName,
-    delayDisclosure: params.optionsDelayDisclosure,
-    scaleFactorToChart: Number(scaleToChart.toFixed(4)),
-    zeroGammaFlip: aggregateZeroGammaFlipChartMapped,
-    callWall: callWallChart,
-    putWall: putWallChart,
-    maxPain: maxPainChart,
-    keyMultiDteLevels,
-    strikeProfile,
+      ? `${params.asset} Macro Positioning M_t = ${macroBiasScore >= 0 ? '+' : ''}${macroBiasScore.toFixed(2)} (${macroRegimeLabel}). ${MODELED_GAMMA_LABEL} via ${params.modelUsed} across ${totalContractsValidIv} valid contracts in ${availableBucketsCount}/5 DTE buckets (${params.optionsProviderName}). Process noise Q=${processNoiseMultiplier.toFixed(2)}x, shrinkage=${(shrinkageFactor * 100).toFixed(0)}%.`
+      : `${params.asset} Macro Positioning M_t operating in degraded mode (options strike chain unavailable; macro yields ${hasMacroYields ? 'live' : 'unavailable'}). Zero synthetic options fabricated.${failureDetailStr}`,
   };
 
   return {
@@ -703,25 +354,54 @@ export async function evaluateMacroMultiDteForAsset(
   if (
     !forceRefresh &&
     cached &&
-    nowMs - cached.fetchedAtMs < MACRO_CACHE_TTL_MS &&
-    (chartSpotRef === null || cached.chartRefPrice === null || Math.abs(chartSpotRef - cached.chartRefPrice) / Math.max(1, chartSpotRef) < 0.02)
+    nowMs - cached.fetchedAtMs < cached.ttlMs &&
+    (chartSpotRef === null ||
+      cached.chartRefPrice === null ||
+      Math.abs(chartSpotRef - cached.chartRefPrice) / Math.max(1, chartSpotRef) < 0.02)
   ) {
-    return cached.result;
+    // Refresh live age counter on cached gamma overlay without mutating original snapshot
+    const ageSec = Math.max(
+      0,
+      Math.round((nowMs - Date.parse(cached.result.gammaChartOverlay.dataFetchedAtIso)) / 1000),
+    );
+    return {
+      ...cached.result,
+      gammaChartOverlay: {
+        ...cached.result.gammaChartOverlay,
+        dataAgeSec: Number.isFinite(ageSec) ? ageSec : cached.result.gammaChartOverlay.dataAgeSec,
+      },
+    };
   }
 
   const liveMacro = await fetchVerifiedMacroWaterfall().catch(() => null);
+  const macroLive = Boolean(liveMacro && isMacroYieldFeedLive(liveMacro.status));
   const riskFreeRateAnnual =
-    liveMacro && liveMacro.status === 'LIVE_VERIFIED' && Number.isFinite(liveMacro.nominal10Y) && liveMacro.nominal10Y > 0
+    macroLive && liveMacro && Number.isFinite(liveMacro.nominal10Y) && liveMacro.nominal10Y > 0
       ? clamp(liveMacro.nominal10Y / 100, 0.005, 0.12)
       : 0.0425;
 
   const baseMacroFactors: MacroPositioningStateMt['macroFactors'] = {
     status: liveMacro?.status || 'MACRO_FEED_UNAVAILABLE',
-    nominalYield10Y: liveMacro && liveMacro.status === 'LIVE_VERIFIED' ? Number(liveMacro.nominal10Y.toFixed(2)) : null,
-    tipsRealYield10Y: liveMacro && liveMacro.status === 'LIVE_VERIFIED' ? Number(liveMacro.tipsRealYield10Y.toFixed(2)) : null,
-    breakevenInflation10Y: liveMacro && liveMacro.status === 'LIVE_VERIFIED' ? Number(liveMacro.breakevenInflation10Y.toFixed(2)) : null,
-    dxyIndex: liveMacro && liveMacro.status === 'LIVE_VERIFIED' ? Number(liveMacro.dxyIndex.toFixed(2)) : null,
-    netMacroLift: liveMacro && liveMacro.status === 'LIVE_VERIFIED' ? Number(liveMacro.netMacroLift.toFixed(3)) : null,
+    nominalYield10Y:
+      macroLive && liveMacro && Number.isFinite(liveMacro.nominal10Y)
+        ? Number(liveMacro.nominal10Y.toFixed(2))
+        : null,
+    tipsRealYield10Y:
+      macroLive && liveMacro && Number.isFinite(liveMacro.tipsRealYield10Y)
+        ? Number(liveMacro.tipsRealYield10Y.toFixed(2))
+        : null,
+    breakevenInflation10Y:
+      macroLive && liveMacro && Number.isFinite(liveMacro.breakevenInflation10Y)
+        ? Number(liveMacro.breakevenInflation10Y.toFixed(2))
+        : null,
+    dxyIndex:
+      macroLive && liveMacro && Number.isFinite(liveMacro.dxyIndex)
+        ? Number(liveMacro.dxyIndex.toFixed(2))
+        : null,
+    netMacroLift:
+      macroLive && liveMacro && Number.isFinite(liveMacro.netMacroLift)
+        ? Number(liveMacro.netMacroLift.toFixed(3))
+        : null,
     cftcReportDateIso: null,
     cftcDealerOptionsNet: null,
     cftcOptionsSharePct: null,
@@ -749,6 +429,9 @@ export async function evaluateMacroMultiDteForAsset(
       expirationsIngestedCount: deribit.expirationsIngestedCount,
       riskFreeRateAnnual,
       macroFactors: baseMacroFactors,
+      dataFetchedAtIso: deribit.fetchedAtIso,
+      isStaleFallback: deribit.isStaleFallback,
+      chainDiagnostics: deribit.chainDiagnostics,
     });
   } else if (asset === 'US100') {
     const [qqqChain, cftcNq] = await Promise.all([
@@ -762,10 +445,27 @@ export async function evaluateMacroMultiDteForAsset(
       baseMacroFactors.cftcOptionsSharePct = Number(latestCftc.optionsShareOfTotalOiPct.toFixed(2));
     }
 
-    // Fallback to ^NDX index options if QQQ returned 0 contracts
+    // Fallback to ^NDX index options (Yahoo + Nasdaq OPRA) if QQQ returned 0 contracts
     let activeChain = qqqChain;
     if (activeChain.contracts.length === 0) {
-      activeChain = await fetchYahooOptionsChainForInstrument('NDX', forceRefresh);
+      const ndxChain = await fetchYahooOptionsChainForInstrument('NDX', forceRefresh);
+      if (ndxChain.contracts.length > 0) {
+        activeChain = {
+          ...ndxChain,
+          chainDiagnostics: [
+            ...(qqqChain.chainDiagnostics || []),
+            ...(ndxChain.chainDiagnostics || []),
+          ],
+        };
+      } else {
+        activeChain = {
+          ...qqqChain,
+          chainDiagnostics: [
+            ...(qqqChain.chainDiagnostics || []),
+            ...(ndxChain.chainDiagnostics || []),
+          ],
+        };
+      }
     }
 
     result = buildMultiDteMacroLayersFromChain({
@@ -786,9 +486,12 @@ export async function evaluateMacroMultiDteForAsset(
       expirationsIngestedCount: activeChain.expirationsIngestedCount,
       riskFreeRateAnnual,
       macroFactors: baseMacroFactors,
+      dataFetchedAtIso: activeChain.fetchedAtIso,
+      isStaleFallback: activeChain.isStaleFallback,
+      chainDiagnostics: activeChain.chainDiagnostics,
     });
   } else {
-    // XAUUSD -> GLD ETF Options Proxy + CFTC COMEX GC (088691) COT
+    // XAUUSD -> GLD ETF Options Proxy (Yahoo dual-host + Nasdaq Public OPRA fallback) + CFTC COMEX GC (088691) COT
     const [gldChain, cftcGc] = await Promise.all([
       fetchYahooOptionsChainForInstrument('GLD', forceRefresh),
       fetchCftcOptionsOnlyPositioningHistory('GC', 24, forceRefresh).catch(() => null),
@@ -818,9 +521,13 @@ export async function evaluateMacroMultiDteForAsset(
       expirationsIngestedCount: gldChain.expirationsIngestedCount,
       riskFreeRateAnnual,
       macroFactors: baseMacroFactors,
+      dataFetchedAtIso: gldChain.fetchedAtIso,
+      isStaleFallback: gldChain.isStaleFallback,
+      chainDiagnostics: gldChain.chainDiagnostics,
     });
   }
 
-  macroMultiDteCache.set(asset, { fetchedAtMs: nowMs, chartRefPrice: chartSpotRef, result });
+  const ttlMs = result.gammaChartOverlay.available ? MACRO_HEALTHY_CACHE_TTL_MS : MACRO_FAILED_CACHE_TTL_MS;
+  macroMultiDteCache.set(asset, { fetchedAtMs: nowMs, ttlMs, chartRefPrice: chartSpotRef, result });
   return result;
 }

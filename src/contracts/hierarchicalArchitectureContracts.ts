@@ -528,6 +528,12 @@ export interface ChartGammaStructureOverlay {
   sourceIdentity: string;
   providerName: string;
   delayDisclosure: string;
+  modeledLabel: string; // 'Modeled from public OI + IV (dealer-sign convention)'
+  dealerSignConvention: string;
+  dataFetchedAtIso: string;
+  dataAgeSec: number;
+  isStaleFallback: boolean;
+  chainDiagnostics: string[];
   scaleFactorToChart: number;
   zeroGammaFlip: number | null;
   callWall: number | null;
@@ -584,6 +590,10 @@ export interface UnifiedDecisionSynthesis {
     dominantDteBucket: MultiDteBucketKey | null;
     summaryEn: string;
     keyDrivers: string[];
+    gammaModeledLabel?: string;
+    gammaDataAgeSec?: number;
+    gammaDelayDisclosure?: string;
+    gammaDiagnostics?: string[];
   };
   microRegime: {
     stateLabel: string;

@@ -705,11 +705,23 @@ async function handleForecastRequest(req: Request, res: Response) {
     return res.json(cached.data);
   }
 
+  const softTimeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+    Promise.race([
+      p.catch(() => fallback),
+      new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+    ]);
+
   try {
+    const fallbackNewsFeed = {
+      status: 'NEWS_FEED_UNAVAILABLE' as const,
+      events: [],
+      diagnostics: [],
+      fetchedAtIso: new Date().toISOString(),
+    };
     const [waterfall, liveMacro, realNewsFeed] = await Promise.all([
       fetchVerifiedMarketWaterfall(interval, { simulateFailure, fixtureReplay, asset: activeAsset }),
       fetchVerifiedMacroWaterfall({ simulateFailure }),
-      fetchVerifiedMacroNews({ simulateFailure }),
+      softTimeout(fetchVerifiedMacroNews({ simulateFailure }), 3200, fallbackNewsFeed as any),
     ]);
 
     if (waterfall.systemState === 'HALTED_DEGRADED' || waterfall.candles.length === 0) {
@@ -928,15 +940,6 @@ async function handleForecastRequest(req: Request, res: Response) {
       politicalIntelligence: macroCalendar.politicalIntelligence,
     });
 
-    let crossAssetTickers: { gold: any; btc: any } | null = null;
-    if (!simulateFailure && !fixtureReplay) {
-      try {
-        crossAssetTickers = await fetchCrossAssetTickerSummary(interval);
-      } catch {
-        crossAssetTickers = null;
-      }
-    }
-
     // Continuous transparent PAXG -> XAUUSD Spot Conversion for Gold default chart view
     const rawPaxgMode = req.query.rawPaxg === '1' || req.query.rawPaxg === 'true';
     const isPaxgGoldFeed =
@@ -946,9 +949,15 @@ async function handleForecastRequest(req: Request, res: Response) {
       !rawPaxgMode &&
       (waterfall.instrumentIdentity === 'PAXG_SPOT_TOKEN' || String(waterfall.activeSymbol || '').toUpperCase().includes('PAXG'));
 
-    const spotBasisConversion = isPaxgGoldFeed
-      ? await computePaxgToXauUsdSpotBasis(quantOut.currentPrice, false)
-      : null;
+    // Run auxiliary cross-asset summary and PAXG -> XAUUSD spot basis conversion in parallel with strict time bounds
+    const [crossAssetTickers, spotBasisConversion] = await Promise.all([
+      !simulateFailure && !fixtureReplay
+        ? softTimeout(fetchCrossAssetTickerSummary(interval), 2400, null)
+        : Promise.resolve(null),
+      isPaxgGoldFeed
+        ? softTimeout(computePaxgToXauUsdSpotBasis(quantOut.currentPrice, false), 2800, null)
+        : Promise.resolve(null),
+    ]);
     const spotShiftUsd =
       spotBasisConversion && spotBasisConversion.isConverted ? spotBasisConversion.basisUsd : 0;
 

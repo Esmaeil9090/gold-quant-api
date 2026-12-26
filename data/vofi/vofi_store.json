@@ -1,6 +1,6 @@
 {
   "schemaVersion": "VOFI-2.0.0-EXTERNAL-CAPTURE",
-  "updatedAtIso": "2026-12-26T16:42:27.069Z",
+  "updatedAtIso": "2026-12-26T18:20:05.304Z",
   "captureSessions": [
     {
       "sessionId": "ext_cap_my47q5hx_d8056dd0",
@@ -200,6 +200,35 @@
         "timestampIso": "2026-12-26T16:42:26.573Z",
         "sessionId": "ext_cap_my4ndph4_378db0ef"
       }
+    },
+    {
+      "sessionId": "ext_cap_my4qvbcn_5e2be54f",
+      "targetLabel": "External Trading Window (Live Proof)",
+      "capturePlatform": "WINDOWS_ELECTRON_DESKTOP",
+      "surfaceType": "BROWSER_WINDOW_CAPTURE",
+      "declaredInstrument": "XAUUSD / GC",
+      "declaredVenue": null,
+      "selectedChartAsset": "XAUUSD",
+      "preferredPlatformProfile": "AUTO",
+      "state": "ACTIVE",
+      "geminiLiveState": "DISCONNECTED",
+      "researchApproved": false,
+      "researchApprovedAtIso": null,
+      "researchApprovalHistory": [],
+      "startedAtIso": "2026-12-26T18:20:05.303Z",
+      "updatedAtIso": "2026-12-26T18:20:05.303Z",
+      "lastFrameAtIso": null,
+      "lastWidth": 0,
+      "lastHeight": 0,
+      "resizeCount": 0,
+      "targetSwitchCount": 0,
+      "framesSent": 0,
+      "framesDropped": 0,
+      "observationsAccepted": 0,
+      "observationsQuarantined": 0,
+      "reconnectAttempts": 0,
+      "lastError": null,
+      "lastDiagnostic": null
     }
   ],
   "observations": [

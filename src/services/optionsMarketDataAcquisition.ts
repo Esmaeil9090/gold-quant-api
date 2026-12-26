@@ -27,6 +27,7 @@ import {
   getFreeProviderDefinition,
   recordRegistryObservedCall,
 } from './freeMarketDataRegistry.js';
+import { solveBlackScholesImpliedVolatility } from '../engine/localGexEngine.js';
 
 export interface HistoricalDailyBar {
   dateIso: string;
@@ -46,6 +47,8 @@ export interface MultiExpiryOptionsAcquisitionResult {
   expirationsIngestedCount: number;
   contracts: OptionsContractQuote[];
   sourceStatus: FreeOptionsDataSourceStatus;
+  isStaleFallback?: boolean;
+  chainDiagnostics?: string[];
 }
 
 export interface DailyOhlcvAcquisitionResult {
@@ -204,8 +207,12 @@ async function safeRegistryFetch(
 }
 
 // ============================================================================
-// Yahoo Finance Crumb + Cookie Session (Cached 10 min · Centralized Free Guard)
+// Yahoo Finance Crumb + Cookie Session (Dual-Host query1/query2 · Auto-Retry)
 // ============================================================================
+const PUBLIC_BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+const YAHOO_HOSTS = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'] as const;
+
 let cachedYahooAuth: { cookie: string; crumb: string; fetchedAtMs: number } | null = null;
 const YAHOO_AUTH_TTL_MS = 10 * 60 * 1000;
 
@@ -214,81 +221,108 @@ async function getYahooSessionAuth(forceRefresh: boolean = false): Promise<{ coo
   if (!forceRefresh && cachedYahooAuth && now - cachedYahooAuth.fetchedAtMs < YAHOO_AUTH_TTL_MS) {
     return { cookie: cachedYahooAuth.cookie, crumb: cachedYahooAuth.crumb };
   }
-  try {
-    const r0 = await safeRegistryFetch(
-      'YAHOO_FINANCE_PUBLIC_OPTIONS',
-      'https://fc.yahoo.com',
-      {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)' },
-        redirect: 'manual',
-      },
-      4500
-    );
-    const setCookies =
-      typeof (r0.headers as any).getSetCookie === 'function'
-        ? ((r0.headers as any).getSetCookie() as string[])
-        : [r0.headers.get('set-cookie') || ''];
-    const cookie = setCookies
-      .map((c) => c.split(';')[0]?.trim())
-      .filter(Boolean)
-      .join('; ');
-    if (!cookie) return null;
-
-    const r1 = await safeRegistryFetch(
-      'YAHOO_FINANCE_PUBLIC_OPTIONS',
-      'https://query1.finance.yahoo.com/v1/test/getcrumb',
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)',
-          Cookie: cookie,
-        },
-      },
-      4500
-    );
-    if (!r1.ok) return null;
-    const crumb = (await r1.text()).trim();
-    if (!crumb || crumb.includes('<') || crumb.length > 64) return null;
-    cachedYahooAuth = { cookie, crumb, fetchedAtMs: now };
-    return { cookie, crumb };
-  } catch {
-    return null;
+  if (forceRefresh) {
+    cachedYahooAuth = null;
   }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r0 = await safeRegistryFetch(
+        'YAHOO_FINANCE_PUBLIC_OPTIONS',
+        'https://fc.yahoo.com',
+        {
+          headers: { 'User-Agent': PUBLIC_BROWSER_UA, Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+          redirect: 'manual',
+        },
+        4500
+      );
+      const setCookies =
+        typeof (r0.headers as any).getSetCookie === 'function'
+          ? ((r0.headers as any).getSetCookie() as string[])
+          : [r0.headers.get('set-cookie') || ''];
+      const cookie = setCookies
+        .map((c) => c.split(';')[0]?.trim())
+        .filter(Boolean)
+        .join('; ');
+      if (!cookie) continue;
+
+      for (const host of YAHOO_HOSTS) {
+        try {
+          const r1 = await safeRegistryFetch(
+            'YAHOO_FINANCE_PUBLIC_OPTIONS',
+            `https://${host}/v1/test/getcrumb`,
+            {
+              headers: {
+                'User-Agent': PUBLIC_BROWSER_UA,
+                Accept: 'text/plain,*/*',
+                Cookie: cookie,
+              },
+            },
+            4500
+          );
+          if (!r1.ok) continue;
+          const crumb = (await r1.text()).trim();
+          if (!crumb || crumb.includes('<') || crumb.length > 64) continue;
+          cachedYahooAuth = { cookie, crumb, fetchedAtMs: Date.now() };
+          return { cookie, crumb };
+        } catch {
+          // Try next Yahoo host
+        }
+      }
+    } catch {
+      // Retry handshake once
+    }
+  }
+  return null;
 }
 
 async function fetchYahooOptionsPage(
   yahooSymbol: string,
   auth: { cookie: string; crumb: string },
-  expirationUnixSec?: number
-): Promise<{ httpStatus: number; json: any | null; error: string | null }> {
-  try {
-    const dateParam = expirationUnixSec ? `&date=${expirationUnixSec}` : '';
-    const url = `https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(
-      yahooSymbol
-    )}?crumb=${encodeURIComponent(auth.crumb)}${dateParam}`;
-    const res = await safeRegistryFetch(
-      'YAHOO_FINANCE_PUBLIC_OPTIONS',
-      url,
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; GDF-OptionsIntelligence/2.0)',
-          Accept: 'application/json',
-          Cookie: auth.cookie,
+  expirationUnixSec?: number,
+  allowCrumbRetry: boolean = true
+): Promise<{ httpStatus: number; json: any | null; error: string | null; hostUsed?: string; authUsed?: { cookie: string; crumb: string } }> {
+  const dateParam = expirationUnixSec ? `&date=${expirationUnixSec}` : '';
+  let lastStatus = 0;
+  let lastError: string | null = null;
+
+  for (const host of YAHOO_HOSTS) {
+    try {
+      const url = `https://${host}/v7/finance/options/${encodeURIComponent(
+        yahooSymbol
+      )}?crumb=${encodeURIComponent(auth.crumb)}${dateParam}`;
+      const res = await safeRegistryFetch(
+        'YAHOO_FINANCE_PUBLIC_OPTIONS',
+        url,
+        {
+          headers: {
+            'User-Agent': PUBLIC_BROWSER_UA,
+            Accept: 'application/json',
+            Cookie: auth.cookie,
+          },
         },
-      },
-      6000
-    );
-    const ct = res.headers.get('content-type') || '';
-    const text = await res.text();
-    if (!res.ok) {
-      return { httpStatus: res.status, json: null, error: `HTTP ${res.status} (${ct})` };
+        6000
+      );
+      lastStatus = res.status;
+      const ct = res.headers.get('content-type') || '';
+      const text = await res.text();
+      if (res.ok && ct.toLowerCase().includes('json') && !text.trim().startsWith('<')) {
+        return { httpStatus: res.status, json: JSON.parse(text), error: null, hostUsed: host, authUsed: auth };
+      }
+      lastError = `HTTP ${res.status} on ${host} (${ct})`;
+      // On 401/403 (crumb expired/rejected), refresh crumb once and retry
+      if ((res.status === 401 || res.status === 403) && allowCrumbRetry) {
+        const freshAuth = await getYahooSessionAuth(true);
+        if (freshAuth) {
+          return fetchYahooOptionsPage(yahooSymbol, freshAuth, expirationUnixSec, false);
+        }
+      }
+    } catch (err: any) {
+      lastError = `${host}: ${err?.message || 'Network/timeout error'}`;
     }
-    if (!ct.toLowerCase().includes('json') || text.trim().startsWith('<')) {
-      return { httpStatus: res.status, json: null, error: `Non-JSON response (${ct})` };
-    }
-    return { httpStatus: res.status, json: JSON.parse(text), error: null };
-  } catch (err: any) {
-    return { httpStatus: 0, json: null, error: err?.message || 'Network/timeout error' };
   }
+
+  return { httpStatus: lastStatus, json: null, error: lastError || 'Yahoo options hosts failed' };
 }
 
 function parseYahooOptionContracts(
@@ -382,6 +416,8 @@ export interface DeribitBtcOptionsAcquisitionResult {
   delayClass: 'REAL_TIME_PUBLIC';
   delayDisclosure: string;
   sourceStatus: FreeOptionsDataSourceStatus;
+  isStaleFallback?: boolean;
+  chainDiagnostics?: string[];
 }
 
 const DERIBIT_MONTH_MAP: Record<string, number> = {
@@ -425,6 +461,7 @@ function parseDeribitInstrumentName(
 }
 
 let cachedDeribitBtcOptions: { fetchedAtMs: number; result: DeribitBtcOptionsAcquisitionResult } | null = null;
+const MAX_STALE_OPTIONS_AGE_MS = 25 * 60 * 1000;
 
 export async function fetchDeribitPublicBtcOptionsChain(
   forceRefresh = false,
@@ -437,117 +474,341 @@ export async function fetchDeribitPublicBtcOptionsChain(
   const fetchedAtIso = new Date(nowMs).toISOString();
   const nowSec = Math.floor(nowMs / 1000);
   const url = 'https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option';
+  const diagnostics: string[] = [];
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await safeRegistryFetch(
+        'DERIBIT_PUBLIC_BTC_OPTIONS',
+        url,
+        { headers: { Accept: 'application/json', 'User-Agent': PUBLIC_BROWSER_UA } },
+        7000,
+      );
+      if (!res.ok) {
+        diagnostics.push(`Deribit attempt ${attempt}: HTTP ${res.status}`);
+        continue;
+      }
+      const json: any = await res.json();
+      const rows: any[] = Array.isArray(json?.result) ? json.result : [];
+      const contracts: OptionsContractQuote[] = [];
+      const expirySet = new Set<number>();
+      const underlyingPrices: number[] = [];
+
+      for (const row of rows) {
+        const parsed = parseDeribitInstrumentName(row?.instrument_name);
+        if (!parsed) continue;
+        if (parsed.expirationUnixSec <= nowSec + 60) continue;
+
+        const uPrice = Number(row?.underlying_price ?? row?.estimated_delivery_price);
+        if (Number.isFinite(uPrice) && uPrice > 1000) {
+          underlyingPrices.push(uPrice);
+        }
+
+        const oi = Number(row?.open_interest ?? 0);
+        const vol = Number(row?.volume ?? 0);
+        const rawIvPct = Number(row?.mark_iv); // Deribit mark_iv is in percent (e.g., 58.4 -> 0.584)
+        const ivDecimal = Number.isFinite(rawIvPct) && rawIvPct >= 2 && rawIvPct <= 500 ? rawIvPct / 100 : 0;
+        const tYears = Math.max(1 / (365 * 24), (parsed.expirationUnixSec - nowSec) / (365 * 86400));
+        const bidBtc = Number(row?.bid_price);
+        const askBtc = Number(row?.ask_price);
+        const lastBtc = Number(row?.last);
+        const refSpot = Number.isFinite(uPrice) && uPrice > 1000 ? uPrice : 0;
+
+        expirySet.add(parsed.expirationUnixSec);
+        contracts.push({
+          contractSymbol: String(row.instrument_name),
+          optionType: parsed.optionType,
+          strike: parsed.strike,
+          expirationUnixSec: parsed.expirationUnixSec,
+          expirationIso: parsed.expirationIso,
+          timeToExpiryYears: tYears,
+          openInterest: Number.isFinite(oi) && oi >= 0 ? oi : 0,
+          volume: Number.isFinite(vol) && vol >= 0 ? vol : 0,
+          impliedVolatility: ivDecimal,
+          bid: Number.isFinite(bidBtc) && bidBtc > 0 && refSpot > 0 ? Number((bidBtc * refSpot).toFixed(2)) : null,
+          ask: Number.isFinite(askBtc) && askBtc > 0 && refSpot > 0 ? Number((askBtc * refSpot).toFixed(2)) : null,
+          lastPrice: Number.isFinite(lastBtc) && lastBtc > 0 && refSpot > 0 ? Number((lastBtc * refSpot).toFixed(2)) : null,
+          multiplier: 1, // 1 Deribit BTC option contract = 1 BTC underlying
+          ivQuality: ivDecimal > 0 ? 'OBSERVED_VALID' : 'DISTORTED_OR_FLOOR_CLAMPED',
+        });
+      }
+
+      underlyingPrices.sort((a, b) => a - b);
+      const medianSpot =
+        underlyingPrices.length > 0 ? underlyingPrices[Math.floor(underlyingPrices.length / 2)] : null;
+
+      diagnostics.push(`Deribit primary OK: ${contracts.length} contracts across ${expirySet.size} expirations`);
+
+      const result: DeribitBtcOptionsAcquisitionResult = {
+        fetchedAtIso,
+        spotPriceUsd: medianSpot ? Number(medianSpot.toFixed(2)) : null,
+        expirationsAvailableCount: expirySet.size,
+        expirationsIngestedCount: expirySet.size,
+        contracts,
+        providerName: 'Deribit Public BTC Options API (Free Unauthenticated)',
+        delayClass: 'REAL_TIME_PUBLIC',
+        delayDisclosure: 'Real-time public Deribit BTC European options snapshot (1 BTC multiplier, Black-76 local Greeks).',
+        isStaleFallback: false,
+        chainDiagnostics: diagnostics,
+        sourceStatus: {
+          sourceId: 'DERIBIT_PUBLIC_BTC_OPTIONS',
+          providerName: 'Deribit Public BTC Options API',
+          status: contracts.length > 0 ? 'OPERATIONAL_VERIFIED' : 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+          delayDisclosure: 'Real-time public exchange snapshot (zero paid API key)',
+          lastCheckedAtIso: fetchedAtIso,
+          httpStatus: 200,
+          recordsIngested: contracts.length,
+          detailEn:
+            contracts.length > 0
+              ? `Ingested ${contracts.length} live Deribit BTC option contracts across ${expirySet.size} expiration(s) (median underlying=$${medianSpot?.toFixed(2) ?? 'N/A'}).`
+              : 'Deribit returned 0 active BTC option contracts.',
+        },
+      };
+      if (contracts.length > 0) {
+        cachedDeribitBtcOptions = { fetchedAtMs: nowMs, result };
+      }
+      return result;
+    } catch (err: any) {
+      diagnostics.push(`Deribit attempt ${attempt}: ${err?.message || 'Network/timeout error'}`);
+    }
+  }
+
+  // Serve recent verified Deribit snapshot only within strict staleness window with explicit stale tag
+  if (
+    cachedDeribitBtcOptions &&
+    cachedDeribitBtcOptions.result.contracts.length > 0 &&
+    nowMs - cachedDeribitBtcOptions.fetchedAtMs < MAX_STALE_OPTIONS_AGE_MS
+  ) {
+    const ageMin = Math.max(1, Math.round((nowMs - cachedDeribitBtcOptions.fetchedAtMs) / 60000));
+    return {
+      ...cachedDeribitBtcOptions.result,
+      isStaleFallback: true,
+      delayDisclosure: `Stale cached Deribit snapshot (${ageMin}m old — live refresh failed, zero synthetic data).`,
+      chainDiagnostics: [...diagnostics, `Serving verified cached Deribit chain (${ageMin}m old).`],
+    };
+  }
+
+  return {
+    fetchedAtIso,
+    spotPriceUsd: null,
+    expirationsAvailableCount: 0,
+    expirationsIngestedCount: 0,
+    contracts: [],
+    providerName: 'Deribit Public BTC Options API (Free Unauthenticated)',
+    delayClass: 'REAL_TIME_PUBLIC',
+    delayDisclosure: 'Unavailable due to network/rate error; zero contracts fabricated.',
+    isStaleFallback: false,
+    chainDiagnostics: diagnostics,
+    sourceStatus: {
+      sourceId: 'DERIBIT_PUBLIC_BTC_OPTIONS',
+      providerName: 'Deribit Public BTC Options API',
+      status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+      delayDisclosure: 'Real-time public exchange snapshot unavailable',
+      lastCheckedAtIso: fetchedAtIso,
+      httpStatus: null,
+      recordsIngested: 0,
+      detailEn: `Deribit public BTC options fetch failed (${diagnostics.join('; ')}). Zero synthetic contracts fabricated.`,
+    },
+  };
+}
+
+const OPTIONS_CHAIN_CACHE_TTL_MS = 5 * 60 * 1000;
+const optionsChainCache = new Map<OptionsSupportedInstrumentKey, { fetchedAtMs: number; result: MultiExpiryOptionsAcquisitionResult }>();
+
+function parseNasdaqNumeric(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  const cleaned = String(raw).replace(/[$,%\s,]/g, '').trim();
+  if (!cleaned || cleaned === '--' || cleaned === 'N/A') return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseNasdaqExpiryFromDrillDown(drillDownUrl: unknown): { expirationUnixSec: number; expirationIso: string } | null {
+  // Format example: /market-activity/etf/gld/option-chain/call-put-options/gld---261228c00300000
+  const m = /-(\d{2})(\d{2})(\d{2})[cp]\d+/i.exec(String(drillDownUrl || ''));
+  if (!m) return null;
+  const year = 2000 + Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  // US equity/index options expire at 16:00 ET (~21:00 UTC)
+  const expMs = Date.UTC(year, month, day, 21, 0, 0);
+  if (!Number.isFinite(expMs)) return null;
+  return {
+    expirationUnixSec: Math.floor(expMs / 1000),
+    expirationIso: new Date(expMs).toISOString().slice(0, 10),
+  };
+}
+
+/**
+ * Free zero-cookie secondary options chain source via Nasdaq Public OPRA API.
+ * Strictly operates on real observed strikes, OI, volume, bid, ask, and last price;
+ * locally inverts Black-Scholes IV from real observed mid/last prices (NEVER fabricates OI or IV).
+ */
+export async function fetchNasdaqPublicOptionsChain(
+  key: 'GLD' | 'QQQ' | 'NDX',
+  riskFreeRateAnnual: number = 0.0425,
+): Promise<MultiExpiryOptionsAcquisitionResult> {
+  const spec = OPTIONS_INSTRUMENT_REGISTRY[key];
+  const nowMs = Date.now();
+  const fetchedAtIso = new Date(nowMs).toISOString();
+  const nowSec = Math.floor(nowMs / 1000);
+  const nasdaqSymbol = key === 'NDX' ? 'NDX' : key;
+  const assetClass = key === 'NDX' ? 'index' : 'etf';
+  const url = `https://api.nasdaq.com/api/quote/${encodeURIComponent(
+    nasdaqSymbol
+  )}/option-chain?assetclass=${assetClass}&limit=450&fromdate=all&todate=undefined&excode=oprac&callput=callput&money=at&type=all`;
 
   try {
     const res = await safeRegistryFetch(
-      'DERIBIT_PUBLIC_BTC_OPTIONS',
+      'NASDAQ_PUBLIC_OPTIONS',
       url,
-      { headers: { Accept: 'application/json', 'User-Agent': 'GDF-OptionsIntelligence/3.0' } },
-      7000,
+      {
+        headers: {
+          'User-Agent': PUBLIC_BROWSER_UA,
+          Accept: 'application/json, text/plain, */*',
+        },
+      },
+      7500
     );
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     const json: any = await res.json();
-    const rows: any[] = Array.isArray(json?.result) ? json.result : [];
-    const contracts: OptionsContractQuote[] = [];
-    const expirySet = new Set<number>();
-    const underlyingPrices: number[] = [];
+    const lastTradeText = String(json?.data?.lastTrade || '');
+    const spotMatch = /\$([\d,]+\.\d+)|VALUE:\s*([\d,]+\.\d+)/i.exec(lastTradeText);
+    const spotPrice = parseNasdaqNumeric(spotMatch?.[1] || spotMatch?.[2]);
+    const rows: any[] = Array.isArray(json?.data?.table?.rows) ? json.data.table.rows : [];
 
-    for (const row of rows) {
-      const parsed = parseDeribitInstrumentName(row?.instrument_name);
-      if (!parsed) continue;
-      if (parsed.expirationUnixSec <= nowSec + 60) continue;
-
-      const uPrice = Number(row?.underlying_price ?? row?.estimated_delivery_price);
-      if (Number.isFinite(uPrice) && uPrice > 1000) {
-        underlyingPrices.push(uPrice);
-      }
-
-      const oi = Number(row?.open_interest ?? 0);
-      const vol = Number(row?.volume ?? 0);
-      const rawIvPct = Number(row?.mark_iv); // Deribit mark_iv is in percent (e.g., 58.4 -> 0.584)
-      const ivDecimal = Number.isFinite(rawIvPct) && rawIvPct >= 2 && rawIvPct <= 500 ? rawIvPct / 100 : 0;
-      const tYears = Math.max(1 / (365 * 24), (parsed.expirationUnixSec - nowSec) / (365 * 86400));
-      const bidBtc = Number(row?.bid_price);
-      const askBtc = Number(row?.ask_price);
-      const lastBtc = Number(row?.last);
-      const refSpot = Number.isFinite(uPrice) && uPrice > 1000 ? uPrice : 0;
-
-      expirySet.add(parsed.expirationUnixSec);
-      contracts.push({
-        contractSymbol: String(row.instrument_name),
-        optionType: parsed.optionType,
-        strike: parsed.strike,
-        expirationUnixSec: parsed.expirationUnixSec,
-        expirationIso: parsed.expirationIso,
-        timeToExpiryYears: tYears,
-        openInterest: Number.isFinite(oi) && oi >= 0 ? oi : 0,
-        volume: Number.isFinite(vol) && vol >= 0 ? vol : 0,
-        impliedVolatility: ivDecimal,
-        bid: Number.isFinite(bidBtc) && bidBtc > 0 && refSpot > 0 ? Number((bidBtc * refSpot).toFixed(2)) : null,
-        ask: Number.isFinite(askBtc) && askBtc > 0 && refSpot > 0 ? Number((askBtc * refSpot).toFixed(2)) : null,
-        lastPrice: Number.isFinite(lastBtc) && lastBtc > 0 && refSpot > 0 ? Number((lastBtc * refSpot).toFixed(2)) : null,
-        multiplier: 1, // 1 Deribit BTC option contract = 1 BTC underlying
-        ivQuality: ivDecimal > 0 ? 'OBSERVED_VALID' : 'DISTORTED_OR_FLOOR_CLAMPED',
-      });
+    if (!spotPrice || spotPrice <= 0 || rows.length === 0) {
+      throw new Error(`Empty Nasdaq options payload (rows=${rows.length}, spot=${spotPrice ?? 'null'})`);
     }
 
-    underlyingPrices.sort((a, b) => a - b);
-    const medianSpot =
-      underlyingPrices.length > 0 ? underlyingPrices[Math.floor(underlyingPrices.length / 2)] : null;
+    const contracts: OptionsContractQuote[] = [];
+    const expirySet = new Set<number>();
 
-    const result: DeribitBtcOptionsAcquisitionResult = {
+    const ingestLeg = (
+      optionType: 'CALL' | 'PUT',
+      strike: number,
+      exp: { expirationUnixSec: number; expirationIso: string },
+      bid: number | null,
+      ask: number | null,
+      last: number | null,
+      volume: number,
+      openInterest: number,
+    ) => {
+      const tYears = Math.max(1 / (365 * 24), (exp.expirationUnixSec - nowSec) / (365 * 86400));
+      const midPrice =
+        bid !== null && ask !== null && bid > 0 && ask >= bid
+          ? 0.5 * (bid + ask)
+          : last !== null && last > 0
+            ? last
+            : ask !== null && ask > 0
+              ? ask
+              : null;
+
+      const invertedIv =
+        midPrice !== null
+          ? solveBlackScholesImpliedVolatility({
+              optionType,
+              marketPrice: midPrice,
+              spot: spotPrice,
+              strike,
+              timeToExpiryYears: tYears,
+              riskFreeRate: riskFreeRateAnnual,
+              dividendYield: spec.dividendYieldDefault,
+            })
+          : null;
+
+      contracts.push({
+        contractSymbol: `${nasdaqSymbol}_${exp.expirationIso}_${optionType[0]}_${strike}`,
+        optionType,
+        strike,
+        expirationUnixSec: exp.expirationUnixSec,
+        expirationIso: exp.expirationIso,
+        timeToExpiryYears: tYears,
+        openInterest,
+        volume,
+        impliedVolatility: invertedIv ?? 0,
+        bid,
+        ask,
+        lastPrice: last,
+        multiplier: spec.contractMultiplier,
+        ivQuality: invertedIv !== null ? 'OBSERVED_VALID' : 'DISTORTED_OR_FLOOR_CLAMPED',
+      });
+    };
+
+    for (const row of rows) {
+      const strike = parseNasdaqNumeric(row?.strike);
+      if (!strike || strike <= 0) continue;
+      const exp = parseNasdaqExpiryFromDrillDown(row?.drillDownURL);
+      if (!exp || exp.expirationUnixSec <= nowSec + 60) continue;
+      expirySet.add(exp.expirationUnixSec);
+
+      const cBid = parseNasdaqNumeric(row?.c_Bid);
+      const cAsk = parseNasdaqNumeric(row?.c_Ask);
+      const cLast = parseNasdaqNumeric(row?.c_Last);
+      const cVol = parseNasdaqNumeric(row?.c_Volume) ?? 0;
+      const cOi = parseNasdaqNumeric(row?.c_Openinterest) ?? 0;
+      if (cOi > 0 || cVol > 0 || (cBid !== null && cAsk !== null)) {
+        ingestLeg('CALL', strike, exp, cBid, cAsk, cLast, cVol, cOi);
+      }
+
+      const pBid = parseNasdaqNumeric(row?.p_Bid);
+      const pAsk = parseNasdaqNumeric(row?.p_Ask);
+      const pLast = parseNasdaqNumeric(row?.p_Last);
+      const pVol = parseNasdaqNumeric(row?.p_Volume) ?? 0;
+      const pOi = parseNasdaqNumeric(row?.p_Openinterest) ?? 0;
+      if (pOi > 0 || pVol > 0 || (pBid !== null && pAsk !== null)) {
+        ingestLeg('PUT', strike, exp, pBid, pAsk, pLast, pVol, pOi);
+      }
+    }
+
+    const validIvCount = contracts.filter((c) => c.ivQuality === 'OBSERVED_VALID').length;
+    return {
+      instrumentSpec: spec,
       fetchedAtIso,
-      spotPriceUsd: medianSpot ? Number(medianSpot.toFixed(2)) : null,
+      spotPrice,
       expirationsAvailableCount: expirySet.size,
       expirationsIngestedCount: expirySet.size,
       contracts,
-      providerName: 'Deribit Public BTC Options API (Free Unauthenticated)',
-      delayClass: 'REAL_TIME_PUBLIC',
-      delayDisclosure: 'Real-time public Deribit BTC European options snapshot (1 BTC multiplier, Black-76 local Greeks).',
+      isStaleFallback: false,
+      chainDiagnostics: [
+        `Nasdaq Public OPRA fallback OK (${nasdaqSymbol}): ${contracts.length} quotes (${validIvCount} local BS-inverted IVs) across ${expirySet.size} expirations.`,
+      ],
       sourceStatus: {
-        sourceId: 'DERIBIT_PUBLIC_BTC_OPTIONS',
-        providerName: 'Deribit Public BTC Options API',
-        status: contracts.length > 0 ? 'OPERATIONAL_VERIFIED' : 'UNAVAILABLE_LICENSED_OR_BLOCKED',
-        delayDisclosure: 'Real-time public exchange snapshot (zero paid API key)',
+        sourceId: 'NASDAQ_PUBLIC_OPTIONS',
+        providerName: `Nasdaq Public Delayed Options (${nasdaqSymbol})`,
+        status: validIvCount >= 8 ? 'OPERATIONAL_VERIFIED' : 'PARTIAL',
+        delayDisclosure: 'Free public OPRA delayed (~15m) chain via Nasdaq API; IV inverted locally via Black-Scholes from observed mid/last quotes.',
         lastCheckedAtIso: fetchedAtIso,
         httpStatus: 200,
         recordsIngested: contracts.length,
-        detailEn:
-          contracts.length > 0
-            ? `Ingested ${contracts.length} live Deribit BTC option contracts across ${expirySet.size} expiration(s) (median underlying=$${medianSpot?.toFixed(2) ?? 'N/A'}).`
-            : 'Deribit returned 0 active BTC option contracts.',
+        detailEn: `Ingested ${contracts.length} real Nasdaq OPRA option quotes (${validIvCount} converged local Black-Scholes IVs) for ${nasdaqSymbol} (spot=$${spotPrice.toFixed(2)}).`,
       },
     };
-    cachedDeribitBtcOptions = { fetchedAtMs: nowMs, result };
-    return result;
   } catch (err: any) {
     return {
+      instrumentSpec: spec,
       fetchedAtIso,
-      spotPriceUsd: null,
+      spotPrice: null,
       expirationsAvailableCount: 0,
       expirationsIngestedCount: 0,
       contracts: [],
-      providerName: 'Deribit Public BTC Options API (Free Unauthenticated)',
-      delayClass: 'REAL_TIME_PUBLIC',
-      delayDisclosure: 'Unavailable due to network/rate error; zero contracts fabricated.',
+      isStaleFallback: false,
+      chainDiagnostics: [`Nasdaq Public OPRA fallback failed (${nasdaqSymbol}): ${err?.message || 'network error'}`],
       sourceStatus: {
-        sourceId: 'DERIBIT_PUBLIC_BTC_OPTIONS',
-        providerName: 'Deribit Public BTC Options API',
+        sourceId: 'NASDAQ_PUBLIC_OPTIONS',
+        providerName: `Nasdaq Public Delayed Options (${nasdaqSymbol})`,
         status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
-        delayDisclosure: 'Real-time public exchange snapshot unavailable',
+        delayDisclosure: 'Delayed ~15 min public OPRA options chain unavailable',
         lastCheckedAtIso: fetchedAtIso,
         httpStatus: null,
         recordsIngested: 0,
-        detailEn: `Deribit public BTC options fetch failed: ${err?.message || 'Unknown error'}. Zero synthetic contracts fabricated.`,
+        detailEn: `Nasdaq Public OPRA fetch failed for ${nasdaqSymbol}: ${err?.message || 'network error'}. Zero contracts fabricated.`,
       },
     };
   }
 }
-
-const OPTIONS_CHAIN_CACHE_TTL_MS = 5 * 60 * 1000;
-const optionsChainCache = new Map<OptionsSupportedInstrumentKey, { fetchedAtMs: number; result: MultiExpiryOptionsAcquisitionResult }>();
 
 export async function fetchYahooOptionsChainForInstrument(
   key: OptionsSupportedInstrumentKey,
@@ -556,12 +817,18 @@ export async function fetchYahooOptionsChainForInstrument(
   const spec = OPTIONS_INSTRUMENT_REGISTRY[key];
   const nowMs = Date.now();
   const cached = optionsChainCache.get(key);
-  if (!forceRefresh && cached && nowMs - cached.fetchedAtMs < OPTIONS_CHAIN_CACHE_TTL_MS) {
+  if (
+    !forceRefresh &&
+    cached &&
+    cached.result.contracts.length > 0 &&
+    nowMs - cached.fetchedAtMs < OPTIONS_CHAIN_CACHE_TTL_MS
+  ) {
     return cached.result;
   }
 
   const fetchedAtIso = new Date(nowMs).toISOString();
   const nowSec = Math.floor(nowMs / 1000);
+  const chainDiagnostics: string[] = [];
 
   // Futures (GC, NQ): probe Yahoo explicitly and report honest unavailability of strike chain
   if (!spec.yahooOptionsSymbol) {
@@ -582,6 +849,8 @@ export async function fetchYahooOptionsChainForInstrument(
       expirationsAvailableCount: 0,
       expirationsIngestedCount: 0,
       contracts: [],
+      isStaleFallback: false,
+      chainDiagnostics: [`${spec.yahooUnderlyingSymbol}: strike-level CME/COMEX futures options unavailable on free endpoints.`],
       sourceStatus: {
         sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
         providerName: `Yahoo Finance Options API (${spec.yahooUnderlyingSymbol})`,
@@ -599,102 +868,137 @@ export async function fetchYahooOptionsChainForInstrument(
     return result;
   }
 
+  // Primary free source: Yahoo Finance dual-host (query1 + query2) with crumb auto-refresh
+  let yahooSuccessResult: MultiExpiryOptionsAcquisitionResult | null = null;
+  let lastYahooHttpStatus: number | null = null;
+
   const auth = await getYahooSessionAuth(forceRefresh);
   if (!auth) {
-    const result: MultiExpiryOptionsAcquisitionResult = {
-      instrumentSpec: spec,
-      fetchedAtIso,
-      spotPrice: null,
-      expirationsAvailableCount: 0,
-      expirationsIngestedCount: 0,
-      contracts: [],
-      sourceStatus: {
-        sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
-        providerName: `Yahoo Finance Options API (${spec.yahooOptionsSymbol})`,
-        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
-        delayDisclosure: 'Delayed ~15 min public equity/index options feed',
-        lastCheckedAtIso: fetchedAtIso,
-        httpStatus: null,
-        recordsIngested: 0,
-        detailEn: 'Yahoo Finance crumb/cookie handshake failed; zero synthetic options contracts fabricated.',
-      },
-    };
-    return result;
-  }
+    chainDiagnostics.push(`Yahoo Finance (${spec.yahooOptionsSymbol}): session crumb/cookie handshake failed.`);
+  } else {
+    const front = await fetchYahooOptionsPage(spec.yahooOptionsSymbol, auth);
+    lastYahooHttpStatus = front.httpStatus || null;
+    const activeAuth = front.authUsed || auth;
+    const res0 = front.json?.optionChain?.result?.[0];
+    const spotRaw = Number(res0?.quote?.regularMarketPrice);
+    const spotPrice = Number.isFinite(spotRaw) && spotRaw > 0 ? spotRaw : null;
+    const allExps: number[] = Array.isArray(res0?.expirationDates) ? res0.expirationDates : [];
 
-  const front = await fetchYahooOptionsPage(spec.yahooOptionsSymbol, auth);
-  const res0 = front.json?.optionChain?.result?.[0];
-  const spotRaw = Number(res0?.quote?.regularMarketPrice);
-  const spotPrice = Number.isFinite(spotRaw) && spotRaw > 0 ? spotRaw : null;
-  const allExps: number[] = Array.isArray(res0?.expirationDates) ? res0.expirationDates : [];
+    if (!front.json || !spotPrice || allExps.length === 0) {
+      chainDiagnostics.push(
+        `Yahoo Finance (${spec.yahooOptionsSymbol}): ${front.error || `empty chain (exps=${allExps.length}, spot=${spotPrice ?? 'null'})`}.`
+      );
+    } else {
+      const frontOpt = res0?.options?.[0] || {};
+      const contracts: OptionsContractQuote[] = [
+        ...parseYahooOptionContracts(frontOpt.calls || [], 'CALL', nowSec, spec.contractMultiplier),
+        ...parseYahooOptionContracts(frontOpt.puts || [], 'PUT', nowSec, spec.contractMultiplier),
+      ];
+      let ingestedExps = 1;
 
-  if (!front.json || !spotPrice || allExps.length === 0) {
-    const result: MultiExpiryOptionsAcquisitionResult = {
-      instrumentSpec: spec,
-      fetchedAtIso,
-      spotPrice,
-      expirationsAvailableCount: allExps.length,
-      expirationsIngestedCount: 0,
-      contracts: [],
-      sourceStatus: {
-        sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
-        providerName: `Yahoo Finance Options API (${spec.yahooOptionsSymbol})`,
-        status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
-        delayDisclosure: 'Delayed ~15 min public equity/index options feed',
-        lastCheckedAtIso: fetchedAtIso,
-        httpStatus: front.httpStatus,
-        recordsIngested: 0,
-        detailEn: front.error || `Empty options chain payload for ${spec.yahooOptionsSymbol}; zero contracts fabricated.`,
-      },
-    };
-    return result;
-  }
-
-  const frontOpt = res0?.options?.[0] || {};
-  const contracts: OptionsContractQuote[] = [
-    ...parseYahooOptionContracts(frontOpt.calls || [], 'CALL', nowSec, spec.contractMultiplier),
-    ...parseYahooOptionContracts(frontOpt.puts || [], 'PUT', nowSec, spec.contractMultiplier),
-  ];
-  let ingestedExps = 1;
-
-  const extraExps = selectMultiHorizonExpirations(allExps, nowSec);
-  if (extraExps.length > 0) {
-    const pages = await Promise.all(extraExps.map((exp) => fetchYahooOptionsPage(spec.yahooOptionsSymbol!, auth, exp)));
-    for (const p of pages) {
-      const eo = p.json?.optionChain?.result?.[0]?.options?.[0];
-      if (eo) {
-        contracts.push(
-          ...parseYahooOptionContracts(eo.calls || [], 'CALL', nowSec, spec.contractMultiplier),
-          ...parseYahooOptionContracts(eo.puts || [], 'PUT', nowSec, spec.contractMultiplier)
+      const extraExps = selectMultiHorizonExpirations(allExps, nowSec);
+      if (extraExps.length > 0) {
+        const pages = await Promise.all(
+          extraExps.map((exp) => fetchYahooOptionsPage(spec.yahooOptionsSymbol!, activeAuth, exp, false))
         );
-        ingestedExps++;
+        for (const p of pages) {
+          const eo = p.json?.optionChain?.result?.[0]?.options?.[0];
+          if (eo) {
+            contracts.push(
+              ...parseYahooOptionContracts(eo.calls || [], 'CALL', nowSec, spec.contractMultiplier),
+              ...parseYahooOptionContracts(eo.puts || [], 'PUT', nowSec, spec.contractMultiplier)
+            );
+            ingestedExps++;
+          }
+        }
+      }
+
+      if (contracts.length > 0) {
+        chainDiagnostics.push(
+          `Yahoo Finance primary OK (${front.hostUsed || 'query1'}): ${contracts.length} quotes across ${ingestedExps}/${allExps.length} expirations.`
+        );
+        yahooSuccessResult = {
+          instrumentSpec: spec,
+          fetchedAtIso,
+          spotPrice,
+          expirationsAvailableCount: allExps.length,
+          expirationsIngestedCount: ingestedExps,
+          contracts,
+          isStaleFallback: false,
+          chainDiagnostics,
+          sourceStatus: {
+            sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
+            providerName: `Yahoo Finance Public Options (${spec.yahooOptionsSymbol})`,
+            status: 'OPERATIONAL_VERIFIED',
+            delayDisclosure: 'Free public OPRA-derived snapshot (~15 min delayed during US market hours; EOD after close)',
+            lastCheckedAtIso: fetchedAtIso,
+            httpStatus: front.httpStatus,
+            recordsIngested: contracts.length,
+            detailEn: `Ingested ${contracts.length} real option quotes for ${spec.yahooOptionsSymbol} (spot=$${spotPrice.toFixed(
+              2
+            )}) across ${ingestedExps}/${allExps.length} multi-horizon expirations (0DTE/Weekly/Monthly/Quarterly).`,
+          },
+        };
       }
     }
   }
 
-  const result: MultiExpiryOptionsAcquisitionResult = {
+  if (yahooSuccessResult) {
+    optionsChainCache.set(key, { fetchedAtMs: nowMs, result: yahooSuccessResult });
+    return yahooSuccessResult;
+  }
+
+  // Secondary free zero-cookie fallback: Nasdaq Public OPRA Options Chain (GLD, QQQ, NDX)
+  if (key === 'GLD' || key === 'QQQ' || key === 'NDX') {
+    const nasdaqRes = await fetchNasdaqPublicOptionsChain(key);
+    const mergedDiag = [...chainDiagnostics, ...(nasdaqRes.chainDiagnostics || [])];
+    if (nasdaqRes.contracts.filter((c) => c.ivQuality === 'OBSERVED_VALID').length >= 8) {
+      const recovered = { ...nasdaqRes, chainDiagnostics: mergedDiag };
+      optionsChainCache.set(key, { fetchedAtMs: nowMs, result: recovered });
+      return recovered;
+    }
+    chainDiagnostics.push(...(nasdaqRes.chainDiagnostics || []));
+  }
+
+  // Verified stale-while-error fallback (strictly capped at 25m age with explicit stale disclosure)
+  if (
+    cached &&
+    cached.result.contracts.length > 0 &&
+    nowMs - cached.fetchedAtMs < MAX_STALE_OPTIONS_AGE_MS
+  ) {
+    const ageMin = Math.max(1, Math.round((nowMs - cached.fetchedAtMs) / 60000));
+    return {
+      ...cached.result,
+      isStaleFallback: true,
+      chainDiagnostics: [...chainDiagnostics, `Serving last verified public options chain (${ageMin}m old) while upstream recovers.`],
+      sourceStatus: {
+        ...cached.result.sourceStatus,
+        delayDisclosure: `Stale cached public chain (${ageMin}m old — upstream refresh failed, zero fabricated data).`,
+      },
+    };
+  }
+
+  // Honest UNAVAILABLE when both primary and fallback fail and no recent verified chain exists
+  return {
     instrumentSpec: spec,
     fetchedAtIso,
-    spotPrice,
-    expirationsAvailableCount: allExps.length,
-    expirationsIngestedCount: ingestedExps,
-    contracts,
+    spotPrice: null,
+    expirationsAvailableCount: 0,
+    expirationsIngestedCount: 0,
+    contracts: [],
+    isStaleFallback: false,
+    chainDiagnostics,
     sourceStatus: {
       sourceId: 'YAHOO_FINANCE_OPTIONS_CHAIN',
-      providerName: `Yahoo Finance Public Options (${spec.yahooOptionsSymbol})`,
-      status: 'OPERATIONAL_VERIFIED',
-      delayDisclosure: 'Free public OPRA-derived snapshot (~15 min delayed during US market hours; EOD after close)',
+      providerName: `Yahoo Finance + Nasdaq Public Options (${spec.yahooOptionsSymbol})`,
+      status: 'UNAVAILABLE_LICENSED_OR_BLOCKED',
+      delayDisclosure: 'Delayed ~15 min public equity/index options feed unavailable',
       lastCheckedAtIso: fetchedAtIso,
-      httpStatus: front.httpStatus,
-      recordsIngested: contracts.length,
-      detailEn: `Ingested ${contracts.length} real option quotes for ${spec.yahooOptionsSymbol} (spot=$${spotPrice.toFixed(
-        2
-      )}) across ${ingestedExps}/${allExps.length} multi-horizon expirations (0DTE/Weekly/Monthly/Quarterly).`,
+      httpStatus: lastYahooHttpStatus,
+      recordsIngested: 0,
+      detailEn: `All free public options sources failed (${chainDiagnostics.join(' | ')}); zero synthetic options contracts fabricated.`,
     },
   };
-
-  optionsChainCache.set(key, { fetchedAtMs: nowMs, result });
-  return result;
 }
 
 // ============================================================================
