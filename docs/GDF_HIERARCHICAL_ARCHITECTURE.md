@@ -77,3 +77,32 @@ The frontend **never recalculates** financial values, Greeks, basis spreads, ORB
 - `GET /api/hierarchical/multi-asset-comparison?timeframe=...`
 - `GET /api/macro-multi-dte?asset=XAUUSD|US100|BTC`
 - `GET /api/orb/snapshot?asset=XAUUSD|US100|BTC&timeframe=...&orbMinutes=15|30&btcOrbAnchor=...`
+- `GET /api/chart/bookmap-feed?asset=XAUUSD|US100|BTC&timeframe=...`
+
+---
+
+## 3. Architectural Tuning — Two-Regime Core Principle, PAXG L2 Spot Conversion & Bookmap Chart Redesign
+
+### 3.1 Core Principle (Two Primary Regimes + One Integration Rule)
+- **Macro Regime (Background Force Field)**: Derived from 5-bucket Multi-DTE options Greeks (Gamma, Delta, Charm, Vanna), real/nominal yields, DXY, and CFTC COT positioning. Sets the structural backdrop (`BULLISH_TAILWIND | NEUTRAL_BALANCED | BEARISH_HEADWIND`) and Gamma regime (`POSITIVE_GAMMA_DAMPING | NEGATIVE_GAMMA_AMPLIFYING`).
+- **Microstructure Regime (Tactical Flow + Liquidity)**:
+  - `XAUUSD`: Live free **PAXG Level 2 order book** (`PAXGUSDT` Binance Vision depth100 + `aggTrades`, Kraken `PAXGUSD` fallback) continuously converted to **XAU/USD spot price scale**.
+  - `BTC`: Live free native **BTC/USDT Level 2 order book** (`BTCUSDT` Binance Vision depth100 + `aggTrades`).
+  - `US100`: Honest delayed `^NDX` OHLCV volume-at-price shelves (`OHLCV_PROXY_NO_FREE_EXCHANGE_L2`; zero fabricated L2 or fake trade tape).
+  - Manually approved external visual observations (`USER_PROVIDED_EXTERNAL_DATA`) remain secondary evidence gated by manual review.
+- **Single Integration Rule (`buildUnifiedDecisionSynthesis`)**: Microstructure is always conditioned by the Macro Regime. Five specialized models (`MULTI_DTE_MACRO`, `L2_ORDER_FLOW`, `LATENT_STATE_RESIDUAL`, `ORB_STRUCTURE`, `EXTERNAL_VISUAL`) serve as Agreement/Disagreement Detectors feeding a unified **Confidence & Agreement** score:
+  - When Macro & Micro align → `ALIGNED_HIGH_CONVICTION` (confidence rises).
+  - When Macro & Micro conflict → `CONFLICT_REDUCED_CONFIDENCE` (confidence drops sharply and displays an explicit conflict warning).
+
+### 3.2 Continuous Transparent PAXG → XAU/USD Spot Conversion (`src/services/bookmapMicrostructureService.ts`)
+- Live reference formula: `spotPrice = paxgPrice + basisUsd`, where `basisUsd = Swissquote_XAUUSD_mid - PAXG_mid` (with a sanity guard `|basis| <= 6%` and honest raw-proxy fallback if Swissquote is unreachable).
+- Applied uniformly across `/api/gold-forecast` (unless `?rawPaxg=1`) and `/api/chart/bookmap-feed?asset=XAUUSD` so candles, L2 heatmap levels, DOM walls, aggressive trade bubbles, ORB levels, and gamma overlays share one unified XAU/USD spot scale.
+- Never silently mixes futures, spot, and token prices; users can inspect the live raw PAXG price, XAU/USD spot price, and basis spread on demand via `Inspect Basis` in the Executive Cockpit.
+
+### 3.3 Bookmap / DeepCharts Layered Chart Hierarchy (`public/js/gdfBookmapChartEngine.js` + `index.html`)
+Rendered strictly back-to-front on `<canvas id="windyCanvas">` with noisy legacy overlays (`Streamlines`, `Isobars`, `Exp. Drift`, `Candidate`, `PULSE FLASH`) turned off by default (still available opt-in):
+1. **Background (Low Opacity, Calm)**: Multi-DTE Gamma Exposure profile histogram, Zero Gamma Flip, Call Wall, Put Wall, Max Pain, and key multi-DTE structural levels.
+2. **Middle (Core Visual)**: Bookmap-style time × price L2 Liquidity Heatmap (thermal indigo→blue→cyan→amber→gold ramp, wall additions/pulls tracking) + live right-edge DOM bars.
+3. **Foreground (Dominant & Clear)**: Crisp spot-referenced candlesticks, visually dominant aggressive trade bubbles (size = volume, green = buy aggression, red = sell aggression, notional inside large prints), compact top-right live OFI gauge, clean horizon projection corridor, and subtle current-day ORB lines.
+4. **Executive Cockpit (`#gdfUnifiedExecutiveCockpit`)**: Surfaces the 5 priority user outputs directly above the chart — Horizon Projection Range, Macro Regime, Microstructure Regime, Integrated Confidence & Agreement (with conflict alert & expandable Agreement Details), and plain-language reasons with honesty disclosures.
+

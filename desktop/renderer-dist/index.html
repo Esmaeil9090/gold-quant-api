@@ -2866,6 +2866,266 @@ input:checked + .toggle-slider:before {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* Unified Two-Regime Executive Cockpit (Bookmap / DeepCharts Clean Hierarchy) */
+#gdfUnifiedExecutiveCockpit {
+  margin-bottom: 10px;
+}
+.gdf-exec-shell {
+  background: #0b111d;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.gdf-exec-loading {
+  padding: 12px 14px;
+  font-size: 12px;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.gdf-exec-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(15, 23, 42, 0.65);
+}
+.gdf-exec-title-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12px;
+}
+.gdf-exec-asset {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 13px;
+  color: #f8fafc;
+  letter-spacing: 0.02em;
+}
+.gdf-exec-price {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 15px;
+  color: #f5d76e;
+}
+.gdf-exec-unit {
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+.gdf-exec-sep {
+  color: rgba(148, 163, 184, 0.45);
+}
+.gdf-exec-muted {
+  color: #94a3b8;
+}
+.gdf-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+.gdf-exec-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gdf-exec-btn {
+  appearance: none;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 5px;
+  color: #e2e8f0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.gdf-exec-btn:hover {
+  border-color: rgba(245, 215, 110, 0.55);
+  background: rgba(30, 41, 59, 0.95);
+}
+.gdf-exec-conflict {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(239, 68, 68, 0.10);
+  border-bottom: 1px solid rgba(239, 68, 68, 0.28);
+  font-size: 12px;
+  color: #fecaca;
+}
+.gdf-exec-conflict-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #f87171;
+  flex-shrink: 0;
+}
+.gdf-exec-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.gdf-exec-cell {
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+}
+.gdf-exec-cell:last-child {
+  border-right: none;
+}
+.gdf-exec-kicker {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+.gdf-exec-metric {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.gdf-exec-small {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.gdf-exec-sub {
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.38;
+}
+.gdf-exec-bar-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(30, 41, 59, 0.9);
+  border-radius: 3px;
+  overflow: hidden;
+  margin: 2px 0;
+}
+.gdf-exec-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.25s ease;
+}
+.gdf-exec-drawer {
+  padding: 10px 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 11.5px;
+}
+.gdf-exec-drawer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  color: #e2e8f0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+.gdf-exec-drawer-note {
+  margin-top: 5px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.gdf-exec-detectors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+}
+.gdf-exec-detector-row {
+  padding: 7px 9px;
+  background: rgba(11, 17, 29, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 5px;
+}
+.gdf-exec-det-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+.gdf-exec-det-sub {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+.gdf-exec-reasons {
+  padding: 9px 14px 10px;
+}
+.gdf-exec-reason-list {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+  font-size: 11.5px;
+  color: #dbeafe;
+  line-height: 1.4;
+}
+.gdf-exec-disclosure {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.10);
+  font-size: 10px;
+  color: #64748b;
+  font-family: 'JetBrains Mono', monospace;
+}
+@media (max-width: 1040px) {
+  .gdf-exec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gdf-exec-cell:nth-child(2) {
+    border-right: none;
+  }
+  .gdf-exec-cell:nth-child(1),
+  .gdf-exec-cell:nth-child(2) {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .gdf-exec-reason-list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .gdf-exec-grid {
+    grid-template-columns: 1fr;
+  }
+  .gdf-exec-cell {
+    border-right: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .gdf-exec-cell:last-child {
+    border-bottom: none;
+  }
+  .gdf-exec-topbar {
+    padding: 8px 10px;
+  }
+  .gdf-exec-cell,
+  .gdf-exec-reasons {
+    padding: 9px 10px;
+  }
+}
 </style>
 </head>
 <body>
@@ -3044,58 +3304,10 @@ input:checked + .toggle-slider:before {
        TIER 2: PRIMARY WORKSPACE (Central 3D/2D Manifold + Core Filtered State + Main Validation Badge)
        ========================================================================= -->
   <section id="tier2PrimaryWorkspace" aria-label="Tier 2 Primary Quantitative Workspace">
-    <!-- Atmosphere State Summary Bar with Epistemic Framing Badges -->
-    <div class="atmosphere-bar">
-      <div class="bar-left">
-        <div class="pulse-indicator" id="statusPulse"></div>
-        <div>
-          <div class="bar-title" id="atmStateLabel">CALCULATING STREAMLINES...</div>
-          <div class="bar-sub" id="atmSubLabel">Awaiting real-time hydrodynamic vector field</div>
-        </div>
-      </div>
-      <div class="bar-right">
-        <div class="stat-pill" id="headGoldPill" onclick="switchActiveAsset('GOLD')" style="cursor: pointer;" title="Click to focus 2D/3D Manifold on Gold (PAXG/USD)">
-          <div style="display:flex;align-items:center;gap:4px;">
-            <span class="stat-pill-label" data-i18n="spotGold">Spot Gold (PAXG)</span>
-            <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[RAW OBSERVATION]</span>
-          </div>
-          <span class="stat-pill-val" style="color: var(--gold)" id="headPrice">$—</span>
-        </div>
-        <div class="stat-pill" id="headBtcPill" onclick="switchActiveAsset('BTC')" style="cursor: pointer;" title="Click to focus 2D/3D Manifold on Bitcoin (BTC/USD)">
-          <div style="display:flex;align-items:center;gap:4px;">
-            <span class="stat-pill-label" id="headBtcLabel">₿ Bitcoin (BTC/USD)</span>
-            <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[RAW OBSERVATION]</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="stat-pill-val" style="color: #00e5ff;" id="headBtcPrice">$—</span>
-            <span id="headBtcChangeBadge" style="font-family:monospace;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;background:rgba(0,230,118,0.12);border:1px solid rgba(0,230,118,0.4);color:#00e676;display:none;">+0.00%</span>
-          </div>
-        </div>
-        <div class="stat-pill" data-model-spec="MACRO_FACTOR_DRIFT" style="cursor: pointer;" title="Click to inspect Model Spec: Linear Macro Factor Drift Proxy">
-          <div style="display:flex;align-items:center;gap:4px;">
-            <span class="stat-pill-label" data-i18n="lblTipsYield">10Y TIPS Real Yield</span>
-            <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[RAW OBSERVATION]</span>
-          </div>
-          <span class="stat-pill-val" style="color: #7be6ff;" id="headTipsYield">—%</span>
-        </div>
-        <div class="stat-pill" data-model-spec="MACRO_FACTOR_DRIFT" style="cursor: pointer;" title="Click to inspect Model Spec: Linear Macro Factor Drift Proxy">
-          <div style="display:flex;align-items:center;gap:4px;">
-            <span class="stat-pill-label" data-i18n="macroDrift">Linear Macro Drift [Viz: Lift]</span>
-            <span class="epistemic-badge epistemic-proxy" data-epistemic="HEURISTIC_PROXY">[HEURISTIC PROXY]</span>
-          </div>
-          <span class="stat-pill-val" style="color: var(--cyan)" id="headDrift">— $/hr</span>
-        </div>
-        <div class="stat-pill" data-model-spec="GARCH_CONDITIONAL_VOL" style="cursor: pointer;" title="Click to inspect Model Spec: GARCH(1,1) Conditional Volatility">
-          <div style="display:flex;align-items:center;gap:4px;">
-            <span class="stat-pill-label" data-i18n="garchTurbulence">GARCH(1,1) Vol [Viz: Turbulence]</span>
-            <span class="epistemic-badge epistemic-filtered" data-epistemic="FILTERED_ESTIMATE">[FILTERED ESTIMATE]</span>
-          </div>
-          <span class="stat-pill-val" style="color: var(--amber)" id="headVol">—%</span>
-        </div>
-      </div>
-    </div>
+    <!-- Unified Two-Regime Executive Cockpit (5 Priority Outputs: Projection, Macro, Micro, Confidence/Agreement, Reasons) -->
+    <div id="gdfUnifiedExecutiveCockpit" aria-label="Unified Micro-Macro Decision Synthesis"></div>
 
-    <!-- Main Radar Stage (GDF Canvas View with Fullscreen & 3D World Controls) -->
+    <!-- Main Radar Stage (Redesigned Bookmap / DeepCharts Layered Canvas + 3D World Controls) -->
     <div class="radar-stage" id="radarStage">
       <!-- Bottom-Left Fullscreen Toggle Button -->
       <button class="gdf-fullscreen-corner-btn" id="gdfFullscreenCornerBtn" title="Toggle Full Screen" aria-label="Toggle Fullscreen">
@@ -3388,16 +3600,20 @@ input:checked + .toggle-slider:before {
         </button>
       </div>
 
-      <!-- Right Box: Atmospheric Streamlines, Waiting Money Heat, Plumes, Parallel Universe Candidate, Spectrum Candles Layers & Bar Countdown -->
+      <!-- Right Box: Bookmap / DeepCharts Core Layers (Active by Default) + Optional Legacy Scientific Overlays -->
       <div class="deck-group deck-right">
         <div class="deck-layers-box">
           <span class="deck-label" data-i18n="layersLabel">Layers:</span>
-          <button class="deck-layer-btn active" id="btnParticles" data-i18n="layerStream">Streamlines</button>
-          <button class="deck-layer-btn active" id="btnIsobars" data-i18n="layerIsobars" title="Toggle Waiting-Money Resting Liquidity Heat Bands">Waiting Money</button>
-          <button class="deck-layer-btn active" id="btnEnsemble" data-i18n="layerPlumes" title="Calibrated Residual Quantile Intervals (Empirical P25-P75 / P5-P95)">Calibrated Intervals (P25-75 · P5-95)</button>
-          <button class="deck-layer-btn active" id="btnExperimentalDrift" style="border-color: rgba(245, 215, 110, 0.55); color: #f5d76e;" title="Toggle Experimental Drift Trajectory Line (unvalidated rawStepDrift)">Exp. Drift</button>
-          <button class="deck-layer-btn active" id="btnParallelCandidate" style="border-color: rgba(224, 64, 251, 0.55); color: #f381ff;" title="Toggle Parallel Universe Candidate Trajectory Line (#e040fb)">Candidate</button>
-          <button class="deck-layer-btn active" id="btnCandles" data-i18n="layerBattle">Spectrum Candles</button>
+          <button class="deck-layer-btn active" id="btnGammaLayer" title="Background: Multi-DTE Gamma Profile, Zero Gamma, Call/Put Walls & Max Pain">Gamma Map</button>
+          <button class="deck-layer-btn active" id="btnHeatmapLayer" title="Middle: Bookmap L2 Liquidity Heatmap & Live DOM Bars">L2 Heatmap</button>
+          <button class="deck-layer-btn active" id="btnTradeBubbles" title="Foreground: Visually Dominant Aggressive Trade Bubbles & Live OFI">Trade Bubbles</button>
+          <button class="deck-layer-btn active" id="btnOrbLayer" title="Supporting: Current-Day Asset-Specific ORB Lines">ORB</button>
+          <button class="deck-layer-btn active" id="btnEnsemble" data-i18n="layerPlumes" title="Calibrated Residual Quantile Intervals (Empirical P25-P75 / P5-P95)">Projection Band</button>
+          <button class="deck-layer-btn active" id="btnCandles" data-i18n="layerBattle">Candles</button>
+          <button class="deck-layer-btn" id="btnParticles" data-i18n="layerStream" title="Optional Legacy Hydrodynamic Streamlines">Streamlines</button>
+          <button class="deck-layer-btn" id="btnIsobars" data-i18n="layerIsobars" title="Optional Legacy Waiting-Money Heat Bands">Isobars</button>
+          <button class="deck-layer-btn" id="btnExperimentalDrift" style="border-color: rgba(245, 215, 110, 0.45); color: #f5d76e;" title="Optional Experimental Drift Trajectory Line (unvalidated rawStepDrift)">Exp. Drift</button>
+          <button class="deck-layer-btn" id="btnParallelCandidate" style="border-color: rgba(224, 64, 251, 0.45); color: #f381ff;" title="Optional Parallel Universe Candidate Trajectory Line (#e040fb)">Candidate</button>
           <label for="flowQualitySelect" style="display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#9cb0cc;margin-left:2px;white-space:nowrap;" title="Flow &amp; Heat Quality Mode (Persisted)">
             <span>Flow:</span>
             <select id="flowQualitySelect" aria-label="Flow Quality Mode" style="background:rgba(8,14,26,0.92);color:#f5d76e;border:1px solid rgba(245,215,110,0.45);border-radius:6px;padding:2px 6px;font-size:10px;font-weight:800;cursor:pointer;">
@@ -3412,6 +3628,57 @@ input:checked + .toggle-slider:before {
         <div class="bar-countdown-tag" id="barCountdown" title="Countdown to bar close">
           <span>⏳</span>
           <span id="countdownTimer">15:00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Secondary Live Telemetry Strip (Preserves all legacy scientific readouts below the main Bookmap chart) -->
+    <div class="atmosphere-bar" style="margin-top: 8px; margin-bottom: 10px;">
+      <div class="bar-left">
+        <div class="pulse-indicator" id="statusPulse"></div>
+        <div>
+          <div class="bar-title" id="atmStateLabel">SYNCHRONIZING MARKET REGIME...</div>
+          <div class="bar-sub" id="atmSubLabel">Awaiting verified multi-scale telemetry</div>
+        </div>
+      </div>
+      <div class="bar-right">
+        <div class="stat-pill" id="headGoldPill" onclick="switchActiveAsset('GOLD')" style="cursor: pointer;" title="Click to focus chart on Gold (XAU/USD Spot Referenced via PAXG L2)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="stat-pill-label" data-i18n="spotGold">Spot Gold (XAU/USD)</span>
+            <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[SPOT PROXY]</span>
+          </div>
+          <span class="stat-pill-val" style="color: var(--gold)" id="headPrice">$—</span>
+        </div>
+        <div class="stat-pill" id="headBtcPill" onclick="switchActiveAsset('BTC')" style="cursor: pointer;" title="Click to focus chart on Bitcoin (BTC/USD)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="stat-pill-label" id="headBtcLabel">₿ Bitcoin (BTC/USD)</span>
+            <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[RAW OBSERVATION]</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="stat-pill-val" style="color: #00e5ff;" id="headBtcPrice">$—</span>
+            <span id="headBtcChangeBadge" style="font-family:monospace;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;background:rgba(0,230,118,0.12);border:1px solid rgba(0,230,118,0.4);color:#00e676;display:none;">+0.00%</span>
+          </div>
+        </div>
+        <div class="stat-pill" data-model-spec="MACRO_FACTOR_DRIFT" style="cursor: pointer;" title="Click to inspect Model Spec: Linear Macro Factor Drift Proxy">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="stat-pill-label" data-i18n="lblTipsYield">10Y TIPS Real Yield</span>
+            <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[RAW OBSERVATION]</span>
+          </div>
+          <span class="stat-pill-val" style="color: #7be6ff;" id="headTipsYield">—%</span>
+        </div>
+        <div class="stat-pill" data-model-spec="MACRO_FACTOR_DRIFT" style="cursor: pointer;" title="Click to inspect Model Spec: Linear Macro Factor Drift Proxy">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="stat-pill-label" data-i18n="macroDrift">Linear Macro Drift</span>
+            <span class="epistemic-badge epistemic-proxy" data-epistemic="HEURISTIC_PROXY">[HEURISTIC PROXY]</span>
+          </div>
+          <span class="stat-pill-val" style="color: var(--cyan)" id="headDrift">— $/hr</span>
+        </div>
+        <div class="stat-pill" data-model-spec="GARCH_CONDITIONAL_VOL" style="cursor: pointer;" title="Click to inspect Model Spec: GARCH(1,1) Conditional Volatility">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="stat-pill-label" data-i18n="garchTurbulence">GARCH(1,1) Vol</span>
+            <span class="epistemic-badge epistemic-filtered" data-epistemic="FILTERED_ESTIMATE">[FILTERED ESTIMATE]</span>
+          </div>
+          <span class="stat-pill-val" style="color: var(--amber)" id="headVol">—%</span>
         </div>
       </div>
     </div>
@@ -6961,13 +7228,18 @@ try {
 let activeNewsFilter = 'all';
 let selectedNewsId = null;
 
-// Layer Visibility Toggles
+// Layer Visibility Toggles (Bookmap / DeepCharts clean defaults; legacy streamlines/isobars/spaghetti opt-in)
 const layers = {
-  particles: flowQualityMode !== 'off',
-  isobars: flowQualityMode !== 'off',
+  gamma: true,
+  heatmap: true,
+  tradeBubbles: true,
+  orb: true,
   ensemble: true,
-  experimentalDrift: true,
   candles: true,
+  particles: false,
+  isobars: false,
+  experimentalDrift: false,
+  parallelCandidate: false,
 };
 
 // Chart Settings State
@@ -7070,6 +7342,7 @@ let cachedFlowFieldState = null;
 function markStaticChartDirty() {
   staticChartDirty = true;
 }
+window.markStaticChartDirty = markStaticChartDirty;
 
 function setFlowQualityMode(mode, persistUserChoice = true) {
   if (mode !== 'full' && mode !== 'lite' && mode !== 'off') return;
@@ -7133,6 +7406,7 @@ resizeCanvas();
 
 // Timeframe State & Step Mapping
 let currentTimeframe = '15m';
+window.currentTimeframe = currentTimeframe;
 const TIMEFRAME_STEPS = {
   '1m': 60,
   '5m': 300,
@@ -7531,12 +7805,16 @@ function switchActiveAsset(newAsset) {
   if (window.GDFHierarchicalPanel && typeof window.GDFHierarchicalPanel.refresh === 'function') {
     window.GDFHierarchicalPanel.refresh(false);
   }
+  if (window.GDFBookmap && typeof window.GDFBookmap.refresh === 'function') {
+    window.GDFBookmap.refresh(false);
+  }
 }
 
 // Unified Timeframe Switching Controller (Instant UI + 2D/3D Sync + Non-blocking Live Fetch)
 function changeTimeframe(newTf) {
   if (!newTf || !TIMEFRAME_STEPS[newTf]) return;
   currentTimeframe = newTf;
+  window.currentTimeframe = newTf;
 
   // Sync Tier 1 Primary Ribbon active timeframe badge
   const t1TfBadge = document.getElementById('tier1ActiveTimeframeBadge');
@@ -7580,6 +7858,9 @@ function changeTimeframe(newTf) {
   fetchQuantData(currentTimeframe, true);
   if (window.GDFHierarchicalPanel && typeof window.GDFHierarchicalPanel.refresh === 'function') {
     window.GDFHierarchicalPanel.refresh(false);
+  }
+  if (window.GDFBookmap && typeof window.GDFBookmap.refresh === 'function') {
+    window.GDFBookmap.refresh(false);
   }
 }
 
@@ -11827,11 +12108,17 @@ function computeStaticChartStateKey(w, h) {
     sliderVal,
     threeWorldState.replayBarOffset,
     flowQualityMode,
+    layers.gamma !== false ? 1 : 0,
+    layers.heatmap !== false ? 1 : 0,
+    layers.tradeBubbles !== false ? 1 : 0,
+    layers.orb !== false ? 1 : 0,
+    layers.particles ? 1 : 0,
     layers.isobars ? 1 : 0,
     layers.ensemble ? 1 : 0,
     layers.experimentalDrift !== false ? 1 : 0,
     layers.parallelCandidate !== false ? 1 : 0,
     layers.candles ? 1 : 0,
+    window.__gdfBookmapFeed ? `${window.__gdfBookmapFeed.asset}_${window.__gdfBookmapFeed.bookmapMicrostructure?.fetchedAtIso || ''}_${window.__gdfBookmapFeed.bookmapMicrostructure?.heatmapSlices?.length || 0}` : 'nobookmap',
     chartSettings.chartStyle,
     chartSettings.showGrid ? 1 : 0,
     chartSettings.showSessions ? 1 : 0,
@@ -11875,6 +12162,16 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
       }
       if (Array.isArray(candEnsemble.upper75)) allPrices = allPrices.concat(candEnsemble.upper75.map(p => p.value));
       if (Array.isArray(candEnsemble.lower25)) allPrices = allPrices.concat(candEnsemble.lower25.map(p => p.value));
+    }
+    // Softly include nearby Gamma structural levels (within ±6% of spot) so walls stay legible without squishing candles
+    const bmGamma = window.__gdfBookmapFeed && window.__gdfBookmapFeed.gammaChartOverlay;
+    const refAnchorP = candles[candles.length - 1]?.close || forecastData.currentPrice || 0;
+    if (layers.gamma !== false && bmGamma && bmGamma.available && refAnchorP > 0) {
+      for (const gp of [bmGamma.zeroGammaFlip, bmGamma.callWall, bmGamma.putWall, bmGamma.maxPain]) {
+        if (typeof gp === 'number' && Number.isFinite(gp) && Math.abs(gp - refAnchorP) / refAnchorP <= 0.06) {
+          allPrices.push(gp);
+        }
+      }
     }
     const rawMin = Math.min(...allPrices);
     const rawMax = Math.max(...allPrices);
@@ -11932,6 +12229,18 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         ctx.lineTo(x, mainHeight);
         ctx.stroke();
       }
+    }
+
+    // 4.5 BOOKMAP LAYER 1 (BACKGROUND — CALM): Multi-DTE Gamma Profile, Zero Gamma, Call/Put Walls, Max Pain
+    if (layers.gamma !== false && window.GDFBookmap && typeof window.GDFBookmap.renderGammaBackgroundLayer === 'function') {
+      window.GDFBookmap.renderGammaBackgroundLayer(ctx, {
+        minP,
+        maxP,
+        candleAreaWidth,
+        mainWidth,
+        mainHeight,
+        priceToY,
+      });
     }
 
     // 5. Draw Market Sessions (London, NY, Tokyo)
@@ -12148,7 +12457,19 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
       };
     }
 
-    // 8. Draw Candlesticks (Green ↔ Red Continuous Spectrum + Luminosity Volume) & Pulse Flash
+    // 7.5 BOOKMAP LAYER 2 (MIDDLE — CORE VISUAL): L2 Liquidity Heatmap (Time x Price) + Live DOM Resting Walls
+    if (layers.heatmap !== false && window.GDFBookmap && typeof window.GDFBookmap.renderBookmapHeatmapLayer === 'function') {
+      window.GDFBookmap.renderBookmapHeatmapLayer(ctx, {
+        minP,
+        maxP,
+        candleAreaWidth,
+        mainWidth,
+        mainHeight,
+        priceToY,
+      });
+    }
+
+    // 8. Draw Candlesticks (Green ↔ Red Continuous Spectrum + Luminosity Volume) & Optional Pulse Flash
     if (layers.candles) {
       if (chartSettings.chartStyle === 'line' || chartSettings.chartStyle === 'area') {
         ctx.beginPath();
@@ -12260,8 +12581,8 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         }
         ctx.shadowBlur = 0;
 
-        // Draw Pulse Flash (Momentum Ignition Event Marker from Pulse-Echo Sonar or Impulse Bar)
-        if (pulseCandleIdx >= 0 && candles[pulseCandleIdx]) {
+        // Draw Pulse Flash only when legacy Streamlines overlay is explicitly enabled (keeps Bookmap view clean)
+        if (layers.particles && pulseCandleIdx >= 0 && candles[pulseCandleIdx]) {
           const pc = candles[pulseCandleIdx];
           const px = pulseCandleIdx * candleStep + candleStep * 0.5;
           const py = Math.min(mainHeight - 24, priceToY(pc.low, minP, maxP, mainHeight) + 18);
@@ -12317,6 +12638,21 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
           ctx.restore();
         }
       }
+    }
+
+    // 8.5 BOOKMAP LAYER 3 (FOREGROUND — DOMINANT): Aggressive Trade Bubbles + Live OFI Indicator
+    if (window.GDFBookmap && typeof window.GDFBookmap.renderForegroundTradeBubblesAndOfi === 'function') {
+      window.GDFBookmap.renderForegroundTradeBubblesAndOfi(ctx, {
+        minP,
+        maxP,
+        candleAreaWidth,
+        mainWidth,
+        mainHeight,
+        candles,
+        candleStep,
+        priceToY,
+        showTradeBubbles: layers.tradeBubbles !== false,
+      });
     }
 
     const closes = candles.map(c => c.close);
@@ -12763,7 +13099,7 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
 
     // 10.5 Asset-Specific Opening Range Breakout (ORB) Horizontal Lines (Current Trading Day ONLY — Backend Contract)
     const activeOrb = (forecastData && forecastData.orbSnapshot) || window.__gdfActiveOrbSnapshot || null;
-    if (activeOrb && activeOrb.currentDayOnly && activeOrb.visualLines && (activeOrb.status === 'FORMING' || activeOrb.status === 'FIXED')) {
+    if (layers.orb !== false && activeOrb && activeOrb.currentDayOnly && activeOrb.visualLines && (activeOrb.status === 'FORMING' || activeOrb.status === 'FIXED')) {
       const orbSpecs = [
         activeOrb.visualLines.upper,
         activeOrb.visualLines.lower,
@@ -13200,6 +13536,10 @@ function setupToggle(btnId, layerKey) {
     markStaticChartDirty();
   });
 }
+setupToggle('btnGammaLayer', 'gamma');
+setupToggle('btnHeatmapLayer', 'heatmap');
+setupToggle('btnTradeBubbles', 'tradeBubbles');
+setupToggle('btnOrbLayer', 'orb');
 setupToggle('btnParticles', 'particles');
 setupToggle('btnIsobars', 'isobars');
 setupToggle('btnEnsemble', 'ensemble');
@@ -16595,24 +16935,24 @@ setup3dLayerBtn('btn3dCandles', 'candles', () => threeWorldState.candlesGroup);
 setup3dLayerBtn('btn3dPlume', 'plume', () => threeWorldState.plumeGroup);
 setup3dLayerBtn('btn3dFlow', 'flow', () => threeWorldState.flowInstancedMesh);
 
-// Experimental Drift Layer Toggle & Parallel Universe Layer Toggle
+// Experimental Drift Layer Toggle & Parallel Universe Layer Toggle (Opt-in to keep Bookmap chart clean)
 const btnExperimentalDrift = document.getElementById('btnExperimentalDrift');
 if (btnExperimentalDrift) {
-  layers.experimentalDrift = true;
+  btnExperimentalDrift.classList.toggle('active', !!layers.experimentalDrift);
   btnExperimentalDrift.addEventListener('click', () => {
     layers.experimentalDrift = !layers.experimentalDrift;
     btnExperimentalDrift.classList.toggle('active', layers.experimentalDrift);
-    lastStaticChartCacheKey = '';
+    markStaticChartDirty();
   });
 }
 
 const btnParallelCandidate = document.getElementById('btnParallelCandidate');
 if (btnParallelCandidate) {
-  layers.parallelCandidate = true;
+  btnParallelCandidate.classList.toggle('active', !!layers.parallelCandidate);
   btnParallelCandidate.addEventListener('click', () => {
     layers.parallelCandidate = !layers.parallelCandidate;
     btnParallelCandidate.classList.toggle('active', layers.parallelCandidate);
-    lastStaticChartCacheKey = '';
+    markStaticChartDirty();
     if (forecastData && threeWorldState && threeWorldState.isActive) {
       updateThreeWorldData(forecastData);
     }
@@ -21300,6 +21640,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="/js/gdfDesktopBridge.js"></script>
 <script src="/js/externalVisualCaptureController.js"></script>
 <script src="/js/hierarchicalMultiAssetPanel.js"></script>
+<script src="/js/gdfBookmapChartEngine.js"></script>
 <script src="/js/freeDataControlPanel.js"></script>
 <script src="/js/gdfWorkstation.js"></script>
 

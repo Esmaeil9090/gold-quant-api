@@ -136,7 +136,7 @@ export async function fetchFreeCryptoGoldL2Proxy(): Promise<{
       bids?: [string, string][];
       asks?: [string, string][];
     }>({
-      providerId: 'BINANCE_PUBLIC_MARKET_DATA',
+      providerId: 'BINANCE_PUBLIC_VISION',
       url,
       timeoutMs: 6500,
       cacheTtlMs: 4000,
@@ -159,12 +159,12 @@ export async function fetchFreeCryptoGoldL2Proxy(): Promise<{
       };
       const ring = pushL2Ring('GOLD_BINANCE_PAXG', snap);
       snapshots.push(...ring);
-      const def = getFreeProviderDefinition('BINANCE_PUBLIC_MARKET_DATA');
+      const def = getFreeProviderDefinition('BINANCE_PUBLIC_VISION');
       rawObservations.push({
         layer: '1_RAW_OBSERVATION',
         observationId: `obs-binance-paxg-l2-${snap.timestampMs}`,
         asset: 'GOLD',
-        providerId: 'BINANCE_PUBLIC_MARKET_DATA',
+        providerId: 'BINANCE_PUBLIC_VISION',
         providerName: def?.providerName || 'Binance Public Market Data',
         endpoint: url,
         symbol: 'PAXGUSDT',
@@ -297,7 +297,7 @@ async function fetchSwissquoteGoldBbo(): Promise<{
   const url = 'https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD';
   try {
     const data = await fetchAuthorizedJson<any[]>({
-      providerId: 'SWISSQUOTE_PUBLIC_FOREX_BBO',
+      providerId: 'SWISSQUOTE_PUBLIC_FX_METALS',
       url,
       timeoutMs: 5500,
       cacheTtlMs: 4000,
@@ -310,7 +310,7 @@ async function fetchSwissquoteGoldBbo(): Promise<{
       const ask = Number(standard?.ask);
       if (Number.isFinite(bid) && Number.isFinite(ask) && bid > 500 && ask > bid) {
         const tsIso = entry?.ts ? new Date(Number(entry.ts)).toISOString() : new Date().toISOString();
-        const def = getFreeProviderDefinition('SWISSQUOTE_PUBLIC_FOREX_BBO');
+        const def = getFreeProviderDefinition('SWISSQUOTE_PUBLIC_FX_METALS');
         return {
           bid,
           ask,
@@ -319,7 +319,7 @@ async function fetchSwissquoteGoldBbo(): Promise<{
             layer: '1_RAW_OBSERVATION',
             observationId: `obs-swissquote-xauusd-${Date.now()}`,
             asset: 'GOLD',
-            providerId: 'SWISSQUOTE_PUBLIC_FOREX_BBO',
+            providerId: 'SWISSQUOTE_PUBLIC_FX_METALS',
             providerName: def?.providerName || 'Swissquote Public Forex BBO',
             endpoint: url,
             symbol: 'XAU/USD',

@@ -1,4 +1,4 @@
-const SW_RELEASE_VERSION = '2026.12.25-v89.0-GlrcLiquidityWorkstationAndFreeDataCore';
+const SW_RELEASE_VERSION = '2026.12.26-v90.0-BookmapMicroMacroTuning';
 let ACTIVE_CACHE_NAME = `gdf-quant-${SW_RELEASE_VERSION}`;
 
 const REQUIRED_STATIC_ASSETS = [
@@ -13,6 +13,7 @@ const OPTIONAL_STATIC_ASSETS = [
   '/js/gdfWorkstation.js',
   '/js/externalVisualCaptureController.js',
   '/js/hierarchicalMultiAssetPanel.js',
+  '/js/gdfBookmapChartEngine.js',
 ];
 
 async function isCacheVerifiedComplete(cacheName) {

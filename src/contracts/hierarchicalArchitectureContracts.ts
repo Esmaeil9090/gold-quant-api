@@ -217,7 +217,10 @@ export interface RawMicrostructureLayerSnapshot {
   atr: number;
   rawMicroDriftScore: number; // normalized -1..+1
   rawOfiImbalance: number; // -1..+1 (OHLCV-proxy derived when native L2 absent)
-  rawOfiProvenance: 'OHLCV_PROXY_ESTIMATE' | 'NATIVE_ORDERBOOK_OBSERVATION';
+  rawOfiProvenance:
+    | 'OHLCV_PROXY_ESTIMATE'
+    | 'PAXG_L2_PROXY_SPOT_CONVERTED'
+    | 'NATIVE_ORDERBOOK_OBSERVATION';
   rawAbsorptionScore: number; // 0..1
   rawLiquidityScore: number; // 0..1
   rawVolatilityRegime: string;
@@ -353,6 +356,9 @@ export interface HierarchicalMultiScaleSnapshot {
   layer5ApprovedVisual: ApprovedExternalVisualLayerSnapshot;
   layer6Orb: AssetOpeningRangeBreakoutSnapshot;
   layer7HierarchicalOutput: HierarchicalConditionedOutput;
+  gammaChartOverlay?: ChartGammaStructureOverlay;
+  bookmapMicrostructure?: BookmapMicrostructurePayload;
+  unifiedSynthesis?: UnifiedDecisionSynthesis;
   failureDiagnostics: HierarchicalFailureDiagnostic[];
 }
 
@@ -405,3 +411,201 @@ export interface Us100WaterfallResult {
   freshnessAgeSec: number;
   haltReasonEn?: string;
 }
+
+// ============================================================================
+// BOOKMAP / DEEPCHARTS MICROSTRUCTURE, PAXG->SPOT CONVERSION & UNIFIED SYNTHESIS
+// ============================================================================
+
+export type MicrostructureL2Provenance =
+  | 'REAL_CRYPTO_L2_PAXG_PROXY_SPOT_CONVERTED'
+  | 'REAL_CRYPTO_L2_NATIVE'
+  | 'OHLCV_PROXY_NO_FREE_EXCHANGE_L2'
+  | 'UNAVAILABLE';
+
+export interface SpotBasisConversionTelemetry {
+  isConverted: boolean;
+  rawProxySymbol: string;
+  rawProxyProvider: string;
+  rawProxyPrice: number | null;
+  spotReferenceSymbol: string;
+  spotReferenceProvider: string;
+  spotReferencePrice: number | null;
+  basisUsd: number; // spotReferencePrice - rawProxyPrice (0 when native spot or spot unavailable)
+  basisBps: number;
+  conversionMode: 'SPOT_REFERENCED_ADDITIVE' | 'NATIVE_SPOT' | 'RAW_PROXY_FALLBACK';
+  formulaLabel: string;
+  proxyDisclosure: string;
+  updatedAtIso: string;
+}
+
+export interface BookmapHeatmapLevel {
+  price: number; // Always in chart spot-referenced price scale
+  rawPrice: number;
+  side: 'BID' | 'ASK';
+  size: number;
+  notionalUsd: number;
+  intensity: number; // Normalized [0, 1] for Bookmap color scale
+  deltaStatus: 'NEW' | 'ADDED' | 'STABLE' | 'PULLED';
+}
+
+export interface BookmapHeatmapSlice {
+  timestampSec: number;
+  midSpotPrice: number;
+  levels: BookmapHeatmapLevel[];
+}
+
+export interface BookmapAggressiveTradeBubble {
+  id: string;
+  timeSec: number;
+  spotPrice: number; // Always in chart spot-referenced price scale
+  rawPrice: number;
+  size: number;
+  notionalUsd: number;
+  side: 'BUY' | 'SELL';
+  relativeSizeRatio: number; // Multiple of median trade notional
+  isLargeDominant: boolean; // True for top aggressive prints that dominate foreground visual
+  tradeCountMerged: number;
+}
+
+export interface BookmapDomWall {
+  price: number; // Chart spot-referenced price scale
+  rawPrice: number;
+  side: 'BID' | 'ASK';
+  size: number;
+  notionalUsd: number;
+  intensity: number; // [0, 1]
+  persistenceSlices: number;
+  status: 'ACTIVE' | 'GROWING' | 'THINNING';
+}
+
+export interface BookmapOrderFlowImbalance {
+  ofiScore: number; // [-1 (heavy sell), +1 (heavy buy)]
+  bidAskDepthImbalance: number; // [-1, +1] from L2 resting top depth
+  aggressiveDeltaRatio: number; // [-1, +1] from aggressive trade tape
+  aggressiveBuyNotionalUsd: number;
+  aggressiveSellNotionalUsd: number;
+  largeBuyCount: number;
+  largeSellCount: number;
+  stateLabel:
+    | 'STRONG_BUY_PRESSURE'
+    | 'MODERATE_BUY_PRESSURE'
+    | 'BALANCED_TWO_SIDED'
+    | 'MODERATE_SELL_PRESSURE'
+    | 'STRONG_SELL_PRESSURE'
+    | 'OHLCV_PROXY_ESTIMATE'
+    | 'UNAVAILABLE';
+  provenanceNote: string;
+}
+
+export interface BookmapMicrostructurePayload {
+  asset: GdfSupportedAsset;
+  fetchedAtIso: string;
+  provenance: MicrostructureL2Provenance;
+  l2SourceProvider: string;
+  l2Symbol: string;
+  hasRealL2Book: boolean;
+  hasRealTradeTape: boolean;
+  basisConversion: SpotBasisConversionTelemetry;
+  heatmapSlices: BookmapHeatmapSlice[];
+  liveDomLevels: BookmapHeatmapLevel[];
+  detectedWalls: BookmapDomWall[];
+  tradeBubbles: BookmapAggressiveTradeBubble[];
+  orderFlowImbalance: BookmapOrderFlowImbalance;
+  proxyDisclosure: string;
+}
+
+export interface ChartGammaStrikeBar {
+  price: number; // Mapped to chart spot-referenced price scale
+  rawStrike: number;
+  netGexUsd: number;
+  grossGexUsd: number;
+  normalizedStrength: number; // [0, 1]
+  polarity: 'POSITIVE' | 'NEGATIVE';
+}
+
+export interface ChartGammaStructureOverlay {
+  available: boolean;
+  sourceIdentity: string;
+  providerName: string;
+  delayDisclosure: string;
+  scaleFactorToChart: number;
+  zeroGammaFlip: number | null;
+  callWall: number | null;
+  putWall: number | null;
+  maxPain: number | null;
+  keyMultiDteLevels: {
+    bucketKey: MultiDteBucketKey;
+    label: string;
+    zeroGammaFlip: number | null;
+    callWall: number | null;
+    putWall: number | null;
+  }[];
+  strikeProfile: ChartGammaStrikeBar[];
+}
+
+export type AgreementDetectorId =
+  | 'MULTI_DTE_MACRO'
+  | 'L2_ORDER_FLOW'
+  | 'LATENT_STATE_RESIDUAL'
+  | 'ORB_STRUCTURE'
+  | 'EXTERNAL_VISUAL';
+
+export interface AgreementDetectorItem {
+  detectorId: AgreementDetectorId;
+  label: string;
+  role: 'MACRO_REGIME' | 'MICRO_PRIMARY' | 'SUPPORTING_DETECTOR' | 'SECONDARY_VISUAL';
+  directionScore: number; // [-1, +1]
+  agreementState: 'AGREE' | 'DISAGREE' | 'NEUTRAL' | 'UNAVAILABLE';
+  weight: number;
+  provenanceTag: string;
+  reasonEn: string;
+}
+
+export interface UnifiedDecisionSynthesis {
+  schemaVersion: 'GDF-UNIFIED-TWO-REGIME-1.0';
+  computedAtIso: string;
+  asset: GdfSupportedAsset;
+  timeframe: string;
+  horizonLabel: string;
+  spotReferencePrice: number | null;
+  priceUnitLabel: string;
+  projectionRange: {
+    coreLow: number | null;
+    coreHigh: number | null;
+    outerLow: number | null;
+    outerHigh: number | null;
+    median: number | null;
+    horizonDescriptionEn: string;
+  };
+  macroRegime: {
+    biasLabel: 'BULLISH_TAILWIND' | 'NEUTRAL_BALANCED' | 'BEARISH_HEADWIND' | 'UNAVAILABLE';
+    gammaRegime: MacroGammaStabilizationRegime;
+    biasScore: number;
+    dominantDteBucket: MultiDteBucketKey | null;
+    summaryEn: string;
+    keyDrivers: string[];
+  };
+  microRegime: {
+    stateLabel: string;
+    ofiScore: number;
+    l2SourceLabel: string;
+    liquiditySummaryEn: string;
+    wallSummaryEn: string;
+    tapeSummaryEn: string;
+  };
+  integrationRule: {
+    status:
+      | 'ALIGNED_HIGH_CONVICTION'
+      | 'MIXED_CAUTION'
+      | 'CONFLICT_REDUCED_CONFIDENCE'
+      | 'MACRO_UNAVAILABLE';
+    confidenceScorePct: number; // 0..100
+    agreementScorePct: number; // 0..100
+    macroConditioningSummaryEn: string;
+    conflictWarningEn: string | null;
+  };
+  detectors: AgreementDetectorItem[];
+  reasonsEn: string[];
+  honestyDisclosures: string[];
+}
+

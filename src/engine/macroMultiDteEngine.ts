@@ -25,6 +25,8 @@
 import type { OptionsContractQuote } from '../contracts/quantContracts.js';
 import type { GdfSupportedAsset } from '../contracts/vofiContracts.js';
 import type {
+  ChartGammaStrikeBar,
+  ChartGammaStructureOverlay,
   HierarchicalFailureDiagnostic,
   LocalGreekComputationMetadata,
   MacroGammaStabilizationRegime,
@@ -134,6 +136,7 @@ function estimateBucketZeroGammaFlip(
 export interface MacroMultiDteEvaluationResult {
   layer2LocalGreeks: LocalGreekComputationMetadata;
   layer3MacroMultiDte: MultiDteMacroLayerSnapshot;
+  gammaChartOverlay: ChartGammaStructureOverlay;
   diagnostics: HierarchicalFailureDiagnostic[];
 }
 
@@ -206,6 +209,11 @@ export function buildMultiDteMacroLayersFromChain(params: {
   let totalNetCharm = 0;
   let totalNetVanna = 0;
   const globalStrikeNetGex = new Map<number, number>();
+  const globalStrikeGrossGex = new Map<number, number>();
+  const globalStrikeCallGex = new Map<number, number>();
+  const globalStrikePutGex = new Map<number, number>();
+  const globalStrikeOi = new Map<number, { callOi: number; putOi: number }>();
+  const keyMultiDteLevels: ChartGammaStructureOverlay['keyMultiDteLevels'] = [];
   const buckets: MultiDteBucketMetrics[] = [];
 
   for (const spec of MANDATORY_FIVE_DTE_BUCKETS) {
@@ -258,6 +266,8 @@ export function buildMultiDteMacroLayersFromChain(params: {
     const strikes = new Set<number>();
     const expDates = new Set<string>();
     const strikeNetGex = new Map<number, number>();
+    const bucketStrikeCallGex = new Map<number, number>();
+    const bucketStrikePutGex = new Map<number, number>();
 
     for (const c of list) {
       strikes.add(c.strike);
@@ -315,6 +325,18 @@ export function buildMultiDteMacroLayersFromChain(params: {
 
       strikeNetGex.set(c.strike, (strikeNetGex.get(c.strike) || 0) + signedGex);
       globalStrikeNetGex.set(c.strike, (globalStrikeNetGex.get(c.strike) || 0) + signedGex);
+      globalStrikeGrossGex.set(c.strike, (globalStrikeGrossGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
+      if (c.optionType === 'CALL') {
+        bucketStrikeCallGex.set(c.strike, (bucketStrikeCallGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
+        globalStrikeCallGex.set(c.strike, (globalStrikeCallGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
+      } else {
+        bucketStrikePutGex.set(c.strike, (bucketStrikePutGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
+        globalStrikePutGex.set(c.strike, (globalStrikePutGex.get(c.strike) || 0) + g.unsignedGexPer1PctMoveUsd);
+      }
+      const oiRow = globalStrikeOi.get(c.strike) || { callOi: 0, putOi: 0 };
+      if (c.optionType === 'CALL') oiRow.callOi += c.openInterest;
+      else oiRow.putOi += c.openInterest;
+      globalStrikeOi.set(c.strike, oiRow);
     }
 
     totalNetGex += netGex;
@@ -333,6 +355,31 @@ export function buildMultiDteMacroLayersFromChain(params: {
         message: `${params.asset} bucket ${spec.key}: only ${strikes.size} unique strikes (${validIvCount} valid IV contracts).`,
       });
     }
+
+    // Extract per-bucket Call Wall and Put Wall mapped to chart scale
+    let bCallWall: number | null = null;
+    let bMaxCallGex = 0;
+    for (const [k, v] of bucketStrikeCallGex.entries()) {
+      if (k >= spotRef * 0.94 && v > bMaxCallGex) {
+        bMaxCallGex = v;
+        bCallWall = Number((k * scaleToChart).toFixed(2));
+      }
+    }
+    let bPutWall: number | null = null;
+    let bMaxPutGex = 0;
+    for (const [k, v] of bucketStrikePutGex.entries()) {
+      if (k <= spotRef * 1.06 && v > bMaxPutGex) {
+        bMaxPutGex = v;
+        bPutWall = Number((k * scaleToChart).toFixed(2));
+      }
+    }
+    keyMultiDteLevels.push({
+      bucketKey: spec.key,
+      label: spec.label,
+      zeroGammaFlip: zFlip.flipPrice !== null ? Number((zFlip.flipPrice * scaleToChart).toFixed(2)) : null,
+      callWall: bCallWall,
+      putWall: bPutWall,
+    });
 
     buckets.push({
       bucketKey: spec.key,
@@ -551,6 +598,83 @@ export function buildMultiDteMacroLayersFromChain(params: {
       : `${params.asset} Macro Positioning M_t operating in degraded mode (options strike chain unavailable; macro yields ${hasMacroYields ? 'live' : 'unavailable'}). Zero synthetic options fabricated.`,
   };
 
+  // Compute Chart Gamma Structure Overlay (Call Wall, Put Wall, Max Pain, Zero Gamma, Strike Profile)
+  let callWallChart: number | null = null;
+  let maxCallWallGex = 0;
+  let putWallChart: number | null = null;
+  let maxPutWallGex = 0;
+  let maxPainChart: number | null = null;
+  const strikeProfile: ChartGammaStrikeBar[] = [];
+
+  if (hasOptionsGreeks && spotRef) {
+    for (const [k, g] of globalStrikeCallGex.entries()) {
+      if (k >= spotRef * 0.96 && k <= spotRef * 1.22 && g > maxCallWallGex) {
+        maxCallWallGex = g;
+        callWallChart = Number((k * scaleToChart).toFixed(2));
+      }
+    }
+    for (const [k, g] of globalStrikePutGex.entries()) {
+      if (k <= spotRef * 1.04 && k >= spotRef * 0.78 && g > maxPutWallGex) {
+        maxPutWallGex = g;
+        putWallChart = Number((k * scaleToChart).toFixed(2));
+      }
+    }
+
+    // Exact argmin Max Pain across strikes with OI within ±20% of spot
+    const oiStrikes = Array.from(globalStrikeOi.entries())
+      .filter(([k, r]) => k >= spotRef * 0.8 && k <= spotRef * 1.2 && r.callOi + r.putOi > 0)
+      .sort((a, b) => a[0] - b[0]);
+    if (oiStrikes.length >= 4) {
+      let bestK = oiStrikes[0][0];
+      let minPayout = Infinity;
+      for (const [candK] of oiStrikes) {
+        let payout = 0;
+        for (const [k, r] of oiStrikes) {
+          if (candK > k) payout += (candK - k) * r.callOi;
+          if (candK < k) payout += (k - candK) * r.putOi;
+        }
+        if (payout < minPayout) {
+          minPayout = payout;
+          bestK = candK;
+        }
+      }
+      maxPainChart = Number((bestK * scaleToChart).toFixed(2));
+    }
+
+    // Build strike gamma profile histogram around spot (±15%) for calm background rendering
+    const nearbyStrikes = Array.from(globalStrikeNetGex.entries())
+      .filter(([k]) => k >= spotRef * 0.85 && k <= spotRef * 1.15)
+      .sort((a, b) => a[0] - b[0]);
+    const maxAbsNet = Math.max(1, ...nearbyStrikes.map(([, net]) => Math.abs(net)));
+    const stepStride = Math.max(1, Math.ceil(nearbyStrikes.length / 42));
+    for (let i = 0; i < nearbyStrikes.length; i += stepStride) {
+      const [k, net] = nearbyStrikes[i];
+      const gross = globalStrikeGrossGex.get(k) || Math.abs(net);
+      strikeProfile.push({
+        price: Number((k * scaleToChart).toFixed(2)),
+        rawStrike: k,
+        netGexUsd: Math.round(net),
+        grossGexUsd: Math.round(gross),
+        normalizedStrength: Number(clamp(Math.abs(net) / maxAbsNet, 0.05, 1.0).toFixed(3)),
+        polarity: net >= 0 ? 'POSITIVE' : 'NEGATIVE',
+      });
+    }
+  }
+
+  const gammaChartOverlay: ChartGammaStructureOverlay = {
+    available: hasOptionsGreeks,
+    sourceIdentity: params.optionsInstrumentIdentity,
+    providerName: params.optionsProviderName,
+    delayDisclosure: params.optionsDelayDisclosure,
+    scaleFactorToChart: Number(scaleToChart.toFixed(4)),
+    zeroGammaFlip: aggregateZeroGammaFlipChartMapped,
+    callWall: callWallChart,
+    putWall: putWallChart,
+    maxPain: maxPainChart,
+    keyMultiDteLevels,
+    strikeProfile,
+  };
+
   return {
     layer2LocalGreeks,
     layer3MacroMultiDte: {
@@ -561,6 +685,7 @@ export function buildMultiDteMacroLayersFromChain(params: {
       macroStateMt,
       provenanceClassification: 'LOCAL_MODEL_AGGREGATION_PLUS_FREE_MACRO',
     },
+    gammaChartOverlay,
     diagnostics,
   };
 }

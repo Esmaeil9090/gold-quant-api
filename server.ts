@@ -93,6 +93,12 @@ const {
   evaluateHierarchicalMultiScaleSnapshot,
   evaluateMultiAssetComparisonSnapshot,
 } = await import('./src/engine/hierarchicalMultiScaleEngine.js');
+const {
+  applySpotBasisToCandles,
+  computePaxgToXauUsdSpotBasis,
+  fetchBookmapMicrostructurePayload,
+  startPoliteBookmapHeatmapSampler,
+} = await import('./src/services/bookmapMicrostructureService.js');
 const { normalizeSupportedChartAsset } = await import('./src/services/vofi/visualObservationPipeline.js');
 const {
   buildDiagnosisReport,
@@ -685,7 +691,13 @@ async function handleForecastRequest(req: Request, res: Response) {
     asset: req.path === '/api/btc-forecast' ? 'BTC' : assetQuery,
     symbol: assetQuery,
   });
-  const cacheKey = activeAsset === 'BTC' ? `BTC:${interval}` : interval;
+  const rawPaxgRequested = req.query.rawPaxg === '1' || req.query.rawPaxg === 'true';
+  const cacheKey =
+    activeAsset === 'BTC'
+      ? `BTC:${interval}`
+      : rawPaxgRequested
+        ? `RAW_PAXG:${interval}`
+        : interval;
   const activeObserver = activeAsset === 'BTC' ? btcObserver : observer;
 
   const cached = forecastCache.get(cacheKey);
@@ -925,6 +937,54 @@ async function handleForecastRequest(req: Request, res: Response) {
       }
     }
 
+    // Continuous transparent PAXG -> XAUUSD Spot Conversion for Gold default chart view
+    const rawPaxgMode = req.query.rawPaxg === '1' || req.query.rawPaxg === 'true';
+    const isPaxgGoldFeed =
+      activeAsset === 'GOLD' &&
+      !fixtureReplay &&
+      !simulateFailure &&
+      !rawPaxgMode &&
+      (waterfall.instrumentIdentity === 'PAXG_SPOT_TOKEN' || String(waterfall.activeSymbol || '').toUpperCase().includes('PAXG'));
+
+    const spotBasisConversion = isPaxgGoldFeed
+      ? await computePaxgToXauUsdSpotBasis(quantOut.currentPrice, false)
+      : null;
+    const spotShiftUsd =
+      spotBasisConversion && spotBasisConversion.isConverted ? spotBasisConversion.basisUsd : 0;
+
+    const shiftTrack = (track: any[] | undefined) =>
+      Array.isArray(track) && spotShiftUsd !== 0
+        ? track.map((pt) => ({ ...pt, value: Number((pt.value + spotShiftUsd).toFixed(2)) }))
+        : track;
+
+    const displayCandles = spotShiftUsd !== 0 ? applySpotBasisToCandles(candles, spotShiftUsd) : candles;
+    const displayCurrentPrice = Number((quantOut.currentPrice + spotShiftUsd).toFixed(2));
+    const baseEquilibrium =
+      activeAsset === 'BTC' && bdfBEngine
+        ? bdfBEngine.equilibriumAnchorUsd
+        : activeAsset === 'GOLD' &&
+          parallelUniverse.liveArchitecture.promotionMode !== 'INITIAL_BASELINE' &&
+          parallelUniverse.liveArchitecture.compositeEquilibriumAnchor > 0
+        ? parallelUniverse.liveArchitecture.compositeEquilibriumAnchor
+        : quantOut.equilibriumPrice;
+    const displayEquilibriumPrice = Number((baseEquilibrium + spotShiftUsd).toFixed(2));
+    const displayEnsemble =
+      activeLiveEnsemble && spotShiftUsd !== 0
+        ? {
+            ...activeLiveEnsemble,
+            medianTrack: shiftTrack(activeLiveEnsemble.medianTrack),
+            upper75: shiftTrack(activeLiveEnsemble.upper75),
+            lower25: shiftTrack(activeLiveEnsemble.lower25),
+            upper95: shiftTrack(activeLiveEnsemble.upper95),
+            lower05: shiftTrack(activeLiveEnsemble.lower05),
+            experimentalDriftTrack: shiftTrack(activeLiveEnsemble.experimentalDriftTrack),
+          }
+        : activeLiveEnsemble;
+    const displayIsobars =
+      Array.isArray(quantOut.isobars) && spotShiftUsd !== 0
+        ? quantOut.isobars.map((iso: any) => ({ ...iso, price: Number((iso.price + spotShiftUsd).toFixed(2)) }))
+        : quantOut.isobars;
+
     const payload = {
       status: 'SUCCESS',
       snapshotId: waterfall.snapshotId,
@@ -934,6 +994,14 @@ async function handleForecastRequest(req: Request, res: Response) {
       isSynthetic: false,
       isFixtureReplay: Boolean(waterfall.isFixtureReplay || waterfall.systemState === 'FIXTURE_REPLAY'),
       instrumentIdentity: waterfall.instrumentIdentity || (activeAsset === 'BTC' ? 'BTC_SPOT_USD' : 'PAXG_SPOT_TOKEN'),
+      priceReferenceMode:
+        spotShiftUsd !== 0
+          ? 'XAUUSD_SPOT_REFERENCED_VIA_PAXG'
+          : activeAsset === 'BTC'
+            ? 'BTC_SPOT_NATIVE'
+            : 'RAW_PRIMARY_FEED',
+      rawPaxgPrice: isPaxgGoldFeed ? quantOut.currentPrice : null,
+      spotBasisConversion,
       asset: activeAsset,
       activeAsset,
       assetClass: activeAsset,
@@ -952,15 +1020,8 @@ async function handleForecastRequest(req: Request, res: Response) {
       timestamp: Math.floor(Date.now() / 1000),
       timeframe: interval,
       timeframeStepSeconds: intervalStepSeconds,
-      currentPrice: quantOut.currentPrice,
-      equilibriumPrice:
-        activeAsset === 'BTC' && bdfBEngine
-          ? bdfBEngine.equilibriumAnchorUsd
-          : activeAsset === 'GOLD' &&
-            parallelUniverse.liveArchitecture.promotionMode !== 'INITIAL_BASELINE' &&
-            parallelUniverse.liveArchitecture.compositeEquilibriumAnchor > 0
-          ? parallelUniverse.liveArchitecture.compositeEquilibriumAnchor
-          : quantOut.equilibriumPrice,
+      currentPrice: displayCurrentPrice,
+      equilibriumPrice: displayEquilibriumPrice,
       atr: quantOut.atr,
       atmosphericState: quantOut.atmosphericState,
       barometerStatus: quantOut.barometerStatus,
@@ -981,16 +1042,16 @@ async function handleForecastRequest(req: Request, res: Response) {
       garchVolatility: quantOut.garchVolatility,
       parameterRegistry: quantOut.calibration.registry,
       modelSpecRegistry: MODEL_SPEC_REGISTRY,
-      isobars: quantOut.isobars,
+      isobars: displayIsobars,
       flowField: quantOut.flowField,
-      ensemble: activeLiveEnsemble,
+      ensemble: displayEnsemble,
       macroNews: realNewsFeed.events,
       macroNewsStatus: realNewsFeed,
       macroCalendar: macroCalendar.events,
       macroCalendarStatus: macroCalendar,
       politicalIntelligence: macroCalendar.politicalIntelligence,
       macroTransmission,
-      candles,
+      candles: displayCandles,
       dataReliability,
       validationScorecard,
       prospectiveLedgerAccuracy,
@@ -1006,7 +1067,7 @@ async function handleForecastRequest(req: Request, res: Response) {
       scientificScoreboard: parallelUniverse.scientificCore?.scientificScoreboard,
       orbSnapshot: evaluateAssetOpeningRangeBreakout({
         asset: activeAsset === 'BTC' ? 'BTC' : 'XAUUSD',
-        candles,
+        candles: displayCandles,
         intervalStepSeconds,
         windowMinutes: req.query.orbMinutes === '30' ? 30 : 15,
         btcAnchorMode:
@@ -2839,6 +2900,47 @@ app.get('/api/orb/snapshot', async (req: Request, res: Response) => {
   }
 });
 
+// Unified Bookmap / DeepCharts Chart Overlay + Two-Regime Executive Synthesis Endpoint
+app.get('/api/chart/bookmap-feed', async (req: Request, res: Response) => {
+  try {
+    const asset = normalizeSupportedChartAsset(req.query.asset || 'XAUUSD');
+    const timeframeQuery = String(req.query.timeframe || req.query.interval || '15m');
+    const timeframe = VALID_INTERVALS[timeframeQuery] ? timeframeQuery : '15m';
+    const orbWindowMinutes: 15 | 30 = String(req.query.orbMinutes || '15') === '30' ? 30 : 15;
+    const btcOrbAnchorMode =
+      String(req.query.btcOrbAnchor || '') === 'UTC_0000_DAILY_RESET'
+        ? 'UTC_0000_DAILY_RESET'
+        : 'NY_0930_ET_CONVENTIONAL';
+    const forceRefresh = req.query.forceRefresh === '1' || req.query.forceRefresh === 'true';
+
+    const snapshot = await evaluateHierarchicalMultiScaleSnapshot({
+      asset,
+      timeframe,
+      orbWindowMinutes,
+      btcOrbAnchorMode,
+      forceRefresh,
+    });
+
+    res.json({
+      status: 'SUCCESS',
+      asset,
+      timeframe,
+      computedAtIso: snapshot.computedAtIso,
+      bookmapMicrostructure: snapshot.bookmapMicrostructure ?? null,
+      gammaChartOverlay: snapshot.gammaChartOverlay ?? null,
+      unifiedSynthesis: snapshot.unifiedSynthesis ?? null,
+      orbSnapshot: snapshot.layer6Orb,
+      basisConversion: snapshot.bookmapMicrostructure?.basisConversion ?? null,
+      hierarchicalOutput: snapshot.layer7HierarchicalOutput,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      status: 'ERROR',
+      error: err?.message || 'Failed to compute Bookmap chart & unified synthesis feed.',
+    });
+  }
+});
+
 // Strict API 404 JSON Guard: Never allow unknown /api/* routes to fall through to the HTML SPA catch-all
 app.all('/api/*', (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -2935,6 +3037,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   try {
     segregateFixtureEntriesFromLiveLedger();
     liveMicrostructureRecorder.start();
+    startPoliteBookmapHeatmapSampler();
   } catch {
     // Non-fatal startup guard
   }
