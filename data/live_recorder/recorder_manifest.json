@@ -1,44 +1,44 @@
 {
   "schemaVersion": "C2-LIVE-RECORDER-1.0.0",
   "dataLabel": "REAL-DATA",
-  "startedAtIso": "2026-12-26T18:16:46.262Z",
-  "updatedAtIso": "2026-12-26T18:22:54.198Z",
+  "startedAtIso": "2026-12-27T06:05:24.779Z",
+  "updatedAtIso": "2026-12-27T06:06:32.117Z",
   "wsConnected": true,
   "wsEndpoint": "wss://data-stream.binance.vision/stream?streams=paxgusdt@depth20@100ms/paxgusdt@trade/btcusdt@depth20@100ms/btcusdt@trade",
   "bybitLinearWsConnected": true,
   "counts": {
-    "l2Depth20Records": 3528,
-    "aggressorTradeRecords": 5546,
-    "derivativesFundingOiRecords": 2516,
-    "totalRecords": 11590
+    "l2Depth20Records": 3637,
+    "aggressorTradeRecords": 5720,
+    "derivativesFundingOiRecords": 2591,
+    "totalRecords": 11948
   },
   "files": {
     "l2Depth20": {
       "fileName": "l2_depth20_100ms.jsonl",
       "relativePath": "data/live_recorder/l2_depth20_100ms.jsonl",
-      "recordCount": 3528,
-      "byteSize": 3827921,
-      "sha256": "4272838edb13c65f2b52f19e7027ee7a71b4051d57c383e9745dbbe58b2b3ce2",
-      "firstCaptureIso": "2026-12-26T18:16:47.251Z",
-      "lastCaptureIso": "2026-12-26T18:22:54.180Z"
+      "recordCount": 3637,
+      "byteSize": 3945917,
+      "sha256": "0caf9d371a96362829c64bd68b363b3ec28f1349c24ea58ff63afa0b6a95b456",
+      "firstCaptureIso": "2026-12-27T06:05:25.827Z",
+      "lastCaptureIso": "2026-12-27T06:06:32.100Z"
     },
     "aggressorTrades": {
       "fileName": "trades_aggressor.jsonl",
       "relativePath": "data/live_recorder/trades_aggressor.jsonl",
-      "recordCount": 5546,
-      "byteSize": 2142060,
-      "sha256": "879eb0f697c3e6ff58669dee9d131d0157e011e2ada42682da12885db33d472e",
-      "firstCaptureIso": "2026-12-26T18:16:47.542Z",
-      "lastCaptureIso": "2026-12-26T18:22:47.873Z"
+      "recordCount": 5720,
+      "byteSize": 2209270,
+      "sha256": "a2ac9c94362e98709b344dfe3c42b76505dfe0438200cc281fb3c919c056fa4c",
+      "firstCaptureIso": "2026-12-27T06:05:26.071Z",
+      "lastCaptureIso": "2026-12-27T06:06:25.768Z"
     },
     "derivativesFundingOi": {
       "fileName": "derivatives_funding_oi.jsonl",
       "relativePath": "data/live_recorder/derivatives_funding_oi.jsonl",
-      "recordCount": 2516,
-      "byteSize": 1068789,
-      "sha256": "9c6b3bc746df722f5326d4741f071d158ce40432348462858ce0354f96dd5dd4",
-      "firstCaptureIso": "2026-12-26T18:16:47.295Z",
-      "lastCaptureIso": "2026-12-26T18:22:48.336Z"
+      "recordCount": 2591,
+      "byteSize": 1100806,
+      "sha256": "080d0573bf52272bc508abcae6fd01050da9836d26b7266756031f4d510c760d",
+      "firstCaptureIso": "2026-12-27T06:05:25.838Z",
+      "lastCaptureIso": "2026-12-27T06:06:26.238Z"
     }
   }
 }

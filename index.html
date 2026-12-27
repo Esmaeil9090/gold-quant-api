@@ -4,12 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="theme-color" content="#06090f">
+<meta name="theme-color" content="#070b12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GDF">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="application-name" content="GDF">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
@@ -3127,6 +3130,858 @@ input:checked + .toggle-slider:before {
   }
 }
 </style>
+<style id="gdfTerminalDesignSystem">
+/* ============================================================================
+   GDF INSTITUTIONAL TRADING TERMINAL DESIGN SYSTEM (Mobile + Desktop Electron)
+   Clean dark theme · Strict visual hierarchy · Zero decorative clutter
+   ============================================================================ */
+:root {
+  --bg: #070b12;
+  --surface: #0d131f;
+  --surface-elevated: #121a2a;
+  --surface-hover: #172136;
+  --panel: #0d131f;
+  --panel-border: rgba(148, 163, 184, 0.14);
+  --border-subtle: rgba(148, 163, 184, 0.13);
+  --border-strong: rgba(148, 163, 184, 0.26);
+  --gold: #eab308;
+  --gold-soft: rgba(234, 179, 8, 0.14);
+  --cyan: #38bdf8;
+  --green: #10b981;
+  --red: #f43f5e;
+  --amber: #f59e0b;
+  --text: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --muted: #64748b;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Vazirmatn', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ambient-glow {
+  display: none !important;
+}
+
+.app-container {
+  max-width: 1560px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px calc(36px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------- Top Navigation Bar (Single-Row Institutional 3-Zone Header) ---------- */
+header.gdf-pro-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 14px;
+  margin-bottom: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.gdf-pro-header .brand-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gdf-pro-header .gdf-symbol-emblem {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: rgba(234, 179, 8, 0.08);
+  border: 1px solid rgba(234, 179, 8, 0.34);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.gdf-pro-header .gdf-symbol-emblem:hover {
+  transform: none;
+  border-color: rgba(234, 179, 8, 0.55);
+  box-shadow: none;
+}
+.gdf-pro-header .gdf-symbol-svg {
+  width: 20px;
+  height: 20px;
+}
+.gdf-pro-header .gdf-brand-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: none;
+  -webkit-text-fill-color: #f8fafc;
+  color: #f8fafc;
+  filter: none;
+}
+.gdf-pro-header .brand-badge {
+  display: none;
+}
+.gdf-pro-header .brand-subtitle {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+/* Segmented Primary Asset Switcher (Center Zone) */
+.gdf-asset-segmented {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  padding: 3px;
+  background: #080d17;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  gap: 2px;
+}
+
+.gdf-asset-segmented .btn-asset-toggle {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.gdf-asset-segmented .btn-asset-toggle:hover {
+  color: var(--text);
+  background: rgba(148, 163, 184, 0.08);
+}
+.gdf-asset-segmented .btn-asset-toggle.active {
+  background: var(--surface-elevated);
+  border-color: rgba(234, 179, 8, 0.45);
+  color: #f8fafc;
+}
+.gdf-asset-segmented .btn-asset-toggle#btnAssetGold.active {
+  border-color: rgba(234, 179, 8, 0.50);
+  color: #fde047;
+}
+.gdf-asset-segmented .btn-asset-toggle#btnAssetUs100.active {
+  border-color: rgba(56, 189, 248, 0.50);
+  color: #7dd3fc;
+}
+.gdf-asset-segmented .btn-asset-toggle#btnAssetBtc.active {
+  border-color: rgba(16, 185, 129, 0.50);
+  color: #6ee7b7;
+}
+
+/* Header Right Action Cluster */
+.gdf-pro-header .header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+  position: relative;
+}
+
+.gdf-pro-header .btn,
+.gdf-pro-header .btn-reliability {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: #cbd5e1;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  height: 34px;
+  white-space: nowrap;
+  backdrop-filter: none;
+  box-shadow: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.gdf-pro-header .btn:hover,
+.gdf-pro-header .btn-reliability:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: #f8fafc;
+  box-shadow: none;
+}
+.gdf-pro-header .btn-reliability {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #e2e8f0;
+  gap: 7px;
+}
+.gdf-pro-header .reliability-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: none !important;
+}
+
+/* Progressive-Disclosure Tools Dropdown */
+.gdf-popover-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.gdf-popover-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 248px;
+  padding: 6px;
+  background: #0d1422;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  box-shadow: 0 18px 42px rgba(2, 6, 23, 0.72);
+  z-index: 950;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.gdf-popover-panel.is-open {
+  display: flex;
+}
+.gdf-popover-panel .btn,
+.gdf-popover-panel .gdf-menu-item {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+.gdf-popover-panel .btn:hover,
+.gdf-popover-panel .gdf-menu-item:hover {
+  background: rgba(148, 163, 184, 0.10) !important;
+  color: #f8fafc !important;
+}
+.gdf-popover-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 4px 6px;
+}
+.gdf-popover-section-label {
+  padding: 4px 10px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---------- Quiet Unboxed Status Rail (Replaces Tier 1 Pill Soup) ---------- */
+.tier1-primary-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tier1-ribbon-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.tier1-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0;
+  font-size: 11px;
+}
+.tier1-pill-label {
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  font-size: 10.5px;
+}
+.tier1-primary-ribbon .epistemic-badge {
+  display: none;
+}
+.tier1-sep {
+  color: rgba(100, 116, 139, 0.45);
+  user-select: none;
+}
+
+/* ---------- Main Chart Workspace Card (Hero Focal Point) ---------- */
+.gdf-chart-workspace {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: visible;
+  margin-bottom: 12px;
+}
+
+.gdf-chart-workspace .chart-control-deck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  margin: 0 !important;
+  background: #0b111d;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 10px 10px 0 0;
+  box-shadow: none;
+}
+
+.gdf-chart-workspace .deck-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gdf-chart-workspace .deck-tf-box {
+  display: none;
+}
+
+.gdf-chart-workspace .tf-quick-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: #070b12;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+}
+
+.gdf-chart-workspace .tf-pill-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.gdf-chart-workspace .tf-pill-btn:hover {
+  color: var(--text);
+  background: rgba(148, 163, 184, 0.08);
+}
+.gdf-chart-workspace .tf-pill-btn.active {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+  color: #f8fafc;
+  box-shadow: none;
+}
+
+.gdf-chart-workspace .deck-layers-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+.gdf-chart-workspace .deck-label {
+  display: none;
+}
+
+.gdf-chart-workspace .deck-layer-btn,
+.gdf-chart-workspace .deck-btn {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.gdf-chart-workspace .deck-layer-btn:hover,
+.gdf-chart-workspace .deck-btn:hover {
+  background: rgba(148, 163, 184, 0.08);
+  border-color: var(--border-strong);
+  color: #f8fafc;
+}
+.gdf-chart-workspace .deck-layer-btn.active {
+  background: rgba(56, 189, 248, 0.11);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+  box-shadow: none;
+}
+
+.gdf-chart-workspace .bar-countdown-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* More Layers Popover inside Chart Toolbar */
+.gdf-layers-popover {
+  min-width: 224px;
+  padding: 8px;
+  gap: 5px;
+}
+.gdf-layers-popover .deck-layer-btn {
+  width: 100%;
+  justify-content: space-between;
+  padding: 7px 10px;
+}
+.gdf-layers-popover .deck-layer-btn::after {
+  content: 'OFF';
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+.gdf-layers-popover .deck-layer-btn.active::after {
+  content: 'ON';
+  color: #38bdf8;
+}
+
+/* Radar Stage / Canvas Frame */
+.gdf-chart-workspace .radar-stage {
+  border: none !important;
+  border-radius: 0 0 10px 10px !important;
+  background: #070b12 !important;
+  box-shadow: none !important;
+  overflow: hidden;
+  position: relative;
+}
+
+#windyCanvas {
+  display: block;
+  width: 100%;
+  height: clamp(460px, 60vh, 660px);
+  background: #070b12;
+  cursor: crosshair;
+}
+
+.gdf-fullscreen-corner-btn,
+.gdf-3d-globe-btn {
+  background: rgba(13, 19, 31, 0.86) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: #cbd5e1 !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(6px);
+  font-family: var(--font-mono) !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.gdf-fullscreen-corner-btn:hover,
+.gdf-3d-globe-btn:hover {
+  background: var(--surface-hover) !important;
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  color: #f8fafc !important;
+}
+
+/* ---------- Unified Two-Regime Executive Cockpit ---------- */
+.gdf-exec-shell {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.gdf-exec-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  background: #0b111d;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.gdf-exec-title-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gdf-exec-asset {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.04em;
+}
+.gdf-exec-price {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+.gdf-exec-unit {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.gdf-exec-sep {
+  color: rgba(100, 116, 139, 0.55);
+}
+.gdf-exec-muted {
+  color: var(--text-secondary);
+}
+.gdf-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.gdf-exec-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gdf-exec-btn {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: #cbd5e1;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.gdf-exec-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: #f8fafc;
+}
+.gdf-exec-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border-subtle);
+}
+.gdf-exec-cell {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  border-right: 1px solid var(--border-subtle);
+}
+.gdf-exec-cell:last-child {
+  border-right: none;
+}
+.gdf-exec-kicker {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.gdf-exec-metric {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.gdf-exec-gamma-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.gdf-exec-gamma-kv-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: #cbd5e1;
+}
+.gdf-exec-gamma-kv-item span:first-child {
+  color: var(--muted);
+}
+.gdf-exec-sub {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.42;
+}
+.gdf-exec-provenance {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.gdf-exec-bar-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(30, 41, 59, 0.95);
+  border-radius: 2px;
+  overflow: hidden;
+  margin: 2px 0;
+}
+.gdf-exec-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.25s ease;
+}
+.gdf-exec-reasons {
+  padding: 12px 16px;
+  background: #0a101b;
+}
+.gdf-exec-reason-list {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 22px;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+.gdf-exec-disclosure {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.10);
+  font-size: 10.5px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+/* ---------- Slimmed Secondary Market Strip (.atmosphere-bar) ---------- */
+.atmosphere-bar {
+  background: var(--surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 10px !important;
+  padding: 10px 16px !important;
+  box-shadow: none !important;
+  margin-top: 0 !important;
+  margin-bottom: 12px !important;
+}
+.atmosphere-bar .pulse-indicator {
+  width: 7px;
+  height: 7px;
+  animation: none !important;
+  box-shadow: none !important;
+}
+.atmosphere-bar .bar-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #e2e8f0;
+}
+.atmosphere-bar .bar-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+.atmosphere-bar .bar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.atmosphere-bar .stat-pill {
+  background: transparent !important;
+  border: none !important;
+  border-left: 1px solid var(--border-subtle) !important;
+  border-radius: 0 !important;
+  padding: 2px 0 2px 14px !important;
+  min-width: 0 !important;
+  box-shadow: none !important;
+}
+.atmosphere-bar .stat-pill:first-child {
+  border-left: none !important;
+  padding-left: 0 !important;
+}
+.atmosphere-bar .stat-pill-label {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.atmosphere-bar .stat-pill-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.atmosphere-bar .epistemic-badge {
+  display: none;
+}
+
+/* ---------- Unified Styling for Lower Collapsible Panels & Cards ---------- */
+.collapsible-panel,
+.card,
+.glass-card,
+.metric-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+.panel-accordion-header {
+  background: #0b111d !important;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 11px 16px !important;
+}
+.panel-accordion-header:hover {
+  background: var(--surface-elevated) !important;
+}
+
+/* ---------- Mobile & Tablet Responsiveness (Touch >= 44px, Zero Overflow) ---------- */
+@media (max-width: 1100px) {
+  .gdf-exec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gdf-exec-cell:nth-child(2) {
+    border-right: none;
+  }
+  .gdf-exec-cell:nth-child(1),
+  .gdf-exec-cell:nth-child(2) {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .gdf-exec-reason-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 780px) {
+  .app-container {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+  header.gdf-pro-header {
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .gdf-pro-header .brand-subtitle {
+    display: none;
+  }
+  .gdf-asset-segmented {
+    grid-column: 1 / -1;
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .gdf-asset-segmented .btn-asset-toggle {
+    flex: 1;
+    min-height: 40px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .gdf-pro-header .btn,
+  .gdf-pro-header .btn-reliability {
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+  .gdf-pro-header .gdf-hide-mobile {
+    display: none !important;
+  }
+  .tier1-primary-ribbon {
+    padding: 6px 2px;
+    font-size: 10.5px;
+    gap: 4px 10px;
+  }
+  .gdf-chart-workspace .chart-control-deck {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .gdf-chart-workspace .tf-quick-pills {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .gdf-chart-workspace .tf-quick-pills::-webkit-scrollbar {
+    display: none;
+  }
+  .gdf-chart-workspace .tf-pill-btn {
+    min-height: 38px;
+    padding: 6px 11px;
+  }
+  .gdf-chart-workspace .deck-layer-btn,
+  .gdf-chart-workspace .deck-btn {
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+  #windyCanvas {
+    height: clamp(340px, 50vh, 460px);
+  }
+  .gdf-exec-grid {
+    grid-template-columns: 1fr;
+  }
+  .gdf-exec-cell {
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 12px 12px;
+  }
+  .gdf-exec-cell:last-child {
+    border-bottom: none;
+  }
+  .gdf-exec-topbar,
+  .gdf-exec-reasons {
+    padding: 10px 12px;
+  }
+  .gdf-exec-btn {
+    min-height: 38px;
+    padding: 6px 11px;
+  }
+  .atmosphere-bar .stat-pill {
+    border-left: none !important;
+    padding-left: 0 !important;
+  }
+}
+</style>
 </head>
 <body>
 
@@ -3165,39 +4020,17 @@ input:checked + .toggle-slider:before {
   </script>
 
   <!-- =========================================================================
-       TIER 1: TOP PRIMARY RIBBON (Always Visible Operational & Regime Status)
+       TIER 1: INSTITUTIONAL TOP NAVIGATION BAR & UNBOXED STATUS RAIL
        ========================================================================= -->
   <section id="tier1PrimarySection" aria-label="Tier 1 Primary Operational Ribbon">
-    <header>
+    <header class="gdf-pro-header">
       <div class="brand-box">
-        <!-- Iconic GDF Dynamic Shield & Flow Emblem -->
-        <div class="gdf-symbol-emblem" title="GDF — Gold Dynamic Flow Institutional Mark">
-          <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" class="gdf-symbol-svg">
-            <defs>
-              <linearGradient id="gdfGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#fff5c0"/>
-                <stop offset="35%" stop-color="#f5d76e"/>
-                <stop offset="70%" stop-color="#d4af37"/>
-                <stop offset="100%" stop-color="#aa7c11"/>
-              </linearGradient>
-              <linearGradient id="gdfCyanGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#00e5ff"/>
-                <stop offset="60%" stop-color="#00b0ff"/>
-                <stop offset="100%" stop-color="#7c4dff"/>
-              </linearGradient>
-              <filter id="gdfGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="1.8" result="blur"/>
-                <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-              </filter>
-            </defs>
-            <!-- Hexagonal Dynamic Shield -->
-            <polygon points="22,3 39,12 39,32 22,41 5,32 5,12" stroke="url(#gdfCyanGrad)" stroke-width="1.8" fill="rgba(6,10,18,0.75)" filter="url(#gdfGlow)"/>
-            <!-- Hydrodynamic Streamlines -->
-            <path d="M11 27 C 16 15, 27 13, 33 21" stroke="url(#gdfGoldGrad)" stroke-width="2.2" stroke-linecap="round" fill="none"/>
-            <path d="M10 19 C 18 9, 26 11, 32 15" stroke="url(#gdfCyanGrad)" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.8"/>
-            <path d="M14 31 C 21 33, 27 27, 32 23" stroke="url(#gdfGoldGrad)" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.9"/>
-            <!-- Inner Delta Anchor -->
-            <polygon points="22,16 26,24 18,24" fill="url(#gdfGoldGrad)"/>
+        <div class="gdf-symbol-emblem" title="GDF — Gold Dynamic Flow">
+          <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" class="gdf-symbol-svg">
+            <polygon points="16,3 28,9.5 28,22.5 16,29 4,22.5 4,9.5" stroke="#eab308" stroke-width="1.5" fill="rgba(7,11,18,0.85)"/>
+            <path d="M9 19 C 13 11.5, 19 11.5, 23 16.5" stroke="#eab308" stroke-width="1.7" stroke-linecap="round"/>
+            <path d="M9.5 14.5 C 14 9, 19 10, 22.5 13" stroke="#38bdf8" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>
+            <polygon points="16,13.5 19,19.5 13,19.5" fill="#eab308"/>
           </svg>
         </div>
         <div class="gdf-text-column">
@@ -3206,109 +4039,191 @@ input:checked + .toggle-slider:before {
             <span class="brand-badge" data-i18n="badge">Gold Dynamic Flow</span>
           </div>
           <div class="brand-subtitle" data-i18n="subtitle">
-            <span>Scalar-Gain Kalman &amp; GARCH Quant Engine [Viz: Hydrodynamic / Marine DP]</span>
+            <span>Quantitative Market Dynamics</span>
           </div>
         </div>
       </div>
+
+      <!-- Center Zone: Clean Segmented Primary Asset Switcher -->
+      <div class="gdf-asset-segmented" id="tier1AssetPill" role="group" aria-label="Primary Asset Switcher" title="Switch Primary Asset (Keys 1 / 2 / 3): XAUUSD · US100 · BTC">
+        <button type="button" class="btn-asset-toggle active" id="btnAssetGold" aria-pressed="true" onclick="switchActiveAsset('GOLD')">XAUUSD</button>
+        <button type="button" class="btn-asset-toggle" id="btnAssetUs100" aria-pressed="false" onclick="switchActiveAsset('US100')">US100</button>
+        <button type="button" class="btn-asset-toggle" id="btnAssetBtc" aria-pressed="false" onclick="switchActiveAsset('BTC')">BTC</button>
+      </div>
+
+      <!-- Right Zone: Compact Operational Actions + Progressive-Disclosure Tools Popover -->
       <div class="header-actions">
-        <button class="btn btn-reliability" id="dataReliabilityBtn" title="Objective Feed Integrity & Provider Quorum Matrix">
+        <button class="btn btn-reliability" id="dataReliabilityBtn" title="Feed Integrity & Provider Quorum Matrix">
           <span class="reliability-dot" id="reliabilityDot"></span>
-          <span id="reliabilityBtnText">🛡️ Feed Integrity: INITIALIZING</span>
+          <span id="reliabilityBtnText">Feed: INITIALIZING</span>
         </button>
-        <button class="btn" id="btnGdfOsDrawer" style="border-color: rgba(0, 229, 255, 0.55); color: #00e5ff; background: rgba(0, 229, 255, 0.1);" title="Open GDF 5-Step Delegation, Playbook, Toolbox, Proof & Audit Operating System">
-          <span>📋</span>
-          <span id="btnGdfOsDrawerTxt">GDF OS · Playbooks &amp; Proof</span>
-          <span id="gdfOsHeaderBadge" style="font-family: monospace; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: rgba(0, 229, 255, 0.16); border: 1px solid rgba(0, 229, 255, 0.45); color: #00e5ff;">CHECKING</span>
-        </button>
-        <button class="btn" id="btnOpenExpertCouncil" style="border-color: rgba(245, 215, 110, 0.65); color: #f5d76e; background: rgba(245, 215, 110, 0.12);" title="Open GDF Multi-Disciplinary AI Council of Experts (Financial, Math, Physics, Code, Systems & Visual Design)">
-          <span>🏛️</span>
-          <span id="btnOpenExpertCouncilTxt">AI Expert Council</span>
-        </button>
-        <button class="btn" id="bugReportBtn" style="border-color: rgba(255, 171, 0, 0.55); color: #ffd740; background: rgba(255, 171, 0, 0.1);" title="Open System Bug, Error & Provider Diagnostic Report Window">
-          <span>🐞</span>
-          <span data-i18n="btnBugReport">System Report</span>
-        </button>
-        <button class="btn" id="updateAppHeaderBtn" style="border-color: rgba(0, 229, 255, 0.55); color: var(--cyan); background: rgba(0, 229, 255, 0.1);" title="Check & Apply In-App PWA Update">
-          <span>🔄</span>
-          <span id="updateAppHeaderTxt" data-i18n="btnUpdateApp">Update App</span>
-        </button>
-        <button class="btn" id="btnModelSpecRegistry" data-model-spec="EKF_STATE_OBSERVER" title="Open Audited Econometric Model Specification Registry">
-          <span>📐</span>
-          <span data-i18n="btnModelSpecs">Model Specs</span>
-        </button>
-        <button class="btn lang-btn" id="langBtn" title="Switch English / فارسی">
-          <span id="langFlag">🇮🇷</span>
-          <span id="langLabel">فارسی</span>
-        </button>
-        <button class="btn btn-gold" id="diagBtn" data-i18n="btnTelemetry">⚡ DP Telemetry</button>
-        <button class="btn" id="refreshBtn" data-i18n="btnRecalibrate">⟳ Re-Calibrate</button>
+        <button class="btn gdf-hide-mobile" id="refreshBtn" data-i18n="btnRecalibrate" title="Refresh Market Data (Key R)">↻ Refresh</button>
+        <div class="gdf-popover-wrap">
+          <button type="button" class="btn" id="gdfToolsMenuBtn" aria-expanded="false" aria-haspopup="true" title="Terminal Tools, Diagnostics & Settings">
+            <span>Tools</span>
+            <span style="font-size:10px;opacity:0.75;">▾</span>
+          </button>
+          <div class="gdf-popover-panel" id="gdfToolsMenuPanel" role="menu" aria-label="Terminal Tools Menu">
+            <div class="gdf-popover-section-label">Research &amp; Capture</div>
+            <button type="button" class="gdf-menu-item" id="gdfHeaderCaptureBtn" role="menuitem">
+              <span>External Visual Capture</span>
+            </button>
+            <button type="button" class="btn" id="btnGdfOsDrawer" role="menuitem" title="Open GDF OS Playbooks & Proof">
+              <span id="btnGdfOsDrawerTxt">GDF OS · Playbooks &amp; Proof</span>
+              <span id="gdfOsHeaderBadge" style="margin-left:auto;font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:#38bdf8;">CHECKING</span>
+            </button>
+            <button type="button" class="btn" id="btnOpenExpertCouncil" role="menuitem" title="Open GDF Multi-Disciplinary AI Council">
+              <span id="btnOpenExpertCouncilTxt">AI Expert Council</span>
+            </button>
+            <button type="button" class="btn" id="btnModelSpecRegistry" data-model-spec="EKF_STATE_OBSERVER" role="menuitem" title="Audited Econometric Model Specifications">
+              <span data-i18n="btnModelSpecs">Model Specifications</span>
+            </button>
+            <div class="gdf-popover-divider"></div>
+            <div class="gdf-popover-section-label">Diagnostics &amp; Preferences</div>
+            <button type="button" class="btn" id="diagBtn" data-i18n="btnTelemetry" role="menuitem">DP Telemetry</button>
+            <button type="button" class="btn" id="bugReportBtn" role="menuitem" title="System Bug & Provider Diagnostics">
+              <span data-i18n="btnBugReport">System Report</span>
+            </button>
+            <button type="button" class="btn" id="updateAppHeaderBtn" role="menuitem" title="Check & Apply PWA Update">
+              <span id="updateAppHeaderTxt" data-i18n="btnUpdateApp">Update App</span>
+            </button>
+            <button type="button" class="btn lang-btn" id="langBtn" role="menuitem" title="Switch English / فارسی">
+              <span id="langFlag">🇮🇷</span>
+              <span id="langLabel">فارسی</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
-    <!-- Tier 1 Always-Visible Operational & Epistemic Ribbon -->
+    <!-- Quiet Unboxed Hairline Status Rail (Zero Pill Capsules) -->
     <div class="tier1-primary-ribbon" id="tier1PrimaryRibbon">
       <div class="tier1-ribbon-group">
-        <span style="font-size: 9px; font-weight: 800; color: var(--cyan); letter-spacing: 0.8px; text-transform: uppercase;" data-i18n="tier1Tag">TIER 1 · PRIMARY RIBBON</span>
-        <div class="tier1-pill" id="tier1AssetPill" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;" title="Switch Independent Primary Chart Asset: XAUUSD (Gold) · US100 (Nasdaq-100) · BTC (Bitcoin)">
-          <span class="tier1-pill-label" data-i18n="tier1AssetLbl">ASSET:</span>
-          <div class="asset-btn-group" style="display: inline-flex; gap: 4px;">
-            <button type="button" class="btn-asset-toggle active" id="btnAssetGold" onclick="switchActiveAsset('GOLD')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(245, 215, 110, 0.8); background: rgba(245, 215, 110, 0.25); color: #f5d76e; cursor: pointer;">XAUUSD</button>
-            <button type="button" class="btn-asset-toggle" id="btnAssetUs100" onclick="switchActiveAsset('US100')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(168, 85, 247, 0.35); background: rgba(168, 85, 247, 0.08); color: #d8b4fe; cursor: pointer;">US100</button>
-            <button type="button" class="btn-asset-toggle" id="btnAssetBtc" onclick="switchActiveAsset('BTC')" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(0, 229, 255, 0.3); background: rgba(0, 229, 255, 0.05); color: #80deea; cursor: pointer;">BTC</button>
-          </div>
-        </div>
         <div class="tier1-pill" id="tier1CircuitBreakerPill">
-          <span class="tier1-pill-label" data-i18n="tier1CbLbl">CIRCUIT BREAKER:</span>
-          <span id="tier1CircuitBreakerBadge" style="color: var(--amber); font-weight: 800;">INITIALIZING</span>
+          <span class="tier1-pill-label" data-i18n="tier1CbLbl">STATUS</span>
+          <span id="tier1CircuitBreakerBadge" style="color: var(--amber); font-weight: 700;">INITIALIZING</span>
         </div>
-        <div class="tier1-pill" id="tier1QuorumPill" style="cursor: pointer;" title="Click to inspect Feed Integrity & Provider Quorum Matrix">
-          <span class="tier1-pill-label" data-i18n="tier1QuorumLbl">FEED INTEGRITY:</span>
-          <span id="tier1FeedIntegrityBadge" style="color: var(--amber); font-weight: 800;">INITIALIZING</span>
+        <span class="tier1-sep">·</span>
+        <div class="tier1-pill" id="tier1QuorumPill" style="cursor: pointer;" title="Inspect Feed Integrity & Provider Quorum Matrix">
+          <span class="tier1-pill-label" data-i18n="tier1QuorumLbl">FEED</span>
+          <span id="tier1FeedIntegrityBadge" style="color: var(--amber); font-weight: 700;">INITIALIZING</span>
           <span class="epistemic-badge epistemic-raw" data-epistemic="RAW_OBSERVATION">[RAW OBSERVATION]</span>
         </div>
+        <span class="tier1-sep">·</span>
         <div class="tier1-pill">
-          <span class="tier1-pill-label" data-i18n="tier1TfLbl">TIMEFRAME:</span>
-          <span id="tier1ActiveTimeframeBadge" style="color: var(--gold); font-weight: 800;">15m (900s)</span>
+          <span class="tier1-pill-label" data-i18n="tier1TfLbl">TF</span>
+          <span id="tier1ActiveTimeframeBadge" style="color: #e2e8f0; font-weight: 700;">15m (900s)</span>
         </div>
       </div>
       <div class="tier1-ribbon-group">
         <div class="tier1-pill">
-          <span class="tier1-pill-label" data-i18n="tier1VolRegimeLbl">VOL REGIME:</span>
-          <span id="tier1VolRegimeBadge" style="color: var(--amber); font-weight: 800;">LOW_VOL_GARCH</span>
+          <span class="tier1-pill-label" data-i18n="tier1VolRegimeLbl">VOL</span>
+          <span id="tier1VolRegimeBadge" style="color: var(--amber); font-weight: 700;">LOW_VOL_GARCH</span>
           <span class="epistemic-badge epistemic-filtered" data-epistemic="FILTERED_ESTIMATE">[FILTERED ESTIMATE]</span>
         </div>
+        <span class="tier1-sep">·</span>
         <div class="tier1-pill">
-          <span class="tier1-pill-label" data-i18n="tier1MacroRegimeLbl">MACRO REGIME:</span>
-          <span id="tier1MacroRegimeBadge" style="color: var(--cyan); font-weight: 800;">EXPANDING_MACRO_PRESSURE</span>
+          <span class="tier1-pill-label" data-i18n="tier1MacroRegimeLbl">MACRO</span>
+          <span id="tier1MacroRegimeBadge" style="color: var(--cyan); font-weight: 700;">SYNCING</span>
           <span class="epistemic-badge epistemic-proxy" data-epistemic="HEURISTIC_PROXY">[HEURISTIC PROXY]</span>
         </div>
       </div>
     </div>
 
     <!-- Phase 1 Circuit Breaker & Multi-Tier Provider Provenance Banner -->
-    <div id="circuitBreakerBanner" style="display: none; margin: 0 0 10px 0; padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255, 23, 68, 0.75); background: linear-gradient(90deg, rgba(45, 8, 18, 0.95), rgba(22, 10, 18, 0.95)); color: #ffd0d8; font-size: 12px; line-height: 1.5; box-shadow: 0 6px 24px rgba(255, 23, 68, 0.25);">
+    <div id="circuitBreakerBanner" style="display: none; margin: 0 0 10px 0; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(244, 63, 94, 0.45); background: rgba(30, 10, 18, 0.92); color: #fecdd3; font-size: 12px; line-height: 1.5;">
       <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span id="cbBannerIcon" style="font-size: 16px;">🚨</span>
+          <span id="cbBannerIcon" style="font-size: 14px;">⚠</span>
           <div>
-            <div id="cbBannerTitle" style="font-weight: 800; color: #ff5252; letter-spacing: 0.4px;">HALTED / DEGRADED MODE — ALL LIVE MARKET FEEDS UNREACHABLE</div>
-            <div id="cbBannerSubtitle" style="font-size: 11px; color: #ffbbc4; margin-top: 2px;">Filter covariance (P), volume-clock (τ), and GARCH variance mutations are FROZEN. Zero synthetic data is generated.</div>
+            <div id="cbBannerTitle" style="font-weight: 700; color: #fb7185; letter-spacing: 0.02em;">HALTED / DEGRADED MODE — ALL LIVE MARKET FEEDS UNREACHABLE</div>
+            <div id="cbBannerSubtitle" style="font-size: 11px; color: #fda4af; margin-top: 2px;">Filter covariance (P), volume-clock (τ), and GARCH variance mutations are FROZEN. Zero synthetic data is generated.</div>
           </div>
         </div>
-        <span id="cbBannerTierBadge" style="font-family: monospace; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 6px; background: rgba(255, 23, 68, 0.2); border: 1px solid rgba(255, 82, 82, 0.6); color: #ff8a80;">STATE: HALTED_DEGRADED</span>
+        <span id="cbBannerTierBadge" style="font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: #fb7185;">STATE: HALTED_DEGRADED</span>
       </div>
     </div>
   </section>
 
   <!-- =========================================================================
-       TIER 2: PRIMARY WORKSPACE (Central 3D/2D Manifold + Core Filtered State + Main Validation Badge)
+       TIER 2: PRIMARY TRADING WORKSPACE (Hero Chart + Unified Executive Cockpit)
        ========================================================================= -->
   <section id="tier2PrimaryWorkspace" aria-label="Tier 2 Primary Quantitative Workspace">
-    <!-- Unified Two-Regime Executive Cockpit (5 Priority Outputs: Projection, Macro, Micro, Confidence/Agreement, Reasons) -->
-    <div id="gdfUnifiedExecutiveCockpit" aria-label="Unified Micro-Macro Decision Synthesis"></div>
+    <!-- Hero Chart Workspace Card (Integrated Top Toolbar + Bookmap/DeepCharts Layered Canvas) -->
+    <div class="gdf-chart-workspace" id="gdfChartWorkspaceCard">
+      <div class="chart-control-deck">
+        <!-- Left Group: Segmented Timeframe Selector + Bar Countdown -->
+        <div class="deck-group deck-left">
+          <div class="deck-tf-box" id="deckTfBox" title="Chart Timeframe">
+            <select id="timeframeSelect" class="deck-select" title="Select Chart Timeframe" aria-label="Select Chart Timeframe">
+              <option value="1m">1m</option>
+              <option value="5m">5m</option>
+              <option value="15m" selected>15m</option>
+              <option value="30m">30m</option>
+              <option value="1h">1h</option>
+              <option value="4h">4h</option>
+              <option value="1d">1D</option>
+            </select>
+          </div>
+          <div class="tf-quick-pills" id="tfQuickPills" role="group" aria-label="Chart Timeframe">
+            <button type="button" class="tf-pill-btn" data-tf="1m">1m</button>
+            <button type="button" class="tf-pill-btn" data-tf="5m">5m</button>
+            <button type="button" class="tf-pill-btn active" data-tf="15m">15m</button>
+            <button type="button" class="tf-pill-btn" data-tf="30m">30m</button>
+            <button type="button" class="tf-pill-btn" data-tf="1h">1h</button>
+            <button type="button" class="tf-pill-btn" data-tf="4h">4h</button>
+            <button type="button" class="tf-pill-btn" data-tf="1d">1D</button>
+          </div>
 
-    <!-- Main Radar Stage (Redesigned Bookmap / DeepCharts Layered Canvas + 3D World Controls) -->
-    <div class="radar-stage" id="radarStage">
+          <div class="bar-countdown-tag" id="barCountdown" title="Countdown to bar close">
+            <span style="font-size:10px;opacity:0.7;">BAR</span>
+            <span id="countdownTimer">15:00</span>
+          </div>
+        </div>
+
+        <!-- Right Group: Core Chart Layer Toggles + Progressive-Disclosure Overlays + Settings -->
+        <div class="deck-group deck-right">
+          <div class="deck-layers-box">
+            <span class="deck-label" data-i18n="layersLabel">Layers</span>
+            <button type="button" class="deck-layer-btn active" id="btnGammaLayer" title="Background: Gamma Profile, Zero Gamma, Call/Put Walls & Max Pain">Gamma</button>
+            <button type="button" class="deck-layer-btn active" id="btnHeatmapLayer" title="Middle: Bookmap L2 Liquidity Heatmap & Live DOM Bars">Heatmap</button>
+            <button type="button" class="deck-layer-btn active" id="btnTradeBubbles" title="Foreground: Clustered Aggressive Trade Bubbles & Live OFI">Bubbles</button>
+            <button type="button" class="deck-layer-btn active" id="btnOrbLayer" title="Current-Day Opening Range Breakout Levels">ORB</button>
+            <button type="button" class="deck-layer-btn active" id="btnEnsemble" data-i18n="layerPlumes" title="Evidence-Backed 50%/90% Range Band">Range</button>
+            <button type="button" class="deck-layer-btn active" id="btnCandles" data-i18n="layerBattle">Candles</button>
+
+            <div class="gdf-popover-wrap">
+              <button type="button" class="deck-btn" id="gdfMoreLayersBtn" aria-expanded="false" aria-haspopup="true" title="Additional Scientific Overlays">
+                <span>Overlays</span>
+                <span style="font-size:10px;opacity:0.75;">▾</span>
+              </button>
+              <div class="gdf-popover-panel gdf-layers-popover" id="gdfMoreLayersPanel" role="menu" aria-label="Optional Overlays">
+                <div class="gdf-popover-section-label">Optional Overlays</div>
+                <button type="button" class="deck-layer-btn" id="btnParticles" data-i18n="layerStream" title="Optional Legacy Hydrodynamic Streamlines">Streamlines</button>
+                <button type="button" class="deck-layer-btn" id="btnIsobars" data-i18n="layerIsobars" title="Optional Legacy Waiting-Money Heat Bands">Isobars</button>
+                <button type="button" class="deck-layer-btn" id="btnExperimentalDrift" title="Optional Experimental Drift Trajectory (unvalidated)">Exp. Drift</button>
+                <button type="button" class="deck-layer-btn" id="btnParallelCandidate" title="Optional Parallel Candidate Trajectory">Candidate</button>
+                <div class="gdf-popover-divider"></div>
+                <label for="flowQualitySelect" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;font-size:11px;font-weight:600;color:#94a3b8;white-space:nowrap;">
+                  <span>Flow Quality</span>
+                  <select id="flowQualitySelect" aria-label="Flow Quality Mode" style="background:#070b12;color:#e2e8f0;border:1px solid rgba(148,163,184,0.22);border-radius:5px;padding:3px 7px;font-family:var(--font-mono);font-size:10.5px;font-weight:600;cursor:pointer;">
+                    <option value="full">Full</option>
+                    <option value="lite">Lite</option>
+                    <option value="off">Off</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <button type="button" class="deck-btn" id="btnSettingsModal" title="Chart Settings" data-i18n="btnSettings">
+              <span data-i18n="txtSettings">Settings</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Radar Stage (Redesigned Bookmap / DeepCharts Layered Canvas + 3D World Controls) -->
+      <div class="radar-stage" id="radarStage">
       <!-- Bottom-Left Fullscreen Toggle Button -->
       <button class="gdf-fullscreen-corner-btn" id="gdfFullscreenCornerBtn" title="Toggle Full Screen" aria-label="Toggle Fullscreen">
         <span>◢</span>
@@ -3564,73 +4479,77 @@ input:checked + .toggle-slider:before {
 
       <!-- Axis Drag Hint (Kept subtle/hidden to avoid canvas clutter) -->
       <div class="axis-drag-hint" style="display:none;" data-i18n="axisDragHint">Drag Right / Bottom Axis to Scale · Double Click to Reset</div>
-    </div>
-
-    <!-- Bottom Chart Control Bar Immediately Below the Main Chart (GDF Native Chart Controls) -->
-    <div class="chart-control-deck" style="margin-top: 8px; margin-bottom: 10px;">
-      <!-- Left Box: Timeframes & Chart Settings -->
-      <div class="deck-group deck-left">
-        <!-- Timeframe Option Dropbox + Quick Timeframe Selector Pills -->
-        <div class="deck-tf-box" id="deckTfBox" title="Chart Timeframe">
-          <span class="deck-icon">⏱️</span>
-          <select id="timeframeSelect" class="deck-select" title="Select Chart Timeframe" aria-label="Select Chart Timeframe">
-            <option value="1m">1m · Short</option>
-            <option value="5m">5m · Micro</option>
-            <option value="15m" selected>15m · Standard</option>
-            <option value="30m">30m · Intraday</option>
-            <option value="1h">1h · Hydrodynamic</option>
-            <option value="4h">4h · Synoptic</option>
-            <option value="1d">1D · Macro Tide</option>
-          </select>
-        </div>
-        <div class="tf-quick-pills" id="tfQuickPills" role="group" aria-label="Quick Timeframe Buttons">
-          <button type="button" class="tf-pill-btn" data-tf="1m">1m</button>
-          <button type="button" class="tf-pill-btn" data-tf="5m">5m</button>
-          <button type="button" class="tf-pill-btn active" data-tf="15m">15m</button>
-          <button type="button" class="tf-pill-btn" data-tf="30m">30m</button>
-          <button type="button" class="tf-pill-btn" data-tf="1h">1h</button>
-          <button type="button" class="tf-pill-btn" data-tf="4h">4h</button>
-          <button type="button" class="tf-pill-btn" data-tf="1d">1D</button>
-        </div>
-
-        <!-- Chart Settings Modal Button (⚙️) -->
-        <button class="deck-btn" id="btnSettingsModal" title="Chart Settings (⚙️)" data-i18n="btnSettings">
-          <span>⚙️</span>
-          <span data-i18n="txtSettings">Settings</span>
-        </button>
-      </div>
-
-      <!-- Right Box: Bookmap / DeepCharts Core Layers (Active by Default) + Optional Legacy Scientific Overlays -->
-      <div class="deck-group deck-right">
-        <div class="deck-layers-box">
-          <span class="deck-label" data-i18n="layersLabel">Layers:</span>
-          <button class="deck-layer-btn active" id="btnGammaLayer" title="Background: Multi-DTE Gamma Profile, Zero Gamma, Call/Put Walls & Max Pain">Gamma Map</button>
-          <button class="deck-layer-btn active" id="btnHeatmapLayer" title="Middle: Bookmap L2 Liquidity Heatmap & Live DOM Bars">L2 Heatmap</button>
-          <button class="deck-layer-btn active" id="btnTradeBubbles" title="Foreground: Visually Dominant Aggressive Trade Bubbles & Live OFI">Trade Bubbles</button>
-          <button class="deck-layer-btn active" id="btnOrbLayer" title="Supporting: Current-Day Asset-Specific ORB Lines">ORB</button>
-          <button class="deck-layer-btn active" id="btnEnsemble" data-i18n="layerPlumes" title="Calibrated Residual Quantile Intervals (Empirical P25-P75 / P5-P95)">Projection Band</button>
-          <button class="deck-layer-btn active" id="btnCandles" data-i18n="layerBattle">Candles</button>
-          <button class="deck-layer-btn" id="btnParticles" data-i18n="layerStream" title="Optional Legacy Hydrodynamic Streamlines">Streamlines</button>
-          <button class="deck-layer-btn" id="btnIsobars" data-i18n="layerIsobars" title="Optional Legacy Waiting-Money Heat Bands">Isobars</button>
-          <button class="deck-layer-btn" id="btnExperimentalDrift" style="border-color: rgba(245, 215, 110, 0.45); color: #f5d76e;" title="Optional Experimental Drift Trajectory Line (unvalidated rawStepDrift)">Exp. Drift</button>
-          <button class="deck-layer-btn" id="btnParallelCandidate" style="border-color: rgba(224, 64, 251, 0.45); color: #f381ff;" title="Optional Parallel Universe Candidate Trajectory Line (#e040fb)">Candidate</button>
-          <label for="flowQualitySelect" style="display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#9cb0cc;margin-left:2px;white-space:nowrap;" title="Flow &amp; Heat Quality Mode (Persisted)">
-            <span>Flow:</span>
-            <select id="flowQualitySelect" aria-label="Flow Quality Mode" style="background:rgba(8,14,26,0.92);color:#f5d76e;border:1px solid rgba(245,215,110,0.45);border-radius:6px;padding:2px 6px;font-size:10px;font-weight:800;cursor:pointer;">
-              <option value="full">Full</option>
-              <option value="lite">Lite</option>
-              <option value="off">Off</option>
-            </select>
-          </label>
-        </div>
-
-        <!-- Countdown Tag to Bar Close -->
-        <div class="bar-countdown-tag" id="barCountdown" title="Countdown to bar close">
-          <span>⏳</span>
-          <span id="countdownTimer">15:00</span>
-        </div>
       </div>
     </div>
+
+    <!-- Unified Two-Regime Executive Cockpit (5 Priority Outputs: Projection, Macro, Micro, Confidence/Agreement, Reasons) -->
+    <div id="gdfUnifiedExecutiveCockpit" aria-label="Unified Micro-Macro Decision Synthesis"></div>
+
+    <script>
+      (function initGdfTerminalShellInteractions() {
+        const pairs = [
+          ['gdfToolsMenuBtn', 'gdfToolsMenuPanel'],
+          ['gdfMoreLayersBtn', 'gdfMoreLayersPanel'],
+        ];
+        const closeAll = () => {
+          for (const [btnId, panelId] of pairs) {
+            const btn = document.getElementById(btnId);
+            const panel = document.getElementById(panelId);
+            if (panel) panel.classList.remove('is-open');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+          }
+        };
+        for (const [btnId, panelId] of pairs) {
+          const btn = document.getElementById(btnId);
+          const panel = document.getElementById(panelId);
+          if (!btn || !panel) continue;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const willOpen = !panel.classList.contains('is-open');
+            closeAll();
+            if (willOpen) {
+              panel.classList.add('is-open');
+              btn.setAttribute('aria-expanded', 'true');
+            }
+          });
+          panel.addEventListener('click', (ev) => {
+            if (panelId === 'gdfToolsMenuPanel' && ev.target.closest('button')) {
+              closeAll();
+            } else {
+              ev.stopPropagation();
+            }
+          });
+        }
+        document.addEventListener('click', closeAll);
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') {
+            closeAll();
+            return;
+          }
+          const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+          if (ev.key === '1' && typeof window.switchActiveAsset === 'function') window.switchActiveAsset('GOLD');
+          else if (ev.key === '2' && typeof window.switchActiveAsset === 'function') window.switchActiveAsset('US100');
+          else if (ev.key === '3' && typeof window.switchActiveAsset === 'function') window.switchActiveAsset('BTC');
+          else if ((ev.key === 'r' || ev.key === 'R') && document.getElementById('refreshBtn')) {
+            document.getElementById('refreshBtn').click();
+          } else if ((ev.key === 'f' || ev.key === 'F') && document.getElementById('gdfFullscreenCornerBtn')) {
+            document.getElementById('gdfFullscreenCornerBtn').click();
+          }
+        });
+        const capBtn = document.getElementById('gdfHeaderCaptureBtn');
+        if (capBtn) {
+          capBtn.addEventListener('click', () => {
+            if (window.gdfExternalVisualCapture && typeof window.gdfExternalVisualCapture.openModal === 'function') {
+              window.gdfExternalVisualCapture.openModal();
+            } else {
+              const fallback = document.getElementById('btnOpenExternalCaptureModal') || document.getElementById('vofiLiveConnectBtn');
+              if (fallback) fallback.click();
+            }
+          });
+        }
+      })();
+    </script>
 
     <!-- Secondary Live Telemetry Strip (Preserves all legacy scientific readouts below the main Bookmap chart) -->
     <div class="atmosphere-bar" style="margin-top: 8px; margin-bottom: 10px;">
@@ -7489,6 +8408,10 @@ document.addEventListener('fullscreenchange', () => {
   setTimeout(resizeCanvas, 80);
 });
 
+// Interactive Crosshair Hover State & Last Chart Geometry Cache
+const chartHover = { active: false, x: 0, y: 0, dirty: false };
+let lastChartGeom = null;
+
 // Interactive Price Bar & Time Axis Mouse/Touch Drag Handlers
 canvas.addEventListener('mousedown', (e) => {
   const rect = canvas.getBoundingClientRect();
@@ -7497,16 +8420,16 @@ canvas.addEventListener('mousedown', (e) => {
   const w = rect.width;
   const h = rect.height;
 
-  // Check if click is on Right Price Scale Bar (rightmost 60px)
-  if (x >= w - 60) {
+  // Check if click is on Right Price Scale Bar (rightmost 68px)
+  if (x >= w - 68) {
     chartViewport.isDraggingPriceAxis = true;
     chartViewport.lastMouseX = e.clientX;
     chartViewport.lastMouseY = e.clientY;
     canvas.style.cursor = 'ns-resize';
     return;
   }
-  // Check if click is on Bottom Time Scale Bar (bottom 26px)
-  else if (y >= h - 26) {
+  // Check if click is on Bottom Time Scale Bar (bottom 28px)
+  else if (y >= h - 28) {
     chartViewport.isDraggingTimeAxis = true;
     chartViewport.lastMouseX = e.clientX;
     chartViewport.lastMouseY = e.clientY;
@@ -7518,7 +8441,29 @@ canvas.addEventListener('mousedown', (e) => {
   chartViewport.isPanningChart = true;
   chartViewport.lastMouseX = e.clientX;
   chartViewport.lastMouseY = e.clientY;
-  canvas.style.cursor = 'grab';
+  canvas.style.cursor = 'grabbing';
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  if (!chartViewport.isDraggingPriceAxis && !chartViewport.isDraggingTimeAxis && !chartViewport.isPanningChart) {
+    if (x >= rect.width - 68) canvas.style.cursor = 'ns-resize';
+    else if (y >= rect.height - 28) canvas.style.cursor = 'ew-resize';
+    else canvas.style.cursor = 'crosshair';
+  }
+  chartHover.active = true;
+  chartHover.x = x;
+  chartHover.y = y;
+  chartHover.dirty = true;
+});
+
+canvas.addEventListener('mouseleave', () => {
+  if (chartHover.active) {
+    chartHover.active = false;
+    chartHover.dirty = true;
+  }
 });
 
 window.addEventListener('mousemove', (e) => {
@@ -7560,10 +8505,10 @@ canvas.addEventListener('dblclick', (e) => {
   const w = rect.width;
   const h = rect.height;
 
-  if (x >= w - 60) {
+  if (x >= w - 68) {
     chartViewport.priceZoom = 1.0;
     chartViewport.priceOffset = 0.0;
-  } else if (y >= h - 26) {
+  } else if (y >= h - 28) {
     chartViewport.timeZoom = 1.0;
     chartViewport.candleOffset = 0;
   } else {
@@ -7756,25 +8701,16 @@ function updateAssetToggleUI(asset) {
   const btnBtc = document.getElementById('btnAssetBtc');
   const norm = asset === 'XAUUSD' ? 'GOLD' : asset;
   if (btnGold) {
-    const active = norm === 'GOLD';
-    btnGold.classList.toggle('active', active);
-    btnGold.style.background = active ? 'rgba(245, 215, 110, 0.25)' : 'rgba(245, 215, 110, 0.05)';
-    btnGold.style.borderColor = active ? 'rgba(245, 215, 110, 0.8)' : 'rgba(245, 215, 110, 0.3)';
-    btnGold.style.color = active ? '#f5d76e' : '#d4af37';
+    btnGold.classList.toggle('active', norm === 'GOLD');
+    btnGold.setAttribute('aria-pressed', norm === 'GOLD' ? 'true' : 'false');
   }
   if (btnUs100) {
-    const active = norm === 'US100';
-    btnUs100.classList.toggle('active', active);
-    btnUs100.style.background = active ? 'rgba(168, 85, 247, 0.28)' : 'rgba(168, 85, 247, 0.06)';
-    btnUs100.style.borderColor = active ? 'rgba(192, 132, 252, 0.9)' : 'rgba(168, 85, 247, 0.35)';
-    btnUs100.style.color = active ? '#f3e8ff' : '#c084fc';
+    btnUs100.classList.toggle('active', norm === 'US100');
+    btnUs100.setAttribute('aria-pressed', norm === 'US100' ? 'true' : 'false');
   }
   if (btnBtc) {
-    const active = norm === 'BTC';
-    btnBtc.classList.toggle('active', active);
-    btnBtc.style.background = active ? 'rgba(0, 229, 255, 0.25)' : 'rgba(0, 229, 255, 0.05)';
-    btnBtc.style.borderColor = active ? 'rgba(0, 229, 255, 0.8)' : 'rgba(0, 229, 255, 0.3)';
-    btnBtc.style.color = active ? '#00e5ff' : '#80deea';
+    btnBtc.classList.toggle('active', norm === 'BTC');
+    btnBtc.setAttribute('aria-pressed', norm === 'BTC' ? 'true' : 'false');
   }
 }
 
@@ -12180,38 +13116,36 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
     const minP = centerP - halfSpan;
     const maxP = centerP + halfSpan;
 
-    const priceBarWidth = 62;
-    const timeBarHeight = 26;
+    const priceBarWidth = 68;
+    const timeBarHeight = 28;
     const mainWidth = w - priceBarWidth;
     const mainHeight = h - timeBarHeight;
 
-    const candleAreaWidth = mainWidth * 0.58;
-    const forecastAreaWidth = mainWidth * 0.42;
+    const candleAreaWidth = mainWidth * 0.60;
+    const forecastAreaWidth = mainWidth * 0.40;
     const lastCandle = candles[candles.length - 1];
     const nowTimeSec = lastCandle ? lastCandle.time : Math.floor(Date.now() / 1000);
     const stepSec = forecastData.timeframeStepSeconds || 900;
 
-    // 3. Draw Watermark if enabled
-    if (chartSettings.showWatermark) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-      ctx.font = '800 68px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`GDF · ${currentTimeframe.toUpperCase()}`, mainWidth * 0.45, mainHeight * 0.5);
-      ctx.restore();
-    }
+    // Clean institutional dark plot background
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(0, 0, w, h);
 
-    // 4. Draw Grid Lines if enabled
+    // 4. Draw Minimal Institutional Grid Lines (clean nice-number price intervals)
+    const spanP = Math.max(1e-6, maxP - minP);
+    const roughStep = spanP / 7;
+    const pow10 = Math.pow(10, Math.floor(Math.log10(roughStep)));
+    const normStep = roughStep / pow10;
+    const niceMult = normStep < 1.5 ? 1 : normStep < 3.5 ? 2 : normStep < 7.5 ? 5 : 10;
+    const nicePriceStep = niceMult * pow10;
+
     if (chartSettings.showGrid) {
-      ctx.strokeStyle = 'rgba(40, 60, 95, 0.22)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.055)';
       ctx.lineWidth = 1;
 
-      // Horizontal price grid lines
-      const stepPrice = (maxP - minP) > 30 ? 10 : (maxP - minP) > 15 ? 5 : 2;
-      const startPrice = Math.floor(minP / stepPrice) * stepPrice;
-      for (let p = startPrice; p <= maxP; p += stepPrice) {
-        const y = priceToY(p, minP, maxP, mainHeight);
+      const startPrice = Math.ceil(minP / nicePriceStep) * nicePriceStep;
+      for (let p = startPrice; p <= maxP; p += nicePriceStep) {
+        const y = Math.round(priceToY(p, minP, maxP, mainHeight)) + 0.5;
         if (y >= 0 && y <= mainHeight) {
           ctx.beginPath();
           ctx.moveTo(0, y);
@@ -12220,10 +13154,9 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         }
       }
 
-      // Vertical time grid lines
       const vCols = 6;
       for (let col = 1; col < vCols; col++) {
-        const x = (mainWidth / vCols) * col;
+        const x = Math.round((mainWidth / vCols) * col) + 0.5;
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, mainHeight);
@@ -12241,6 +13174,65 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         mainHeight,
         priceToY,
       });
+    }
+
+    // 4.6 LAYER 1B (BACKGROUND — SOFT): Evidence-Backed Horizon Range Band (50% Core + 90% Outer)
+    // Placed strictly in the background layer so L2 liquidity, candles, and trade clusters stay crisp on top.
+    if (layers.ensemble && ensemble && ensemble.upper95 && ensemble.upper95.length > 0) {
+      const startX = candleAreaWidth;
+      const nSteps = ensemble.upper95.length;
+      const stepW = forecastAreaWidth / nSteps;
+
+      // Soft 90% outer confidence envelope
+      ctx.beginPath();
+      for (let s = 0; s < nSteps; s++) {
+        const x = startX + s * stepW;
+        const yTop = priceToY(ensemble.upper95[s].value, minP, maxP, mainHeight);
+        if (s === 0) ctx.moveTo(x, yTop); else ctx.lineTo(x, yTop);
+      }
+      for (let s = nSteps - 1; s >= 0; s--) {
+        const x = startX + s * stepW;
+        const yBot = priceToY(ensemble.lower05[s].value, minP, maxP, mainHeight);
+        ctx.lineTo(x, yBot);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.035)';
+      ctx.fill();
+
+      // Whisper-quiet dashed outer 90% rails
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 0.9;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      for (let s = 0; s < nSteps; s++) {
+        const x = startX + s * stepW;
+        const yTop = priceToY(ensemble.upper95[s].value, minP, maxP, mainHeight);
+        if (s === 0) ctx.moveTo(x, yTop); else ctx.lineTo(x, yTop);
+      }
+      for (let s = 0; s < nSteps; s++) {
+        const x = startX + s * stepW;
+        const yBot = priceToY(ensemble.lower05[s].value, minP, maxP, mainHeight);
+        if (s === 0) ctx.moveTo(x, yBot); else ctx.lineTo(x, yBot);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Soft 50% core confidence band
+      ctx.beginPath();
+      for (let s = 0; s < nSteps; s++) {
+        const x = startX + s * stepW;
+        const yTop = priceToY(ensemble.upper75[s].value, minP, maxP, mainHeight);
+        if (s === 0) ctx.moveTo(x, yTop); else ctx.lineTo(x, yTop);
+      }
+      for (let s = nSteps - 1; s >= 0; s--) {
+        const x = startX + s * stepW;
+        const yBot = priceToY(ensemble.lower25[s].value, minP, maxP, mainHeight);
+        ctx.lineTo(x, yBot);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(234, 179, 8, 0.055)';
+      ctx.fill();
     }
 
     // 5. Draw Market Sessions (London, NY, Tokyo)
@@ -12469,7 +13461,7 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
       });
     }
 
-    // 8. Draw Candlesticks (Green ↔ Red Continuous Spectrum + Luminosity Volume) & Optional Pulse Flash
+    // 8. Draw Crisp Institutional Price Candles (TradingView / DeepCharts precision — zero neon blur)
     if (layers.candles) {
       if (chartSettings.chartStyle === 'line' || chartSettings.chartStyle === 'area') {
         ctx.beginPath();
@@ -12478,8 +13470,8 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
           const y = priceToY(candles[i].close, minP, maxP, mainHeight);
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
-        ctx.strokeStyle = '#00e676';
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
         if (chartSettings.chartStyle === 'area') {
@@ -12488,90 +13480,61 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
           ctx.lineTo(candleStep * 0.5, mainHeight);
           ctx.closePath();
           const areaGrad = ctx.createLinearGradient(0, 0, 0, mainHeight);
-          areaGrad.addColorStop(0, 'rgba(0, 230, 118, 0.24)');
-          areaGrad.addColorStop(1, 'rgba(0, 230, 118, 0.01)');
+          areaGrad.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+          areaGrad.addColorStop(1, 'rgba(56, 189, 248, 0.01)');
           ctx.fillStyle = areaGrad;
           ctx.fill();
         }
       } else {
-        // Spectrum Candlesticks:
-        // - Hue is a continuous spectrum strictly between Green (buy pressure) and Red (sell pressure) — never gold/cyan/amber.
-        // - Luminosity / glow intensity encodes relative volume only (brighter glow = higher volume).
         let pulseCandleIdx = -1;
         let maxPulseScore = -1;
 
+        ctx.shadowBlur = 0;
         for (let i = 0; i < candles.length; i++) {
           const c = candles[i];
           const x = i * candleStep + candleStep * 0.5;
-          if (x + candleStep < 0 || x - candleStep > candleAreaWidth + 8) continue; // Horizontal culling
+          if (x + candleStep < 0 || x - candleStep > candleAreaWidth + 8) continue;
 
           const openY = priceToY(c.open, minP, maxP, mainHeight);
           const closeY = priceToY(c.close, minP, maxP, mainHeight);
           const highY = priceToY(c.high, minP, maxP, mainHeight);
           const lowY = priceToY(c.low, minP, maxP, mainHeight);
 
-          const range = Math.max(0.05, c.high - c.low);
-          const rejectionLow = (c.close - c.low) / range;
-          const deltaNormalized = (c.close - c.open) / range;
-          const wBull = Math.max(0.0, Math.min(1.0, 0.42 * rejectionLow + 0.58 * (0.5 + 0.5 * deltaNormalized)));
-
+          const isUp = c.close >= c.open;
           const vRatio = (c.volume || 1000) / Math.max(1, avgVol);
-          const lightness = Math.round(38 + Math.min(1.35, vRatio) * 22);
-          const alpha = Math.min(1.0, 0.58 + Math.min(1.0, vRatio) * 0.42);
+          const bodyAlpha = Math.min(0.98, 0.78 + Math.min(1.0, vRatio) * 0.20);
 
-          // Strict Green ↔ Red opponent spectrum (never gold/amber 40°..65° or cyan 175°..200°)
-          let hue;
-          let sat;
-          if (chartSettings.chartStyle === 'standard') {
-            hue = c.close >= c.open ? 142 : 354;
-            sat = 92;
-          } else {
-            const netDominance = (wBull - 0.5) * 2; // [-1 (pure sell), +1 (pure buy)]
-            const domMag = Math.abs(netDominance);
-            if (netDominance >= 0) {
-              // Buy-side spectrum: shifts continuously toward pure emerald green (134°..146°)
-              hue = Math.round(134 + domMag * 12);
-              sat = Math.round(44 + Math.pow(domMag, 0.72) * 54);
-            } else {
-              // Sell-side spectrum: shifts continuously toward pure crimson red (350°..358°)
-              hue = Math.round(350 + domMag * 8);
-              sat = Math.round(44 + Math.pow(domMag, 0.72) * 54);
-            }
-          }
+          const fillCol = isUp
+            ? `rgba(16, 185, 129, ${bodyAlpha.toFixed(2)})`
+            : `rgba(244, 63, 94, ${bodyAlpha.toFixed(2)})`;
+          const wickCol = isUp ? '#34d399' : '#fb7185';
 
-          const candleColor = `hsla(${hue}, ${sat}%, ${lightness}%, ${alpha})`;
-
-          // Luminosity / glow intensity encodes relative volume only (shadowBlur enabled in Full mode when not dragging)
-          if (allowGlow && vRatio > 1.15) {
-            const glowAlpha = Math.min(0.80, 0.25 + (vRatio - 1.0) * 0.38);
-            ctx.shadowColor = `hsla(${hue}, 100%, ${Math.min(78, lightness + 14)}%, ${glowAlpha.toFixed(3)})`;
-            ctx.shadowBlur = Math.min(10, Math.round(3 + vRatio * 4));
-          } else {
-            ctx.shadowBlur = 0;
-          }
-
-          // Wick
-          ctx.strokeStyle = candleColor;
-          ctx.lineWidth = 1.25;
+          // Crisp 1px Wick
+          ctx.strokeStyle = wickCol;
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.moveTo(x, highY);
-          ctx.lineTo(x, lowY);
+          ctx.moveTo(Math.round(x) + 0.5, highY);
+          ctx.lineTo(Math.round(x) + 0.5, lowY);
           ctx.stroke();
 
-          // Body
+          // Crisp Body
           const top = Math.min(openY, closeY);
-          const bodyH = Math.max(2.5, Math.abs(openY - closeY));
-          const bodyW = Math.max(3.2, candleStep * 0.64);
+          const bodyH = Math.max(1.8, Math.abs(openY - closeY));
+          const bodyW = Math.max(2.6, Math.min(14, candleStep * 0.66));
 
-          ctx.fillStyle = candleColor;
+          ctx.fillStyle = fillCol;
           ctx.fillRect(x - bodyW * 0.5, top, bodyW, bodyH);
 
-          ctx.strokeStyle = `hsla(${hue}, 100%, ${Math.min(86, lightness + 16)}%, 0.92)`;
-          ctx.lineWidth = 0.8;
-          ctx.strokeRect(x - bodyW * 0.5, top, bodyW, bodyH);
+          // Subtle crisp edge on larger bodies
+          if (bodyW >= 4.5) {
+            ctx.strokeStyle = wickCol;
+            ctx.lineWidth = 0.65;
+            ctx.strokeRect(x - bodyW * 0.5, top, bodyW, bodyH);
+          }
 
-          // Track strongest momentum ignition candle in the middle-recent window for the Pulse Flash marker
           if (i >= Math.floor(candles.length * 0.35) && i <= candles.length - 3) {
+            const range = Math.max(0.05, c.high - c.low);
+            const deltaNormalized = (c.close - c.open) / range;
             const pScore = vRatio * range * (0.6 + Math.abs(deltaNormalized));
             if (pScore > maxPulseScore) {
               maxPulseScore = pScore;
@@ -12579,7 +13542,6 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
             }
           }
         }
-        ctx.shadowBlur = 0;
 
         // Draw Pulse Flash only when legacy Streamlines overlay is explicitly enabled (keeps Bookmap view clean)
         if (layers.particles && pulseCandleIdx >= 0 && candles[pulseCandleIdx]) {
@@ -12657,131 +13619,11 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
 
     const closes = candles.map(c => c.close);
 
-    // 10. Draw Historical EKF ±1σ/±2σ Trajectory Envelopes & Forecast Plumes
-    if (layers.ensemble && candles.length >= 4) {
-      // Phase 6: Historical Filtered State +1σ (P75) and +2σ (P95) Uncertainty Envelopes on 2D Canvas
-      const histEma = calculateEMA(closes, 8);
-      const garchPct = (forecastData.garchVolatility?.currentVolPct || 0.35) / 100;
-      const nisMult = forecastData.observerTelemetry?.innovationConsistency?.state === 'FILTER_DIVERGENCE'
-        ? 1.5
-        : forecastData.observerTelemetry?.innovationConsistency?.state === 'TAIL_SHOCK'
-        ? 1.25
-        : 1.0;
-      const barSig = Math.max(0.45, (candles[candles.length - 1]?.close || 2900) * garchPct * nisMult);
-
-      // Historical ±2σ outer band fill
-      ctx.beginPath();
-      let hStarted = false;
-      for (let i = 0; i < candles.length; i++) {
-        const anchorVal = histEma[i] ?? candles[i].close;
-        const x = i * candleStep + candleStep * 0.5;
-        const y = priceToY(anchorVal + barSig * 2.0, minP, maxP, mainHeight);
-        if (!hStarted) { ctx.moveTo(x, y); hStarted = true; } else ctx.lineTo(x, y);
-      }
-      for (let i = candles.length - 1; i >= 0; i--) {
-        const anchorVal = histEma[i] ?? candles[i].close;
-        const x = i * candleStep + candleStep * 0.5;
-        const y = priceToY(anchorVal - barSig * 2.0, minP, maxP, mainHeight);
-        ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 229, 255, 0.032)';
-      ctx.fill();
-
-      // Subtle dashed confidence rails along historical trajectory
-      ctx.save();
-      ctx.strokeStyle = 'rgba(130, 170, 220, 0.26)';
-      ctx.lineWidth = 1.0;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      for (let i = 0; i < candles.length; i++) {
-        const anchorVal = histEma[i] ?? candles[i].close;
-        const x = i * candleStep + candleStep * 0.5;
-        const y = priceToY(anchorVal + barSig * 1.85, minP, maxP, mainHeight);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      for (let i = 0; i < candles.length; i++) {
-        const anchorVal = histEma[i] ?? candles[i].close;
-        const x = i * candleStep + candleStep * 0.5;
-        const y = priceToY(anchorVal - barSig * 1.85, minP, maxP, mainHeight);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      // Smooth historical filtered latent state curve leading into the live forecast
-      ctx.save();
-      ctx.beginPath();
-      const smoothStartIdx = Math.max(0, Math.floor(candles.length * 0.25));
-      for (let i = smoothStartIdx; i < candles.length; i++) {
-        const anchorVal = (histEma[i] ?? candles[i].close) + barSig * 1.15;
-        const x = i * candleStep + candleStep * 0.5;
-        const y = priceToY(anchorVal, minP, maxP, mainHeight);
-        if (i === smoothStartIdx) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = 'rgba(245, 215, 110, 0.72)';
-      ctx.shadowColor = 'rgba(245, 215, 110, 0.45)';
-      ctx.shadowBlur = 6;
-      ctx.stroke();
-      ctx.restore();
-    }
-
+    // 10. Draw Evidence-Backed Median Line & Optional Drift Trajectories (Range fills already drawn in Background Layer 1B)
     if (layers.ensemble && ensemble && ensemble.upper95 && ensemble.upper95.length > 0) {
       const startX = candleAreaWidth;
       const nSteps = ensemble.upper95.length;
       const stepW = forecastAreaWidth / nSteps;
-
-      // Outer ±2σ (+2σ (P95) / -2σ (P5), 95% Confidence Band)
-      ctx.beginPath();
-      for (let s = 0; s < nSteps; s++) {
-        const x = startX + s * stepW;
-        const yTop = priceToY(ensemble.upper95[s].value, minP, maxP, mainHeight);
-        if (s === 0) ctx.moveTo(x, yTop); else ctx.lineTo(x, yTop);
-      }
-      for (let s = nSteps - 1; s >= 0; s--) {
-        const x = startX + s * stepW;
-        const yBot = priceToY(ensemble.lower05[s].value, minP, maxP, mainHeight);
-        ctx.lineTo(x, yBot);
-      }
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 229, 255, 0.045)';
-      ctx.fill();
-
-      // Subtle dashed outer confidence boundary rails (68% · 95%)
-      ctx.save();
-      ctx.strokeStyle = 'rgba(148, 178, 220, 0.28)';
-      ctx.lineWidth = 1.0;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      for (let s = 0; s < nSteps; s++) {
-        const x = startX + s * stepW;
-        const yTop = priceToY(ensemble.upper95[s].value, minP, maxP, mainHeight);
-        if (s === 0) ctx.moveTo(x, yTop); else ctx.lineTo(x, yTop);
-      }
-      for (let s = 0; s < nSteps; s++) {
-        const x = startX + s * stepW;
-        const yBot = priceToY(ensemble.lower05[s].value, minP, maxP, mainHeight);
-        if (s === 0) ctx.moveTo(x, yBot); else ctx.lineTo(x, yBot);
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      // Inner ±1σ (+1σ (P75) / -1σ (P25), 68% Confidence Core)
-      ctx.beginPath();
-      for (let s = 0; s < nSteps; s++) {
-        const x = startX + s * stepW;
-        const yTop = priceToY(ensemble.upper75[s].value, minP, maxP, mainHeight);
-        if (s === 0) ctx.moveTo(x, yTop); else ctx.lineTo(x, yTop);
-      }
-      for (let s = nSteps - 1; s >= 0; s--) {
-        const x = startX + s * stepW;
-        const yBot = priceToY(ensemble.lower25[s].value, minP, maxP, mainHeight);
-        ctx.lineTo(x, yBot);
-      }
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(245, 215, 110, 0.085)';
-      ctx.fill();
 
       // (a) Solid Calibrated Zero-Drift Median Trajectory ("Evidence-backed range")
       ctx.beginPath();
@@ -12790,12 +13632,9 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         const y = priceToY(ensemble.medianTrack[s].value, minP, maxP, mainHeight);
         if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.92)';
-      ctx.shadowColor = 'rgba(148, 163, 184, 0.45)';
-      ctx.shadowBlur = 6;
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.86)';
       ctx.stroke();
-      ctx.shadowBlur = 0;
 
       // Terminal tip dot on the Solid Zero-Drift Median ("Evidence-backed range")
       const lastLiveStep = nSteps - 1;
@@ -13139,63 +13978,63 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
       }
     }
 
-    // 11. Draw Right Price Scale Bar (Calm Scientific Axis)
-    ctx.fillStyle = 'rgba(6, 11, 20, 0.92)';
+    // 11. Draw Right Price Scale Bar (Crisp Institutional Axis)
+    ctx.fillStyle = '#090e18';
     ctx.fillRect(mainWidth, 0, priceBarWidth, mainHeight);
-    ctx.strokeStyle = 'rgba(40, 60, 95, 0.35)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(mainWidth, 0);
-    ctx.lineTo(mainWidth, mainHeight);
+    ctx.moveTo(Math.round(mainWidth) + 0.5, 0);
+    ctx.lineTo(Math.round(mainWidth) + 0.5, mainHeight);
     ctx.stroke();
 
-    const pTicks = 7;
-    for (let i = 1; i < pTicks; i++) {
-      const pVal = minP + (maxP - minP) * (i / pTicks);
+    const startTickP = Math.ceil(minP / nicePriceStep) * nicePriceStep;
+    ctx.font = '500 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (let pVal = startTickP; pVal <= maxP; pVal += nicePriceStep) {
       const y = priceToY(pVal, minP, maxP, mainHeight);
-      ctx.fillStyle = 'rgba(176, 190, 212, 0.78)';
-      ctx.font = '500 10px monospace';
-      ctx.textAlign = 'left';
-      const formattedP = (maxP - minP) >= 14
+      if (y < 12 || y > mainHeight - 12) continue;
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+      const formattedP = nicePriceStep >= 1
         ? Math.round(pVal).toLocaleString('en-US')
         : pVal.toFixed(1);
-      ctx.fillText(formattedP, mainWidth + 8, y + 3);
+      ctx.fillText(formattedP, mainWidth + 8, y);
     }
 
-    // Current Price Tag on Right Price Bar (Subtle & Calm)
+    // Current Price Tag on Right Price Bar (High-Contrast Institutional Pill)
     const curP = forecastData.currentPrice;
     const curY = priceToY(curP, minP, maxP, mainHeight);
     if (curY >= 0 && curY <= mainHeight) {
-      ctx.strokeStyle = 'rgba(245, 215, 110, 0.25)';
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.28)';
       ctx.lineWidth = 1;
-      ctx.setLineDash([3, 5]);
+      ctx.setLineDash([3, 4]);
       ctx.beginPath();
       ctx.moveTo(0, curY);
       ctx.lineTo(mainWidth, curY);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = 'rgba(245, 215, 110, 0.16)';
-      ctx.strokeStyle = 'rgba(245, 215, 110, 0.65)';
-      ctx.lineWidth = 1;
-      ctx.fillRect(mainWidth + 2, curY - 8, priceBarWidth - 4, 16);
-      ctx.strokeRect(mainWidth + 2, curY - 8, priceBarWidth - 4, 16);
-      ctx.fillStyle = '#f5d76e';
-      ctx.font = '700 9.5px monospace';
-      ctx.fillText(curP.toFixed(1), mainWidth + 6, curY + 3);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(mainWidth + 1, curY - 9, priceBarWidth - 2, 18);
+      ctx.fillStyle = '#070b12';
+      ctx.font = '700 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(curP.toFixed(curP >= 1000 ? 1 : 2), mainWidth + 6, curY + 0.5);
     }
 
-    // 12. Draw Bottom Time Scale Bar (Calm Scientific Timeline)
-    ctx.fillStyle = 'rgba(6, 11, 20, 0.94)';
+    // 12. Draw Bottom Time Scale Bar (Crisp Institutional Timeline)
+    ctx.fillStyle = '#090e18';
     ctx.fillRect(0, mainHeight, w, timeBarHeight);
-    ctx.strokeStyle = 'rgba(40, 60, 95, 0.38)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.beginPath();
-    ctx.moveTo(0, mainHeight);
-    ctx.lineTo(w, mainHeight);
+    ctx.moveTo(0, Math.round(mainHeight) + 0.5);
+    ctx.lineTo(w, Math.round(mainHeight) + 0.5);
     ctx.stroke();
 
     ctx.save();
-    ctx.direction = 'ltr'; // Ensure strict LTR formatting so colons and numbers are NEVER reversed
+    ctx.direction = 'ltr';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -13204,7 +14043,7 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
     for (let i = Math.floor(tInterval * 0.4); i < candles.length; i += tInterval) {
       const c = candles[i];
       const x = i * candleStep + candleStep * 0.5;
-      if (x < 22 || x > candleAreaWidth - 18) continue;
+      if (x < 26 || x > candleAreaWidth - 22) continue;
       const d = new Date(c.time * 1000);
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
@@ -13214,15 +14053,15 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         ? `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${hh}:00`
         : `${hh}:${mm}`;
 
-      ctx.fillStyle = 'rgba(176, 190, 212, 0.78)';
-      ctx.font = '500 10px monospace';
-      ctx.fillText(tStr, x, mainHeight + 13);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillText(tStr, x, mainHeight + timeBarHeight * 0.5);
     }
 
-    // B. Real-Time Present Dividing Line (Subtle boundary between past & future)
-    const nowX = candleAreaWidth;
+    // B. Real-Time Present Dividing Line (Clean hairline boundary between history & projection)
+    const nowX = Math.round(candleAreaWidth) + 0.5;
     ctx.save();
-    ctx.strokeStyle = 'rgba(130, 170, 220, 0.22)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
     ctx.lineWidth = 1.0;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
@@ -13231,7 +14070,7 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
     ctx.stroke();
     ctx.restore();
 
-    // C. Future Forecast Timeline Ticks (under the forecast region: candleAreaWidth to mainWidth)
+    // C. Future Forecast Timeline Ticks
     if (layers.ensemble && ensemble && ensemble.upper95 && ensemble.upper95.length > 0) {
       const nSteps = ensemble.upper95.length;
       const stepW = forecastAreaWidth / nSteps;
@@ -13246,12 +14085,32 @@ function renderStaticChartLayer(ctx, w, h, allowGlow) {
         const fMm = String(fDate.getMinutes()).padStart(2, '0');
         const fClock = `${fHh}:${fMm}`;
 
-        ctx.fillStyle = 'rgba(176, 190, 212, 0.78)';
-        ctx.font = '500 10px monospace';
-        ctx.fillText(fClock, x, mainHeight + 13);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        ctx.fillText(fClock, x, mainHeight + timeBarHeight * 0.5);
       }
     }
     ctx.restore();
+
+    // Cache chart geometry for lightweight interactive crosshair & tooltip overlay in renderLoop
+    lastChartGeom = {
+      w,
+      h,
+      mainWidth,
+      mainHeight,
+      priceBarWidth,
+      timeBarHeight,
+      minP,
+      maxP,
+      candleAreaWidth,
+      forecastAreaWidth,
+      candles,
+      candleStep,
+      ensemble,
+      nowTimeSec,
+      stepSec,
+      priceToY,
+    };
   }
 }
 
@@ -13446,11 +14305,14 @@ function renderLoop(nowMs = performance.now()) {
   const flowActive = flowQualityMode !== 'off' && layers.particles;
   const flowTickDue = flowActive && ((nowMs - lastFlowTickMs) >= flowIntervalMs);
 
-  // Skip frame work completely if static chart is clean, no flow tick is due, and no interactive drag/preview is active
-  if (!needsStaticRedraw && !flowTickDue && !isActivelyInteracting) {
+  const hoverDirty = chartHover.dirty;
+
+  // Skip frame work completely if static chart is clean, no flow tick is due, no drag, and no crosshair change
+  if (!needsStaticRedraw && !flowTickDue && !isActivelyInteracting && !hoverDirty) {
     animationFrameId = requestAnimationFrame(renderLoop);
     return;
   }
+  chartHover.dirty = false;
 
   const allowGlow = (flowQualityMode === 'full') && !isActivelyInteracting;
 
@@ -13474,6 +14336,11 @@ function renderLoop(nowMs = performance.now()) {
 
   if (flowActive) {
     renderFlowOverlay(ctx, nowMs, skipParticleAdvection, allowGlow);
+  }
+
+  // Precision interactive crosshair & context-aware tooltip overlay
+  if (chartHover.active && !isActivelyInteracting && lastChartGeom && window.GDFBookmap && typeof window.GDFBookmap.renderCrosshairAndTooltip === 'function') {
+    window.GDFBookmap.renderCrosshairAndTooltip(ctx, lastChartGeom, chartHover);
   }
 
   animationFrameId = requestAnimationFrame(renderLoop);

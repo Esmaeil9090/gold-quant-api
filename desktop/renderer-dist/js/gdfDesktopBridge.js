@@ -234,29 +234,29 @@
     backdrop.setAttribute('role', 'dialog');
     backdrop.setAttribute('aria-modal', 'true');
     backdrop.style.cssText =
-      'position:fixed;inset:0;z-index:99998;background:rgba(2,6,23,0.82);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      'position:fixed;inset:0;z-index:99998;background:rgba(4,7,14,0.84);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
 
     const currentApiBase = window.GDF_API_BASE_URL || window.gdfDesktop.initialApiBaseUrl || '';
 
     backdrop.innerHTML = `
-      <div style="width:min(560px,95vw);background:#0b1220;border:1px solid rgba(56,189,248,0.45);border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,0.65);overflow:hidden;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-        <div style="padding:14px 18px;border-bottom:1px solid rgba(51,65,85,0.8);display:flex;justify-content:space-between;align-items:center;background:#070c17;">
-          <div style="font-size:14px;font-weight:800;color:#f5d76e;">GDF Desktop Settings · v${escHtml(window.gdfDesktop.appVersion || '1.0.0')}</div>
-          <button type="button" id="gdfSettingsCloseBtn" style="padding:4px 9px;border-radius:5px;border:1px solid #334155;background:#0f172a;color:#cbd5e1;font-size:11px;cursor:pointer;">✕ Close</button>
+      <div style="width:min(540px,95vw);background:#0d131f;border:1px solid rgba(148,163,184,0.24);border-radius:10px;box-shadow:0 24px 64px rgba(0,0,0,0.72);overflow:hidden;color:#f1f5f9;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+        <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.14);display:flex;justify-content:space-between;align-items:center;background:#090e18;">
+          <div style="font-size:13px;font-weight:700;color:#f8fafc;letter-spacing:0.02em;">GDF Desktop · v${escHtml(window.gdfDesktop.appVersion || '1.0.0')}</div>
+          <button type="button" id="gdfSettingsCloseBtn" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.22);background:#121a2a;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">Close</button>
         </div>
         <div style="padding:16px;display:flex;flex-direction:column;gap:12px;font-size:12px;">
           <div>
-            <label for="gdfSettingsApiUrlInput" style="display:block;font-weight:700;color:#7dd3fc;margin-bottom:4px;">GDF Cloud Backend HTTPS Endpoint</label>
-            <input id="gdfSettingsApiUrlInput" type="url" value="${escHtml(currentApiBase)}" placeholder="https://gold-quant-api.onrender.com" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid #334155;background:#070f1d;color:#f8fafc;font-family:monospace;font-size:11.5px;" />
-            <div style="font-size:10.5px;color:#94a3b8;margin-top:4px;">All market feeds, operator authentication, External Visual Capture, and Gemini Live WebSockets route through this HTTPS backend. Zero API keys are stored in the desktop executable.</div>
+            <label for="gdfSettingsApiUrlInput" style="display:block;font-weight:600;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Cloud Backend HTTPS Endpoint</label>
+            <input id="gdfSettingsApiUrlInput" type="url" value="${escHtml(currentApiBase)}" placeholder="https://gold-quant-api.onrender.com" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.22);background:#070b12;color:#f8fafc;font-family:'JetBrains Mono',monospace;font-size:11.5px;" />
+            <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.45;">Market feeds, operator sessions, External Visual Capture, and Gemini Live WebSockets route through this HTTPS backend. Zero API keys are stored in the desktop executable.</div>
           </div>
 
-          <div id="gdfSettingsStatusBox" style="display:none;padding:8px 10px;border-radius:6px;font-family:monospace;font-size:11px;line-height:1.4;"></div>
+          <div id="gdfSettingsStatusBox" style="display:none;padding:8px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.45;"></div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid rgba(51,65,85,0.6);">
-            <button type="button" id="gdfSettingsTestBtn" style="padding:7px 12px;border-radius:6px;border:1px solid rgba(56,189,248,0.55);background:rgba(56,189,248,0.16);color:#e0f2fe;font-weight:700;font-size:11px;cursor:pointer;">Test Backend Connection</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);">
+            <button type="button" id="gdfSettingsTestBtn" style="padding:7px 12px;border-radius:6px;border:1px solid rgba(148,163,184,0.24);background:#121a2a;color:#e2e8f0;font-weight:600;font-size:11.5px;cursor:pointer;">Test Connection</button>
             <div style="display:flex;gap:8px;">
-              <button type="button" id="gdfSettingsSaveBtn" style="padding:7px 14px;border-radius:6px;border:1px solid rgba(16,185,129,0.7);background:linear-gradient(135deg,#059669,#0284c7);color:#ffffff;font-weight:800;font-size:11px;cursor:pointer;">Save &amp; Reload GDF</button>
+              <button type="button" id="gdfSettingsSaveBtn" style="padding:7px 14px;border-radius:6px;border:1px solid rgba(16,185,129,0.55);background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;font-size:11.5px;cursor:pointer;">Save &amp; Reload</button>
             </div>
           </div>
         </div>
@@ -271,8 +271,8 @@
     const showStatus = (msg, isError) => {
       if (!statusEl) return;
       statusEl.style.display = 'block';
-      statusEl.style.background = isError ? 'rgba(244,63,94,0.14)' : 'rgba(16,185,129,0.14)';
-      statusEl.style.border = isError ? '1px solid rgba(244,63,94,0.5)' : '1px solid rgba(16,185,129,0.5)';
+      statusEl.style.background = isError ? 'rgba(244,63,94,0.12)' : 'rgba(16,185,129,0.12)';
+      statusEl.style.border = isError ? '1px solid rgba(244,63,94,0.4)' : '1px solid rgba(16,185,129,0.4)';
       statusEl.style.color = isError ? '#fda4af' : '#6ee7b7';
       statusEl.textContent = msg;
     };
@@ -320,20 +320,20 @@
     const bar = document.createElement('div');
     bar.id = 'gdfElectronDesktopBar';
     bar.style.cssText =
-      'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:5px 14px;background:linear-gradient(90deg,#071020,#0b1930);border-bottom:1px solid rgba(56,189,248,0.28);font-family:monospace;font-size:10.5px;color:#cbd5e1;';
+      "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 20px;background:#090e18;border-bottom:1px solid rgba(148,163,184,0.14);font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#94a3b8;";
 
     const apiUrl = window.GDF_API_BASE_URL || window.gdfDesktop.initialApiBaseUrl || '';
     bar.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span style="color:#f5d76e;font-weight:800;">GDF DESKTOP v${escHtml(window.gdfDesktop.appVersion || '1.0.0')}</span>
-        <span style="color:#64748b;">|</span>
-        <span>Backend: <code style="color:#7dd3fc;">${escHtml(apiUrl)}</code></span>
-        <span style="color:#64748b;">|</span>
-        <span style="color:#94a3b8;">Native External Capture Ready</span>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="color:#f1f5f9;font-weight:700;letter-spacing:0.04em;">GDF DESKTOP v${escHtml(window.gdfDesktop.appVersion || '1.0.0')}</span>
+        <span style="color:rgba(100,116,139,0.5);">·</span>
+        <span>Backend <code style="color:#cbd5e1;">${escHtml(apiUrl)}</code></span>
+        <span style="color:rgba(100,116,139,0.5);">·</span>
+        <span style="color:#6ee7b7;">Native Capture Ready</span>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <button type="button" id="gdfDesktopBarBtnCapture" style="padding:3px 9px;border-radius:4px;border:1px solid rgba(16,185,129,0.55);background:rgba(16,185,129,0.16);color:#6ee7b7;font-size:10px;font-weight:700;cursor:pointer;">Capture External Screen</button>
-        <button type="button" id="gdfDesktopBarBtnSettings" style="padding:3px 9px;border-radius:4px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.15);color:#e0f2fe;font-size:10px;font-weight:700;cursor:pointer;">⚙ Backend Settings</button>
+        <button type="button" id="gdfDesktopBarBtnCapture" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.22);background:#121a2a;color:#e2e8f0;font-family:'Plus Jakarta Sans',sans-serif;font-size:11px;font-weight:600;cursor:pointer;">Capture Screen</button>
+        <button type="button" id="gdfDesktopBarBtnSettings" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.22);background:#121a2a;color:#cbd5e1;font-family:'Plus Jakarta Sans',sans-serif;font-size:11px;font-weight:600;cursor:pointer;">Backend Settings</button>
       </div>
     `;
 

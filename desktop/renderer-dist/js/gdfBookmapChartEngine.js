@@ -1,17 +1,20 @@
 /**
  * @file public/js/gdfBookmapChartEngine.js
- * @description Redesigned Bookmap / DeepCharts Layered Canvas Renderer + Unified Two-Regime Executive Cockpit.
+ * @description Institutional Bookmap / DeepCharts Layered Canvas Renderer + Unified Two-Regime Executive Cockpit.
  *
  * STRICT ARCHITECTURAL INVARIANTS:
  * - Zero frontend financial recalculations: exclusively renders typed backend contracts from /api/chart/bookmap-feed.
  * - Strict Back-to-Front Visual Hierarchy:
- *     1. Background (low opacity, calm): Gamma profile histogram, Zero Gamma, Call Wall, Put Wall, Max Pain, multi-DTE levels.
- *     2. Middle (core visual): Bookmap-style time x price L2 Liquidity Heatmap (PAXG spot-converted for Gold, native BTC L2, honest US100 OHLCV shelves) + live DOM wall bars.
- *     3. Foreground (dominant & clear): Spot-referenced price (rendered by host canvas), visually dominant aggressive trade bubbles, live Order-Flow Imbalance (OFI) gauge, supporting current-day ORB lines.
- * - Transparent PAXG -> XAU/USD spot basis inspection without silently mixing futures, spot, and token prices.
+ *     1. Background (lowest opacity, calm): Multi-DTE Gamma profile, Zero Gamma, Call Wall, Put Wall, Max Pain, evidence-backed range bands.
+ *     2. Middle (core visual): Clean Bookmap-style diverging L2 Liquidity Heatmap (cool slate-teal bids vs warm amber-coral asks) + live DOM bars.
+ *     3. Foreground (crisp & dominant): Spot-referenced price candles, spatially clustered & area-scaled non-overlapping trade bubbles, compact OFI gauge, interactive crosshair & hover tooltip.
+ * - Transparent PAXG -> XAU/USD spot basis inspection & honest modeled gamma attribution.
  */
 (function initGdfBookmapChartEngine() {
   'use strict';
+
+  const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  const FONT_SANS = '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
   function escHtml(v) {
     return String(v ?? '')
@@ -61,36 +64,52 @@
     return '15m';
   }
 
-  // Bookmap classic thermal liquidity color ramp (deep indigo -> royal blue -> cyan -> amber -> bright gold)
-  function bookmapHeatColor(intensity, alphaScale = 1.0) {
+  /**
+   * Calm institutional diverging liquidity palette:
+   * - Resting Bids: deep slate-teal -> crisp cyan-teal
+   * - Resting Asks: deep warm amber-slate -> muted coral-amber
+   * Keeps opacity controlled so candles and trade clusters always remain sharp.
+   */
+  function bookmapHeatColor(intensity, alphaScale = 1.0, side = null) {
     const t = Math.max(0, Math.min(1, Number(intensity) || 0));
-    let r, g, b, a;
-    if (t < 0.25) {
-      const u = t / 0.25;
-      r = Math.round(12 + u * 16);
-      g = Math.round(24 + u * 44);
-      b = Math.round(68 + u * 96);
-      a = (0.14 + u * 0.14) * alphaScale;
-    } else if (t < 0.55) {
-      const u = (t - 0.25) / 0.30;
-      r = Math.round(28 - u * 16);
-      g = Math.round(68 + u * 116);
-      b = Math.round(164 + u * 52);
-      a = (0.28 + u * 0.18) * alphaScale;
-    } else if (t < 0.80) {
-      const u = (t - 0.55) / 0.25;
-      r = Math.round(12 + u * 233);
-      g = Math.round(184 - u * 26);
-      b = Math.round(216 - u * 200);
-      a = (0.46 + u * 0.22) * alphaScale;
+    const curved = Math.pow(t, 0.85);
+    let r, g, b, baseAlpha;
+
+    if (side === 'BID') {
+      r = Math.round(14 + curved * 30);
+      g = Math.round(88 + curved * 124);
+      b = Math.round(112 + curved * 84);
+      baseAlpha = 0.07 + curved * 0.36;
+    } else if (side === 'ASK') {
+      r = Math.round(146 + curved * 104);
+      g = Math.round(68 + curved * 76);
+      b = Math.round(28 + curved * 32);
+      baseAlpha = 0.07 + curved * 0.36;
     } else {
-      const u = (t - 0.80) / 0.20;
-      r = Math.round(245 + u * 10);
-      g = Math.round(158 + u * 84);
-      b = Math.round(16 + u * 130);
-      a = (0.68 + u * 0.22) * alphaScale;
+      // Neutral fallback gradient when side is unspecified
+      r = Math.round(30 + curved * 52);
+      g = Math.round(74 + curved * 108);
+      b = Math.round(126 + curved * 96);
+      baseAlpha = 0.06 + curved * 0.32;
     }
-    return `rgba(${r}, ${g}, ${b}, ${Math.min(0.92, a).toFixed(3)})`;
+
+    const alpha = Math.max(0.03, Math.min(0.56, baseAlpha * alphaScale));
+    return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
   }
 
   const state = {
@@ -103,6 +122,7 @@
     detectorsExpanded: false,
     pollTimer: null,
     inFlightKey: null,
+    lastRenderedClusters: [],
   };
 
   function requestHostRedraw() {
@@ -135,7 +155,6 @@
       if (!res.ok || data.status !== 'SUCCESS') {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
-      // Guard against stale async responses after an asset switch
       if (getActiveAsset() !== asset) return;
 
       state.feed = data;
@@ -158,7 +177,7 @@
   }
 
   // ============================================================================
-  // LAYER 1 (BACKGROUND — LOW OPACITY, CALM): GAMMA STRUCTURE OVERLAY
+  // LAYER 1 (BACKGROUND — LOWEST OPACITY, CALM): GAMMA STRUCTURE OVERLAY
   // ============================================================================
   function renderGammaBackgroundLayer(ctx, geom) {
     const feed = state.feed;
@@ -168,112 +187,130 @@
 
     ctx.save();
 
-    // 1A. Subtle Strike Gamma Exposure Histogram anchored cleanly to the left margin (max 11% chart width)
-    const maxBarW = Math.min(84, mainWidth * 0.11);
+    // 1A. Ultra-calm Strike Gamma Exposure Histogram anchored on left edge (max 8% width)
+    const maxBarW = Math.min(64, mainWidth * 0.08);
     const strikes = Array.isArray(gamma.strikeProfile) ? gamma.strikeProfile : [];
     if (strikes.length > 0) {
-      const barH = Math.max(3, Math.min(10, Math.round((mainHeight / Math.max(12, strikes.length)) * 0.62)));
+      const barH = Math.max(2.5, Math.min(7, Math.round((mainHeight / Math.max(14, strikes.length)) * 0.52)));
       for (const s of strikes) {
         if (s.price < minP || s.price > maxP) continue;
         const y = priceToY(s.price, minP, maxP, mainHeight);
-        if (y < 6 || y > mainHeight - 6) continue;
-        const bw = Math.max(4, s.normalizedStrength * maxBarW);
+        if (y < 10 || y > mainHeight - 18) continue;
+        const bw = Math.max(3, s.normalizedStrength * maxBarW);
         ctx.fillStyle =
           s.polarity === 'POSITIVE'
-            ? 'rgba(45, 212, 191, 0.16)'
-            : 'rgba(244, 63, 94, 0.15)';
+            ? 'rgba(45, 212, 191, 0.11)'
+            : 'rgba(244, 63, 94, 0.10)';
         ctx.fillRect(0, y - barH * 0.5, bw, barH);
       }
     }
 
-    // Helper for calm horizontal gamma reference bands/lines
-    const drawStructuralLevel = (price, label, strokeStyle, bandFill, dash, textColor) => {
-      if (price === null || price === undefined || !Number.isFinite(price)) return;
-      if (price < minP || price > maxP) return;
-      const y = priceToY(price, minP, maxP, mainHeight);
-      if (y < 8 || y > mainHeight - 8) return;
-
-      if (bandFill) {
-        ctx.fillStyle = bandFill;
-        ctx.fillRect(0, y - 5, mainWidth, 10);
-      }
-      ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = 1.1;
-      ctx.setLineDash(dash || []);
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(mainWidth, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Quiet left-aligned label so it stays clear of right-side DOM/ORB/price tags
-      ctx.font = '600 9px "JetBrains Mono", monospace';
-      const txt = `${label} ${fmtPrice(price, price >= 1000 ? 1 : 2)}`;
-      const tw = ctx.measureText(txt).width + 10;
-      const lx = 6;
-      const ly = Math.max(12, y - 4);
-      ctx.fillStyle = 'rgba(10, 15, 26, 0.72)';
-      ctx.fillRect(lx, ly - 9, tw, 12);
-      ctx.fillStyle = textColor;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(txt, lx + 5, ly - 3);
-    };
-
-    // Key multi-DTE subtle reference ticks (ultra-calm background)
+    // 1B. Multi-DTE secondary ticks (whisper-quiet dashed reference)
     if (Array.isArray(gamma.keyMultiDteLevels)) {
       for (const b of gamma.keyMultiDteLevels) {
         if (b.bucketKey !== '8_45_DTE' && b.bucketKey !== '46_120_DTE') continue;
         if (b.zeroGammaFlip && b.zeroGammaFlip >= minP && b.zeroGammaFlip <= maxP) {
           const y = priceToY(b.zeroGammaFlip, minP, maxP, mainHeight);
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-          ctx.lineWidth = 0.8;
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
+          ctx.lineWidth = 0.75;
           ctx.setLineDash([2, 6]);
           ctx.beginPath();
           ctx.moveTo(0, y);
-          ctx.lineTo(mainWidth * 0.6, y);
+          ctx.lineTo(mainWidth * 0.56, y);
           ctx.stroke();
           ctx.setLineDash([]);
         }
       }
     }
 
-    // Call Wall, Put Wall, Zero Gamma, Max Pain — calm structural anchors
-    drawStructuralLevel(
-      gamma.callWall,
-      'CALL WALL',
-      'rgba(45, 212, 191, 0.42)',
-      'rgba(45, 212, 191, 0.055)',
-      [6, 4],
-      'rgba(94, 234, 212, 0.85)',
-    );
-    drawStructuralLevel(
-      gamma.putWall,
-      'PUT WALL',
-      'rgba(244, 63, 94, 0.42)',
-      'rgba(244, 63, 94, 0.055)',
-      [6, 4],
-      'rgba(253, 164, 175, 0.85)',
-    );
-    drawStructuralLevel(
-      gamma.zeroGammaFlip,
-      'ZERO GAMMA',
-      'rgba(167, 139, 250, 0.50)',
-      null,
-      [4, 4],
-      'rgba(196, 181, 253, 0.88)',
-    );
-    drawStructuralLevel(
-      gamma.maxPain,
-      'MAX PAIN',
-      'rgba(234, 179, 8, 0.34)',
-      null,
-      [2, 5],
-      'rgba(253, 224, 71, 0.78)',
-    );
+    // 1C. Key Structural Levels with Vertical Anti-Collision Label Solver
+    const rawLevels = [
+      {
+        price: gamma.callWall,
+        label: 'CALL WALL',
+        stroke: 'rgba(45, 212, 191, 0.34)',
+        band: 'rgba(45, 212, 191, 0.032)',
+        dash: [6, 5],
+        text: 'rgba(94, 234, 212, 0.82)',
+        priority: 1,
+      },
+      {
+        price: gamma.putWall,
+        label: 'PUT WALL',
+        stroke: 'rgba(244, 63, 94, 0.34)',
+        band: 'rgba(244, 63, 94, 0.032)',
+        dash: [6, 5],
+        text: 'rgba(253, 164, 175, 0.82)',
+        priority: 1,
+      },
+      {
+        price: gamma.zeroGammaFlip,
+        label: 'ZERO GAMMA',
+        stroke: 'rgba(167, 139, 250, 0.42)',
+        band: null,
+        dash: [4, 4],
+        text: 'rgba(196, 181, 253, 0.86)',
+        priority: 0,
+      },
+      {
+        price: gamma.maxPain,
+        label: 'MAX PAIN',
+        stroke: 'rgba(234, 179, 8, 0.28)',
+        band: null,
+        dash: [2, 5],
+        text: 'rgba(253, 224, 71, 0.72)',
+        priority: 2,
+      },
+    ].filter((lv) => lv.price !== null && lv.price !== undefined && Number.isFinite(lv.price) && lv.price >= minP && lv.price <= maxP);
 
-    // Quiet bottom-left background caption: explicit modeled label + live data age/delay
-    if (mainWidth >= 320 && mainHeight >= 160) {
+    // Draw all lines & soft zones first
+    for (const lv of rawLevels) {
+      const y = priceToY(lv.price, minP, maxP, mainHeight);
+      if (y < 10 || y > mainHeight - 20) continue;
+      if (lv.band) {
+        ctx.fillStyle = lv.band;
+        ctx.fillRect(0, y - 4, mainWidth, 8);
+      }
+      ctx.strokeStyle = lv.stroke;
+      ctx.lineWidth = 0.9;
+      ctx.setLineDash(lv.dash || []);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(mainWidth, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Place left-aligned labels with minimum 16px vertical spacing so labels never overlap
+    const placedYs = [];
+    const sortedForLabels = [...rawLevels].sort((a, b) => a.priority - b.priority);
+    ctx.font = `600 9px ${FONT_MONO}`;
+    for (const lv of sortedForLabels) {
+      const y = priceToY(lv.price, minP, maxP, mainHeight);
+      if (y < 14 || y > mainHeight - 24) continue;
+      let ly = Math.max(24, Math.min(mainHeight - 28, y - 7));
+      let tries = 0;
+      while (placedYs.some((py) => Math.abs(py - ly) < 16) && tries < 6) {
+        ly += (tries % 2 === 0 ? 1 : -1) * (16 * (Math.floor(tries / 2) + 1));
+        tries++;
+      }
+      ly = Math.max(22, Math.min(mainHeight - 28, ly));
+      placedYs.push(ly);
+
+      const txt = `${lv.label} ${fmtPrice(lv.price, lv.price >= 1000 ? 1 : 2)}`;
+      const tw = ctx.measureText(txt).width + 10;
+      const lx = 8;
+      ctx.fillStyle = 'rgba(7, 11, 18, 0.78)';
+      drawRoundedRectPath(ctx, lx, ly - 6.5, tw, 13, 3);
+      ctx.fill();
+      ctx.fillStyle = lv.text;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, lx + 5, ly);
+    }
+
+    // Quiet bottom-left attribution: live data age + explicit modeled label
+    if (mainWidth >= 300 && mainHeight >= 150) {
       const ageSec = Number.isFinite(gamma.dataAgeSec) ? Math.max(0, Math.round(gamma.dataAgeSec)) : null;
       const ageLabel =
         ageSec === null
@@ -283,24 +320,25 @@
             : `${Math.round(ageSec / 60)}m ago`;
       const staleTag = gamma.isStaleFallback ? ' · STALE CACHE' : '';
       const srcTag = gamma.sourceIdentity ? gamma.sourceIdentity.replace(/_/g, ' ') : 'PUBLIC OPTIONS';
-      const caption = `GAMMA (${srcTag}${ageLabel ? ` · ${ageLabel}` : ''}${staleTag}) · ${gamma.modeledLabel || 'Modeled from public OI + IV (dealer-sign convention)'}`;
-      ctx.font = '500 8.5px "JetBrains Mono", monospace';
-      const cw = Math.min(mainWidth - 16, ctx.measureText(caption).width + 12);
-      const cx = 6;
+      const caption = `GAMMA · ${srcTag}${ageLabel ? ` · ${ageLabel}` : ''}${staleTag} · ${gamma.modeledLabel || 'Modeled from public OI + IV'}`;
+      ctx.font = `500 8.5px ${FONT_MONO}`;
+      const cw = Math.min(mainWidth - 16, ctx.measureText(caption).width + 10);
+      const cx = 8;
       const cy = mainHeight - 16;
-      ctx.fillStyle = 'rgba(10, 15, 26, 0.68)';
-      ctx.fillRect(cx, cy - 1, cw, 13);
-      ctx.fillStyle = gamma.isStaleFallback ? 'rgba(251, 191, 36, 0.85)' : 'rgba(148, 163, 184, 0.78)';
+      ctx.fillStyle = 'rgba(7, 11, 18, 0.74)';
+      drawRoundedRectPath(ctx, cx, cy - 1, cw, 13, 3);
+      ctx.fill();
+      ctx.fillStyle = gamma.isStaleFallback ? 'rgba(251, 191, 36, 0.84)' : 'rgba(148, 163, 184, 0.68)';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(caption, cx + 6, cy + 5.5, mainWidth - 26);
+      ctx.fillText(caption, cx + 5, cy + 5.5, mainWidth - 26);
     }
 
     ctx.restore();
   }
 
   // ============================================================================
-  // LAYER 2 (MIDDLE — CORE VISUAL): BOOKMAP L2 LIQUIDITY HEATMAP + LIVE DOM BARS
+  // LAYER 2 (MIDDLE — CLEAN BOOKMAP LIQUIDITY HEATMAP + LIVE DOM BARS)
   // ============================================================================
   function renderBookmapHeatmapLayer(ctx, geom) {
     const feed = state.feed;
@@ -314,102 +352,112 @@
 
     ctx.save();
     const isProxyOhlcv = !micro.hasRealL2Book;
-    const bandHalfH = Math.max(3, Math.min(9, Math.round(mainHeight / 78)));
+    const bandHalfH = Math.max(2.5, Math.min(7.5, Math.round(mainHeight / 92)));
+    const spotRef = feed.unifiedSynthesis?.spotReferencePrice || (minP + maxP) * 0.5;
 
-    // 2A. Horizontal Time x Price Bookmap Liquidity Heatmap across candle zone
+    // 2A. Horizontal Time x Price Liquidity Heatmap across candle zone
     if (slices.length >= 2) {
-      // Spread accumulated slices cleanly across the recent 70% of the candle area
-      const heatStartX = Math.max(0, candleAreaWidth * 0.12);
+      const heatStartX = Math.max(0, candleAreaWidth * 0.10);
       const heatSpanW = Math.max(30, candleAreaWidth - heatStartX);
       const colW = Math.max(4, heatSpanW / slices.length);
 
       for (let i = 0; i < slices.length; i++) {
         const sl = slices[i];
         const x = heatStartX + i * colW;
-        const ageFactor = 0.52 + 0.48 * ((i + 1) / slices.length);
+        const ageFactor = 0.44 + 0.56 * ((i + 1) / slices.length);
         for (const lv of sl.levels) {
           if (lv.price < minP || lv.price > maxP) continue;
+          if (lv.intensity < 0.14) continue; // Suppress low-value background dust
           const y = priceToY(lv.price, minP, maxP, mainHeight);
-          if (y < 4 || y > mainHeight - 4) continue;
-          const h = Math.max(3, bandHalfH * (0.8 + lv.intensity * 0.75));
-          ctx.fillStyle = bookmapHeatColor(lv.intensity, (isProxyOhlcv ? 0.42 : 0.78) * ageFactor);
-          ctx.fillRect(x, y - h * 0.5, colW + 0.8, h);
+          if (y < 6 || y > mainHeight - 16) continue;
+          const side = lv.side || (lv.price <= spotRef ? 'BID' : 'ASK');
+          const h = Math.max(2.5, bandHalfH * (0.72 + lv.intensity * 0.68));
+          ctx.fillStyle = bookmapHeatColor(lv.intensity, (isProxyOhlcv ? 0.36 : 0.78) * ageFactor, side);
+          ctx.fillRect(x, y - h * 0.5, colW + 0.6, h);
 
-          // Highlight liquidity appearance / additions vs pulls on strong walls
-          if (lv.intensity >= 0.62 && lv.deltaStatus === 'ADDED') {
-            ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
-            ctx.fillRect(x, y - h * 0.5, colW, 1.3);
-          } else if (lv.intensity >= 0.55 && lv.deltaStatus === 'PULLED') {
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
-            ctx.fillRect(x, y - 0.5, colW, 1);
+          // Crisp 1px resting wall crest highlight for major liquidity shelves
+          if (lv.intensity >= 0.72) {
+            ctx.fillStyle =
+              side === 'BID'
+                ? `rgba(94, 234, 212, ${(0.32 * ageFactor).toFixed(2)})`
+                : `rgba(253, 186, 116, ${(0.32 * ageFactor).toFixed(2)})`;
+            ctx.fillRect(x, y - 0.5, colW + 0.4, 1);
           }
         }
       }
     } else if (liveDom.length > 0) {
-      // Single initial snapshot or US100 OHLCV shelves: draw clean horizontal fading liquidity bands
-      const x0 = Math.max(0, candleAreaWidth * 0.16);
+      const x0 = Math.max(0, candleAreaWidth * 0.14);
       const x1 = candleAreaWidth;
       for (const lv of liveDom) {
         if (lv.price < minP || lv.price > maxP) continue;
+        if (lv.intensity < 0.16) continue;
         const y = priceToY(lv.price, minP, maxP, mainHeight);
-        if (y < 4 || y > mainHeight - 4) continue;
-        const h = Math.max(3, bandHalfH * (0.85 + lv.intensity * 0.7));
+        if (y < 6 || y > mainHeight - 16) continue;
+        const side = lv.side || (lv.price <= spotRef ? 'BID' : 'ASK');
+        const h = Math.max(2.5, bandHalfH * (0.76 + lv.intensity * 0.65));
         const grad = ctx.createLinearGradient(x0, y, x1, y);
-        grad.addColorStop(0, bookmapHeatColor(lv.intensity, isProxyOhlcv ? 0.12 : 0.24));
-        grad.addColorStop(1, bookmapHeatColor(lv.intensity, isProxyOhlcv ? 0.38 : 0.78));
+        grad.addColorStop(0, bookmapHeatColor(lv.intensity, isProxyOhlcv ? 0.08 : 0.16, side));
+        grad.addColorStop(1, bookmapHeatColor(lv.intensity, isProxyOhlcv ? 0.34 : 0.74, side));
         ctx.fillStyle = grad;
         ctx.fillRect(x0, y - h * 0.5, x1 - x0, h);
       }
     }
 
-    // 2B. Live Right-Side Resting DOM Profile Bars anchored immediately at candleAreaWidth ("NOW" line)
+    // 2B. Live Right-Side Resting DOM Profile Bars at candleAreaWidth ("NOW" divider)
     if (liveDom.length > 0) {
-      const domMaxW = Math.min(68, Math.max(28, (mainWidth - candleAreaWidth) * 0.26));
-      for (const lv of liveDom) {
+      const domMaxW = Math.min(62, Math.max(24, (mainWidth - candleAreaWidth) * 0.24));
+      const placedWallYs = [];
+
+      // Sort strongest walls first for anti-overlapping notional tags
+      const sortedDom = [...liveDom].sort((a, b) => (b.intensity || 0) - (a.intensity || 0));
+      for (const lv of sortedDom) {
         if (lv.price < minP || lv.price > maxP) continue;
         const y = priceToY(lv.price, minP, maxP, mainHeight);
-        if (y < 4 || y > mainHeight - 4) continue;
-        const bw = Math.max(3, lv.intensity * domMaxW);
-        const bh = Math.max(2.5, Math.min(6.5, bandHalfH * 0.72));
-        ctx.fillStyle =
-          lv.side === 'BID'
-            ? `rgba(34, 211, 238, ${(0.22 + lv.intensity * 0.52).toFixed(2)})`
-            : `rgba(251, 146, 60, ${(0.22 + lv.intensity * 0.52).toFixed(2)})`;
-        ctx.fillRect(candleAreaWidth + 2, y - bh * 0.5, bw, bh);
+        if (y < 8 || y > mainHeight - 16) continue;
+        const bw = Math.max(2.5, lv.intensity * domMaxW);
+        const bh = Math.max(2.2, Math.min(5.5, bandHalfH * 0.68));
+        const isBid = lv.side === 'BID';
 
-        // Label top resting walls directly next to their DOM bar
-        if (lv.intensity >= 0.74 && !isProxyOhlcv) {
-          ctx.font = '600 8.5px "JetBrains Mono", monospace';
-          ctx.fillStyle = lv.side === 'BID' ? 'rgba(165, 243, 252, 0.92)' : 'rgba(254, 215, 170, 0.92)';
+        ctx.fillStyle = isBid
+          ? `rgba(45, 212, 191, ${(0.18 + lv.intensity * 0.46).toFixed(2)})`
+          : `rgba(251, 146, 60, ${(0.18 + lv.intensity * 0.46).toFixed(2)})`;
+        ctx.fillRect(candleAreaWidth + 3, y - bh * 0.5, bw, bh);
+
+        // Non-overlapping wall notional label for top resting liquidity shelves
+        if (lv.intensity >= 0.72 && !isProxyOhlcv && !placedWallYs.some((py) => Math.abs(py - y) < 15)) {
+          placedWallYs.push(y);
+          ctx.font = `600 8.5px ${FONT_MONO}`;
+          ctx.fillStyle = isBid ? 'rgba(153, 246, 228, 0.88)' : 'rgba(254, 215, 170, 0.88)';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fmtCompactUsd(lv.notionalUsd), candleAreaWidth + bw + 5, y);
+          ctx.fillText(fmtCompactUsd(lv.notionalUsd), candleAreaWidth + bw + 7, y);
         }
       }
     }
 
-    // Honest corner source disclosure caption (subtle unboxed typography)
-    ctx.font = '600 9px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    // Subtle top-left provenance caption
+    ctx.font = `500 9px ${FONT_MONO}`;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.64)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const caption =
       micro.provenance === 'REAL_CRYPTO_L2_PAXG_PROXY_SPOT_CONVERTED'
-        ? `HEATMAP: PAXG L2 PROXY -> XAU/USD SPOT (${slices.length} slices · basis ${micro.basisConversion.basisUsd >= 0 ? '+' : ''}$${micro.basisConversion.basisUsd.toFixed(2)})`
+        ? `L2 HEATMAP · PAXG -> XAU/USD SPOT (${slices.length} slices · basis ${micro.basisConversion.basisUsd >= 0 ? '+' : ''}$${micro.basisConversion.basisUsd.toFixed(2)})`
         : micro.provenance === 'REAL_CRYPTO_L2_NATIVE'
-          ? `HEATMAP: BTC/USDT NATIVE L2 (${slices.length} slices)`
-          : 'SHELVES: US100 DELAYED OHLCV PROXY (NO FREE CME L2)';
-    ctx.fillText(caption, 8, 8);
+          ? `L2 HEATMAP · BTC/USDT NATIVE L2 (${slices.length} slices)`
+          : 'LIQUIDITY SHELVES · US100 DELAYED OHLCV PROXY';
+    ctx.fillText(caption, 10, 8);
 
     ctx.restore();
   }
 
   // ============================================================================
-  // LAYER 3 (FOREGROUND — VISUALLY DOMINANT): AGGRESSIVE TRADE BUBBLES + LIVE OFI GAUGE
+  // LAYER 3 (FOREGROUND — CLUSTERED, SCALED, NON-OVERLAPPING TRADE BUBBLES + OFI)
   // ============================================================================
   function renderForegroundTradeBubblesAndOfi(ctx, geom) {
     const feed = state.feed;
     const micro = feed && feed.bookmapMicrostructure;
+    state.lastRenderedClusters = [];
     if (!micro) return;
     const {
       minP,
@@ -425,138 +473,526 @@
 
     ctx.save();
 
-    // 3A. Visually Dominant Aggressive Trade Bubbles (size = volume, color = buy/sell aggression)
+    // 3A. Spatially & Temporally Clustered Aggressive Trade Bubbles
+    // Prevents overlapping muddy blobs and scales radius by sqrt(area) with strict cap.
     const bubbles = Array.isArray(micro.tradeBubbles) ? micro.tradeBubbles : [];
     if (showTradeBubbles !== false && bubbles.length > 0 && candles.length > 0) {
       const firstCandleTime = candles[0].time;
       const lastCandleTime = candles[candles.length - 1].time;
       const stepSec = Math.max(60, (lastCandleTime - firstCandleTime) / Math.max(1, candles.length - 1));
-      const bubbleSpanStartX = Math.max(candleAreaWidth * 0.55, candleAreaWidth - candleStep * 14);
-      const bubbleSpanW = Math.max(24, candleAreaWidth - bubbleSpanStartX - 4);
+      const bubbleSpanStartX = Math.max(candleAreaWidth * 0.56, candleAreaWidth - candleStep * 12);
+      const bubbleSpanW = Math.max(24, candleAreaWidth - bubbleSpanStartX - 6);
       const minT = bubbles[0].timeSec;
       const maxT = Math.max(minT + 1, bubbles[bubbles.length - 1].timeSec);
 
-      // Draw regular bubbles first, then large dominant bubbles on top so big trades dominate!
-      const ordered = [
-        ...bubbles.filter((b) => !b.isLargeDominant),
-        ...bubbles.filter((b) => b.isLargeDominant),
-      ];
+      const isCompact = mainWidth < 520;
+      const cellPx = isCompact ? 16 : 19;
+      const cellMap = new Map();
 
-      for (const b of ordered) {
+      for (const b of bubbles) {
         if (b.spotPrice < minP || b.spotPrice > maxP) continue;
         const y = priceToY(b.spotPrice, minP, maxP, mainHeight);
-        if (y < 10 || y > mainHeight - 10) continue;
+        if (y < 14 || y > mainHeight - 20) continue;
 
-        // Place by real candle timestamp if within candle window; otherwise spread cleanly across live tape zone
         let x;
         if (b.timeSec >= firstCandleTime && b.timeSec <= lastCandleTime + stepSec) {
           const frac = (b.timeSec - firstCandleTime) / Math.max(1, lastCandleTime - firstCandleTime + stepSec);
-          x = Math.min(candleAreaWidth - 4, Math.max(8, frac * candleAreaWidth));
+          x = Math.min(candleAreaWidth - 6, Math.max(10, frac * candleAreaWidth));
         } else {
           const tFrac = (b.timeSec - minT) / Math.max(1, maxT - minT);
           x = bubbleSpanStartX + tFrac * bubbleSpanW;
         }
 
-        const radius = b.isLargeDominant
-          ? Math.max(7.5, Math.min(19, 6 + Math.sqrt(Math.max(1, b.relativeSizeRatio)) * 3.8))
-          : Math.max(3.2, Math.min(6.5, 2.8 + Math.sqrt(Math.max(0.5, b.relativeSizeRatio)) * 1.4));
+        const notional = Math.max(1, Number(b.notionalUsd) || 1);
+        const gx = Math.floor(x / cellPx);
+        const gy = Math.floor(y / cellPx);
+        const key = `${gx}:${gy}`;
+        let cell = cellMap.get(key);
+        if (!cell) {
+          cell = {
+            wx: 0,
+            wy: 0,
+            wPrice: 0,
+            totalNotional: 0,
+            buyNotional: 0,
+            sellNotional: 0,
+            count: 0,
+            timeSec: b.timeSec,
+            hasDominant: false,
+          };
+          cellMap.set(key, cell);
+        }
+        cell.wx += x * notional;
+        cell.wy += y * notional;
+        cell.wPrice += b.spotPrice * notional;
+        cell.totalNotional += notional;
+        if (b.side === 'BUY') cell.buyNotional += notional;
+        else cell.sellNotional += notional;
+        cell.count += 1;
+        cell.timeSec = Math.max(cell.timeSec, b.timeSec);
+        if (b.isLargeDominant) cell.hasDominant = true;
+      }
 
-        const isBuy = b.side === 'BUY';
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = isBuy
-          ? b.isLargeDominant
-            ? 'rgba(16, 185, 129, 0.56)'
-            : 'rgba(16, 185, 129, 0.34)'
-          : b.isLargeDominant
-            ? 'rgba(239, 68, 68, 0.56)'
-            : 'rgba(239, 68, 68, 0.34)';
-        ctx.fill();
+      const clusters = Array.from(cellMap.values()).map((c) => {
+        const isBuy = c.buyNotional >= c.sellNotional;
+        const dominance = Math.abs(c.buyNotional - c.sellNotional) / Math.max(1, c.totalNotional);
+        return {
+          x: c.wx / c.totalNotional,
+          y: c.wy / c.totalNotional,
+          spotPrice: c.wPrice / c.totalNotional,
+          totalNotional: c.totalNotional,
+          buyNotional: c.buyNotional,
+          sellNotional: c.sellNotional,
+          count: c.count,
+          timeSec: c.timeSec,
+          side: isBuy ? 'BUY' : 'SELL',
+          dominance,
+          hasDominant: c.hasDominant,
+        };
+      });
 
-        ctx.lineWidth = b.isLargeDominant ? 1.8 : 0.9;
-        ctx.strokeStyle = isBuy
-          ? b.isLargeDominant
-            ? '#6ee7b7'
-            : 'rgba(52, 211, 153, 0.72)'
-          : b.isLargeDominant
-            ? '#fca5a5'
-            : 'rgba(248, 113, 113, 0.72)';
-        ctx.stroke();
+      if (clusters.length > 0) {
+        // Compute 85th-percentile notional as a robust scale reference (prevents one outlier crushing everything)
+        const sortedNotionals = clusters.map((c) => c.totalNotional).sort((a, b) => a - b);
+        const p85 = sortedNotionals[Math.min(sortedNotionals.length - 1, Math.floor(sortedNotionals.length * 0.85))] || 1;
+        const p50 = sortedNotionals[Math.floor(sortedNotionals.length * 0.5)] || 1;
+        const refNotional = Math.max(1, p85 * 0.85 + p50 * 0.15);
 
-        // Compact notional text inside dominant large bubbles
-        if (b.isLargeDominant && radius >= 10) {
-          ctx.font = '700 8px "JetBrains Mono", monospace';
-          ctx.fillStyle = '#f8fafc';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(fmtCompactUsd(b.notionalUsd), x, y);
+        const minR = 3.0;
+        const maxR = isCompact ? 9.5 : 11.5;
+
+        for (const cl of clusters) {
+          const ratio = cl.totalNotional / refNotional;
+          // True area-proportional scaling (sqrt) clamped to clean institutional bounds
+          cl.radius = Math.max(minR, Math.min(maxR, 3.2 + Math.sqrt(Math.max(0.12, ratio)) * 3.9));
+          cl.isWhale = ratio >= 1.9 || (cl.hasDominant && cl.radius >= maxR * 0.78);
+        }
+
+        // Light single-pass center repulsion if two large bubbles still sit very close
+        for (let i = 0; i < clusters.length; i++) {
+          for (let j = i + 1; j < clusters.length; j++) {
+            const a = clusters[i];
+            const b = clusters[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = (a.radius + b.radius) * 0.68;
+            if (dist > 0.1 && dist < minDist) {
+              const push = (minDist - dist) * 0.35;
+              const ux = dx / dist;
+              const uy = dy / dist;
+              a.x = Math.max(8, Math.min(candleAreaWidth - 6, a.x - ux * push));
+              b.x = Math.max(8, Math.min(candleAreaWidth - 6, b.x + ux * push));
+              a.y = Math.max(14, Math.min(mainHeight - 20, a.y - uy * push));
+              b.y = Math.max(14, Math.min(mainHeight - 20, b.y + uy * push));
+            }
+          }
+        }
+
+        // Draw largest translucent clusters first so smaller prints stay clearly visible on top
+        clusters.sort((a, b) => b.radius - a.radius);
+        state.lastRenderedClusters = clusters;
+
+        for (const cl of clusters) {
+          const isBuy = cl.side === 'BUY';
+          const fillAlpha = cl.isWhale ? 0.36 : 0.24 + cl.dominance * 0.10;
+
+          // Subtle outer ring halo ONLY for standout whale clusters
+          if (cl.isWhale) {
+            ctx.beginPath();
+            ctx.arc(cl.x, cl.y, cl.radius + 2.6, 0, Math.PI * 2);
+            ctx.strokeStyle = isBuy ? 'rgba(52, 211, 153, 0.32)' : 'rgba(251, 113, 133, 0.32)';
+            ctx.lineWidth = 1.0;
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.arc(cl.x, cl.y, cl.radius, 0, Math.PI * 2);
+          ctx.fillStyle = isBuy
+            ? `rgba(16, 185, 129, ${fillAlpha.toFixed(2)})`
+            : `rgba(244, 63, 94, ${fillAlpha.toFixed(2)})`;
+          ctx.fill();
+
+          ctx.lineWidth = cl.isWhale ? 1.5 : 1.05;
+          ctx.strokeStyle = isBuy
+            ? cl.isWhale
+              ? '#6ee7b7'
+              : 'rgba(52, 211, 153, 0.85)'
+            : cl.isWhale
+              ? '#fda4af'
+              : 'rgba(251, 113, 133, 0.85)';
+          ctx.stroke();
+        }
+
+        // 2D Bounding-Box Anti-Overlap Notional Labels (Top 5 standout clusters max)
+        const labelCandidates = clusters
+          .filter((cl) => cl.radius >= (isCompact ? 7.6 : 8.4))
+          .sort((a, b) => b.totalNotional - a.totalNotional)
+          .slice(0, 5);
+
+        const placedBoxes = [];
+        ctx.font = `700 8px ${FONT_MONO}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (const cl of labelCandidates) {
+          const text = fmtCompactUsd(cl.totalNotional);
+          const tw = ctx.measureText(text).width + 6;
+          const th = 12;
+          const box = {
+            x1: cl.x - tw * 0.5,
+            y1: cl.y - th * 0.5,
+            x2: cl.x + tw * 0.5,
+            y2: cl.y + th * 0.5,
+          };
+          const overlaps = placedBoxes.some(
+            (b) => !(box.x2 + 4 < b.x1 || box.x1 - 4 > b.x2 || box.y2 + 3 < b.y1 || box.y1 - 3 > b.y2),
+          );
+          if (overlaps) continue;
+          placedBoxes.push(box);
+
+          ctx.fillStyle = 'rgba(7, 11, 18, 0.78)';
+          drawRoundedRectPath(ctx, box.x1, box.y1, tw, th, 3);
+          ctx.fill();
+          ctx.fillStyle = cl.side === 'BUY' ? '#d1fae5' : '#ffe4e6';
+          ctx.fillText(text, cl.x, cl.y + 0.5);
         }
       }
     }
 
-    // 3B. Live Order-Flow Imbalance (OFI) Indicator (clean compact gauge top-right inside chart)
+    // 3B. Compact Minimal Order-Flow Imbalance (OFI) Widget (Top-Right inside chart)
     const ofi = micro.orderFlowImbalance;
-    if (ofi && mainWidth >= 340) {
-      const boxW = mainWidth < 540 ? 132 : 164;
-      const boxH = 44;
+    if (ofi && mainWidth >= 320) {
+      const boxW = mainWidth < 540 ? 132 : 158;
+      const boxH = 42;
       const bx = mainWidth - boxW - 10;
       const by = 8;
 
-      ctx.fillStyle = 'rgba(11, 17, 29, 0.86)';
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.fillStyle = 'rgba(13, 19, 31, 0.88)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
       ctx.lineWidth = 1;
-      ctx.fillRect(bx, by, boxW, boxH);
-      ctx.strokeRect(bx, by, boxW, boxH);
+      drawRoundedRectPath(ctx, bx, by, boxW, boxH, 6);
+      ctx.fill();
+      ctx.stroke();
 
       const score = Math.max(-1, Math.min(1, Number(ofi.ofiScore) || 0));
       const isPos = score >= 0;
-      const ofiColor =
-        score >= 0.12 ? '#34d399' : score <= -0.12 ? '#f87171' : '#cbd5e1';
+      const ofiColor = score >= 0.12 ? '#34d399' : score <= -0.12 ? '#fb7185' : '#cbd5e1';
 
-      ctx.font = '600 8.5px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+      ctx.font = `600 8.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#94a3b8';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText('ORDER FLOW (OFI)', bx + 8, by + 6);
+      ctx.fillText('OFI', bx + 9, by + 6);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = ofiColor;
-      ctx.font = '700 9.5px "JetBrains Mono", monospace';
-      ctx.fillText(`${score >= 0 ? '+' : ''}${(score * 100).toFixed(0)}%`, bx + boxW - 8, by + 5);
+      ctx.font = `700 9.5px ${FONT_MONO}`;
+      ctx.fillText(`${score >= 0 ? '+' : ''}${(score * 100).toFixed(0)}%`, bx + boxW - 9, by + 5.5);
 
-      // Horizontal centered balance bar
-      const barX = bx + 8;
-      const barY = by + 21;
-      const barW = boxW - 16;
-      const barH = 6;
+      const barX = bx + 9;
+      const barY = by + 20;
+      const barW = boxW - 18;
+      const barH = 4.5;
       const midX = barX + barW * 0.5;
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+      drawRoundedRectPath(ctx, barX, barY, barW, barH, 2);
+      ctx.fill();
 
       const fillW = Math.abs(score) * (barW * 0.5);
       ctx.fillStyle = ofiColor;
       if (isPos) ctx.fillRect(midX, barY, fillW, barH);
       else ctx.fillRect(midX - fillW, barY, fillW, barH);
 
-      // Center zero tick
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.6)';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
       ctx.fillRect(midX - 0.5, barY - 1, 1, barH + 2);
 
-      // Sub-caption: big prints or proxy label
-      ctx.font = '500 8px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+      ctx.font = `500 8px ${FONT_MONO}`;
+      ctx.fillStyle = '#64748b';
       ctx.textAlign = 'left';
       const subText = micro.hasRealTradeTape
-        ? `BIG PRINTS: ${ofi.largeBuyCount}B / ${ofi.largeSellCount}S`
-        : 'OHLCV PROXY (NO FREE L2)';
-      ctx.fillText(subText, bx + 8, by + 31);
+        ? `PRINTS ${ofi.largeBuyCount}B / ${ofi.largeSellCount}S`
+        : 'OHLCV PROXY';
+      ctx.fillText(subText, bx + 9, by + 29);
     }
 
     ctx.restore();
   }
 
   // ============================================================================
-  // UNIFIED TWO-REGIME EXECUTIVE COCKPIT (5 PRIORITY OUTPUTS, ZERO CLUTTER)
+  // PRECISION INTERACTIVE CROSSHAIR & CONTEXT-AWARE FLOATING TOOLTIP
+  // ============================================================================
+  function renderCrosshairAndTooltip(ctx, geom, hover) {
+    if (!hover || !hover.active || !geom) return;
+    const {
+      w,
+      h,
+      mainWidth,
+      mainHeight,
+      priceBarWidth,
+      timeBarHeight,
+      minP,
+      maxP,
+      candleAreaWidth,
+      forecastAreaWidth,
+      candles,
+      candleStep,
+      ensemble,
+      nowTimeSec,
+      stepSec,
+      priceToY,
+    } = geom;
+
+    const hx = hover.x;
+    const hy = hover.y;
+    if (hx < 0 || hx > mainWidth || hy < 0 || hy > mainHeight) return;
+
+    const hoverPrice = maxP - (hy / Math.max(1, mainHeight)) * (maxP - minP);
+    const digits = Math.abs(hoverPrice) >= 1000 ? 1 : 2;
+
+    ctx.save();
+
+    // 1. Hairline Dashed Crosshair Axes
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, hy + 0.5);
+    ctx.lineTo(mainWidth, hy + 0.5);
+    ctx.moveTo(hx + 0.5, 0);
+    ctx.lineTo(hx + 0.5, mainHeight);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 2. Right Price-Axis Active Badge
+    const priceStr = fmtPrice(hoverPrice, digits);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = 1;
+    const tagY = Math.max(9, Math.min(mainHeight - 9, hy));
+    drawRoundedRectPath(ctx, mainWidth + 2, tagY - 9, priceBarWidth - 4, 18, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `600 9.5px ${FONT_MONO}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(priceStr, mainWidth + 6, tagY + 0.5);
+
+    // 3. Determine Hovered Candle or Forecast Step + Time Tag
+    let timeLabel = '';
+    let hoveredCandle = null;
+    let hoveredForecast = null;
+
+    if (hx <= candleAreaWidth && Array.isArray(candles) && candles.length > 0 && candleStep > 0) {
+      const cIdx = Math.max(0, Math.min(candles.length - 1, Math.floor(hx / candleStep)));
+      hoveredCandle = candles[cIdx];
+      const d = new Date(hoveredCandle.time * 1000);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      timeLabel =
+        stepSec >= 86400
+          ? d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+          : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${hh}:${mm}`;
+    } else if (hx > candleAreaWidth && ensemble && Array.isArray(ensemble.medianTrack) && ensemble.medianTrack.length > 0) {
+      const nSteps = ensemble.medianTrack.length;
+      const stepIdx = Math.max(0, Math.min(nSteps - 1, Math.floor(((hx - candleAreaWidth) / Math.max(1, forecastAreaWidth)) * nSteps)));
+      const tSec = ensemble.medianTrack[stepIdx]?.time || (nowTimeSec + (stepIdx + 1) * stepSec);
+      const d = new Date(tSec * 1000);
+      timeLabel = `Proj ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      hoveredForecast = {
+        median: ensemble.medianTrack[stepIdx]?.value,
+        p75: ensemble.upper75?.[stepIdx]?.value,
+        p25: ensemble.lower25?.[stepIdx]?.value,
+        p95: ensemble.upper95?.[stepIdx]?.value,
+        p05: ensemble.lower05?.[stepIdx]?.value,
+      };
+    }
+
+    if (timeLabel) {
+      ctx.font = `600 9.5px ${FONT_MONO}`;
+      const tw = ctx.measureText(timeLabel).width + 12;
+      const tx = Math.max(4, Math.min(mainWidth - tw - 4, hx - tw * 0.5));
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      drawRoundedRectPath(ctx, tx, mainHeight + 4, tw, timeBarHeight - 8, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(timeLabel, tx + tw * 0.5, mainHeight + timeBarHeight * 0.5 + 0.5);
+    }
+
+    // 4. Context-Aware Tooltip Lines (Candle/Forecast + Hovered Bubble + Nearest L2 Wall + Nearest Gamma)
+    const rows = [];
+
+    if (hoveredCandle) {
+      const isUp = hoveredCandle.close >= hoveredCandle.open;
+      rows.push({
+        label: timeLabel,
+        value: `${isUp ? '▲' : '▼'} $${fmtPrice(hoveredCandle.close, digits)}`,
+        color: isUp ? '#34d399' : '#fb7185',
+        bold: true,
+      });
+      rows.push({
+        label: 'O / H / L',
+        value: `${fmtPrice(hoveredCandle.open, digits)} · ${fmtPrice(hoveredCandle.high, digits)} · ${fmtPrice(hoveredCandle.low, digits)}`,
+        color: '#cbd5e1',
+      });
+      if (Number.isFinite(hoveredCandle.volume) && hoveredCandle.volume > 0) {
+        rows.push({
+          label: 'Volume',
+          value: Math.round(hoveredCandle.volume).toLocaleString('en-US'),
+          color: '#94a3b8',
+        });
+      }
+    } else if (hoveredForecast && Number.isFinite(hoveredForecast.median)) {
+      rows.push({
+        label: timeLabel,
+        value: `P50 $${fmtPrice(hoveredForecast.median, digits)}`,
+        color: '#e2e8f0',
+        bold: true,
+      });
+      if (Number.isFinite(hoveredForecast.p25) && Number.isFinite(hoveredForecast.p75)) {
+        rows.push({
+          label: '50% Core',
+          value: `$${fmtPrice(hoveredForecast.p25, digits)} – $${fmtPrice(hoveredForecast.p75, digits)}`,
+          color: '#fde047',
+        });
+      }
+      if (Number.isFinite(hoveredForecast.p05) && Number.isFinite(hoveredForecast.p95)) {
+        rows.push({
+          label: '90% Outer',
+          value: `$${fmtPrice(hoveredForecast.p05, digits)} – $${fmtPrice(hoveredForecast.p95, digits)}`,
+          color: '#7dd3fc',
+        });
+      }
+    }
+
+    // Check hovered trade bubble cluster
+    let nearestCluster = null;
+    let bestDist = Infinity;
+    for (const cl of state.lastRenderedClusters) {
+      const d = Math.hypot(hx - cl.x, hy - cl.y);
+      const hitR = Math.max(12, cl.radius + 5);
+      if (d <= hitR && d < bestDist) {
+        bestDist = d;
+        nearestCluster = cl;
+      }
+    }
+    if (nearestCluster) {
+      // Crisp selection ring on hovered bubble cluster
+      ctx.beginPath();
+      ctx.arc(nearestCluster.x, nearestCluster.y, nearestCluster.radius + 3.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      rows.push({
+        label: `${nearestCluster.side} Cluster (${nearestCluster.count}x)`,
+        value: `${fmtCompactUsd(nearestCluster.totalNotional)} @ $${fmtPrice(nearestCluster.spotPrice, digits)}`,
+        color: nearestCluster.side === 'BUY' ? '#34d399' : '#fb7185',
+      });
+    }
+
+    // Check nearest L2 resting liquidity wall within 12px vertically
+    const liveDom = state.feed?.bookmapMicrostructure?.liveDomLevels;
+    if (Array.isArray(liveDom) && liveDom.length > 0) {
+      let bestWall = null;
+      let bestDy = 12;
+      for (const lv of liveDom) {
+        const wy = priceToY(lv.price, minP, maxP, mainHeight);
+        const dy = Math.abs(wy - hy);
+        if (dy < bestDy && lv.intensity >= 0.35) {
+          bestDy = dy;
+          bestWall = lv;
+        }
+      }
+      if (bestWall) {
+        rows.push({
+          label: `L2 ${bestWall.side} Wall`,
+          value: `${fmtCompactUsd(bestWall.notionalUsd)} @ $${fmtPrice(bestWall.price, digits)}`,
+          color: bestWall.side === 'BID' ? '#5eead4' : '#fdba74',
+        });
+      }
+    }
+
+    // Check nearest Gamma structural anchor within 14px vertically
+    const gamma = state.feed?.gammaChartOverlay;
+    if (gamma && gamma.available) {
+      const gCandidates = [
+        { name: 'Call Wall', price: gamma.callWall, color: '#5eead4' },
+        { name: 'Put Wall', price: gamma.putWall, color: '#fda4af' },
+        { name: 'Zero Gamma', price: gamma.zeroGammaFlip, color: '#c4b5fd' },
+        { name: 'Max Pain', price: gamma.maxPain, color: '#fde047' },
+      ];
+      let bestG = null;
+      let bestGDy = 14;
+      for (const g of gCandidates) {
+        if (!Number.isFinite(g.price)) continue;
+        const gy = priceToY(g.price, minP, maxP, mainHeight);
+        const dy = Math.abs(gy - hy);
+        if (dy < bestGDy) {
+          bestGDy = dy;
+          bestG = g;
+        }
+      }
+      if (bestG) {
+        rows.push({
+          label: `Gamma ${bestG.name}`,
+          value: `$${fmtPrice(bestG.price, digits)}`,
+          color: bestG.color,
+        });
+      }
+    }
+
+    if (rows.length > 0 && mainWidth >= 260) {
+      const padX = 10;
+      const padY = 8;
+      const rowH = 15.5;
+      ctx.font = `600 10px ${FONT_MONO}`;
+      let maxRowW = 160;
+      for (const r of rows) {
+        const lw = ctx.measureText(`${r.label}   ${r.value}`).width;
+        if (lw > maxRowW) maxRowW = lw;
+      }
+      const boxW = Math.min(mainWidth - 20, maxRowW + padX * 2 + 8);
+      const boxH = rows.length * rowH + padY * 2 - 2;
+
+      // Auto-flip tooltip so it stays cleanly inside the plot region and clear of the pointer
+      const preferRight = hx + 16 + boxW < mainWidth - 8;
+      const bx = preferRight ? hx + 14 : Math.max(8, hx - boxW - 14);
+      const by = Math.max(10, Math.min(mainHeight - boxH - 10, hy - boxH * 0.5));
+
+      ctx.fillStyle = 'rgba(9, 14, 24, 0.94)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = 1;
+      drawRoundedRectPath(ctx, bx, by, boxW, boxH, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const ry = by + padY + i * rowH + 6;
+        ctx.font = `${r.bold ? '700' : '500'} 9.5px ${FONT_SANS}`;
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(r.label, bx + padX, ry);
+
+        ctx.font = `${r.bold ? '700' : '600'} 10px ${FONT_MONO}`;
+        ctx.fillStyle = r.color || '#f1f5f9';
+        ctx.textAlign = 'right';
+        ctx.fillText(r.value, bx + boxW - padX, ry);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // UNIFIED TWO-REGIME EXECUTIVE COCKPIT (5 PRIORITY OUTPUTS, INSTITUTIONAL LAYOUT)
   // ============================================================================
   function renderExecutiveCockpit() {
     const host = document.getElementById('gdfUnifiedExecutiveCockpit');
@@ -593,30 +1029,30 @@
       integ.status === 'ALIGNED_HIGH_CONVICTION'
         ? '#10b981'
         : integ.status === 'CONFLICT_REDUCED_CONFIDENCE'
-          ? '#ef4444'
+          ? '#f43f5e'
           : '#f59e0b';
     const statusText =
       integ.status === 'ALIGNED_HIGH_CONVICTION'
         ? 'Aligned · High Conviction'
         : integ.status === 'CONFLICT_REDUCED_CONFIDENCE'
-          ? 'Macro–Micro Conflict · Reduced Confidence'
+          ? 'Macro–Micro Conflict'
           : integ.status === 'MACRO_UNAVAILABLE'
-            ? 'Macro Unavailable · Confidence Capped'
+            ? 'Macro Unavailable · Capped'
             : 'Mixed · Moderate Caution';
 
     const macroColor =
       syn.macroRegime.biasLabel === 'BULLISH_TAILWIND'
         ? '#34d399'
         : syn.macroRegime.biasLabel === 'BEARISH_HEADWIND'
-          ? '#f87171'
-          : '#cbd5e1';
+          ? '#fb7185'
+          : '#e2e8f0';
 
     const microColor =
       syn.microRegime.ofiScore >= 0.12
         ? '#34d399'
         : syn.microRegime.ofiScore <= -0.12
-          ? '#f87171'
-          : '#cbd5e1';
+          ? '#fb7185'
+          : '#e2e8f0';
 
     const pr = syn.projectionRange;
     const digits = (syn.spotReferencePrice || 0) >= 1000 ? 1 : 2;
@@ -648,21 +1084,21 @@
         ? gamma.chainDiagnostics
         : syn.macroRegime.gammaDiagnostics) || [];
 
-    const gammaLevelsLine = gamma?.available
-      ? [
-          gamma.zeroGammaFlip !== null ? `Zero Gamma $${fmtPrice(gamma.zeroGammaFlip, digits)}` : null,
-          gamma.callWall !== null ? `Call Wall $${fmtPrice(gamma.callWall, digits)}` : null,
-          gamma.putWall !== null ? `Put Wall $${fmtPrice(gamma.putWall, digits)}` : null,
-          gamma.maxPain !== null ? `Max Pain $${fmtPrice(gamma.maxPain, digits)}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : gammaDiagnosticsList.length > 0
-        ? `Options levels unavailable (zero fabrication) — ${gammaDiagnosticsList[0]}`
-        : 'Options levels unavailable (zero fabrication)';
+    const gammaLevelsHtml = gamma?.available
+      ? `<div class="gdf-exec-gamma-kv">
+           ${gamma.zeroGammaFlip !== null ? `<div class="gdf-exec-gamma-kv-item"><span>Zero Γ</span><span>$${fmtPrice(gamma.zeroGammaFlip, digits)}</span></div>` : ''}
+           ${gamma.callWall !== null ? `<div class="gdf-exec-gamma-kv-item"><span>Call Wall</span><span style="color:#5eead4;">$${fmtPrice(gamma.callWall, digits)}</span></div>` : ''}
+           ${gamma.putWall !== null ? `<div class="gdf-exec-gamma-kv-item"><span>Put Wall</span><span style="color:#fda4af;">$${fmtPrice(gamma.putWall, digits)}</span></div>` : ''}
+           ${gamma.maxPain !== null ? `<div class="gdf-exec-gamma-kv-item"><span>Max Pain</span><span style="color:#fde047;">$${fmtPrice(gamma.maxPain, digits)}</span></div>` : ''}
+         </div>`
+      : `<div class="gdf-exec-sub gdf-exec-muted">${escHtml(
+          gammaDiagnosticsList.length > 0
+            ? `Options levels unavailable (zero fabrication) — ${gammaDiagnosticsList[0]}`
+            : 'Options levels unavailable (zero fabrication)',
+        )}</div>`;
 
     const gammaProvenanceSubline = gamma?.available
-      ? `${gammaModeledTag}${gammaAgeText ? ` · fetched ${gammaAgeText}` : ''}${gamma.isStaleFallback ? ' · STALE CACHE FALLBACK' : ''}${gamma.providerName ? ` · ${gamma.providerName}` : ''}`
+      ? `${gammaModeledTag}${gammaAgeText ? ` · ${gammaAgeText}` : ''}${gamma.isStaleFallback ? ' · STALE CACHE' : ''}${gamma.providerName ? ` · ${gamma.providerName}` : ''}`
       : gammaDiagnosticsList.length > 1
         ? gammaDiagnosticsList.slice(1).join(' | ')
         : 'Free options providers checked (zero synthetic gamma)';
@@ -678,9 +1114,9 @@
       state.basisInspectorOpen && basis
         ? `<div class="gdf-exec-drawer">
              <div class="gdf-exec-drawer-row">
-               <span><b>Conversion Mode:</b> ${escHtml(basis.conversionMode.replace(/_/g, ' '))}</span>
-               <span><b>Raw Proxy (${escHtml(basis.rawProxySymbol)}):</b> $${fmtPrice(basis.rawProxyPrice, 2)}</span>
-               <span><b>Spot Reference (${escHtml(basis.spotReferenceSymbol)}):</b> $${fmtPrice(basis.spotReferencePrice, 2)}</span>
+               <span><b>Mode:</b> ${escHtml(basis.conversionMode.replace(/_/g, ' '))}</span>
+               <span><b>Proxy (${escHtml(basis.rawProxySymbol)}):</b> $${fmtPrice(basis.rawProxyPrice, 2)}</span>
+               <span><b>Spot (${escHtml(basis.spotReferenceSymbol)}):</b> $${fmtPrice(basis.spotReferencePrice, 2)}</span>
                <span><b>Basis:</b> ${basis.basisUsd >= 0 ? '+' : ''}$${fmtPrice(basis.basisUsd, 2)} (${basis.basisBps >= 0 ? '+' : ''}${fmtPrice(basis.basisBps, 1)} bps)</span>
              </div>
              <div class="gdf-exec-drawer-note">${escHtml(basis.formulaLabel)} — ${escHtml(basis.proxyDisclosure)}</div>
@@ -696,12 +1132,12 @@
                    d.agreementState === 'AGREE'
                      ? '#34d399'
                      : d.agreementState === 'DISAGREE'
-                       ? '#f87171'
+                       ? '#fb7185'
                        : '#94a3b8';
                  return `<div class="gdf-exec-detector-row">
                    <div class="gdf-exec-det-head">
                      <span>${escHtml(d.label)}</span>
-                     <span style="color:${col};font-weight:700;font-family:'JetBrains Mono',monospace;">${escHtml(d.agreementState)} (${d.directionScore >= 0 ? '+' : ''}${d.directionScore.toFixed(2)})</span>
+                     <span style="color:${col};font-weight:700;font-family:${FONT_MONO};">${escHtml(d.agreementState)} (${d.directionScore >= 0 ? '+' : ''}${d.directionScore.toFixed(2)})</span>
                    </div>
                    <div class="gdf-exec-det-sub">${escHtml(d.reasonEn)} <span class="gdf-exec-muted">· ${escHtml(d.provenanceTag)}</span></div>
                  </div>`;
@@ -711,12 +1147,14 @@
          </div>`
       : '';
 
+    const agreeCount = syn.detectors.filter((d) => d.agreementState === 'AGREE').length;
+    const activeCount = syn.detectors.filter((d) => d.agreementState !== 'UNAVAILABLE').length;
+
     host.innerHTML = `
       <div class="gdf-exec-shell">
         <div class="gdf-exec-topbar">
           <div class="gdf-exec-title-line">
             <span class="gdf-exec-asset">${escHtml(syn.asset)}</span>
-            <span class="gdf-exec-sep">·</span>
             <span class="gdf-exec-price">$${fmtPrice(syn.spotReferencePrice, 2)}</span>
             <span class="gdf-exec-sep">·</span>
             <span class="gdf-exec-unit">${escHtml(syn.priceUnitLabel)}</span>
@@ -727,12 +1165,12 @@
             ${
               basis && (syn.asset === 'XAUUSD' || basis.isConverted)
                 ? `<button type="button" class="gdf-exec-btn" id="gdfToggleBasisBtn">
-                     ${state.basisInspectorOpen ? 'Hide Basis' : `Inspect Basis (${basis.basisUsd >= 0 ? '+' : ''}$${basis.basisUsd.toFixed(2)})`}
+                     ${state.basisInspectorOpen ? 'Hide Basis' : `Basis ${basis.basisUsd >= 0 ? '+' : ''}$${basis.basisUsd.toFixed(2)}`}
                    </button>`
                 : ''
             }
             <button type="button" class="gdf-exec-btn" id="gdfToggleDetectorsBtn">
-              ${state.detectorsExpanded ? 'Hide Agreement Details' : `Agreement Details (${syn.detectors.filter((d) => d.agreementState === 'AGREE').length}/${syn.detectors.filter((d) => d.agreementState !== 'UNAVAILABLE').length})`}
+              ${state.detectorsExpanded ? 'Hide Agreement' : `Agreement (${agreeCount}/${activeCount})`}
             </button>
             <button type="button" class="gdf-exec-btn" id="gdfRefreshExecBtn">Refresh</button>
           </div>
@@ -744,40 +1182,41 @@
           <div class="gdf-exec-cell">
             <div class="gdf-exec-kicker">Horizon Projection Range</div>
             <div class="gdf-exec-metric">${escHtml(coreRangeStr)}</div>
-            <div class="gdf-exec-sub">50% core · 90% outer: <span class="gdf-mono">${escHtml(outerRangeStr)}</span></div>
-            <div class="gdf-exec-sub gdf-exec-muted">${escHtml(pr.horizonDescriptionEn)}</div>
+            <div class="gdf-exec-sub">50% core · 90% outer <span class="gdf-mono">${escHtml(outerRangeStr)}</span></div>
+            <div class="gdf-exec-provenance">${escHtml(pr.horizonDescriptionEn)}</div>
           </div>
 
           <div class="gdf-exec-cell">
-            <div class="gdf-exec-kicker">Macro Regime (Background Force Field)</div>
+            <div class="gdf-exec-kicker">Macro Regime</div>
             <div class="gdf-exec-metric" style="color:${macroColor};">
               ${escHtml(syn.macroRegime.biasLabel.replace(/_/g, ' '))}
               <span class="gdf-mono gdf-exec-small">(${syn.macroRegime.biasScore >= 0 ? '+' : ''}${syn.macroRegime.biasScore.toFixed(2)})</span>
             </div>
             <div class="gdf-exec-sub">${escHtml(syn.macroRegime.gammaRegime.replace(/_/g, ' '))}</div>
-            <div class="gdf-exec-sub gdf-exec-muted">${escHtml(gammaLevelsLine)}</div>
-            <div class="gdf-exec-sub gdf-exec-muted" style="font-size:10px;opacity:0.86;">${escHtml(gammaProvenanceSubline)}</div>
+            ${gammaLevelsHtml}
+            <div class="gdf-exec-provenance">${escHtml(gammaProvenanceSubline)}</div>
           </div>
 
           <div class="gdf-exec-cell">
-            <div class="gdf-exec-kicker">Microstructure Regime (Liquidity + Flow)</div>
+            <div class="gdf-exec-kicker">Microstructure Regime</div>
             <div class="gdf-exec-metric" style="color:${microColor};">
               ${escHtml(syn.microRegime.stateLabel.replace(/_/g, ' '))}
               <span class="gdf-mono gdf-exec-small">(OFI ${syn.microRegime.ofiScore >= 0 ? '+' : ''}${(syn.microRegime.ofiScore * 100).toFixed(0)}%)</span>
             </div>
             <div class="gdf-exec-sub">${escHtml(syn.microRegime.wallSummaryEn)}</div>
-            <div class="gdf-exec-sub gdf-exec-muted">${escHtml(syn.microRegime.tapeSummaryEn)}</div>
+            <div class="gdf-exec-provenance">${escHtml(syn.microRegime.tapeSummaryEn)}</div>
           </div>
 
           <div class="gdf-exec-cell">
-            <div class="gdf-exec-kicker">Integrated Confidence &amp; Agreement</div>
+            <div class="gdf-exec-kicker">Integrated Confidence</div>
             <div class="gdf-exec-metric" style="color:${confColor};">
               ${integ.confidenceScorePct}% <span class="gdf-exec-small" style="color:#cbd5e1;font-weight:500;">· ${escHtml(statusText)}</span>
             </div>
             <div class="gdf-exec-bar-track" aria-label="Confidence score ${integ.confidenceScorePct}%">
               <div class="gdf-exec-bar-fill" style="width:${integ.confidenceScorePct}%;background:${confColor};"></div>
             </div>
-            <div class="gdf-exec-sub gdf-exec-muted">Agreement ${integ.agreementScorePct}% · ${escHtml(integ.macroConditioningSummaryEn)}</div>
+            <div class="gdf-exec-sub">Agreement <span class="gdf-mono">${integ.agreementScorePct}%</span></div>
+            <div class="gdf-exec-provenance">${escHtml(integ.macroConditioningSummaryEn)}</div>
           </div>
         </div>
 
@@ -785,7 +1224,7 @@
         ${detectorsDrawer}
 
         <div class="gdf-exec-reasons">
-          <div class="gdf-exec-kicker" style="margin-bottom:4px;">Why the system reads this state</div>
+          <div class="gdf-exec-kicker" style="margin-bottom:6px;">Why the system reads this state</div>
           <ul class="gdf-exec-reason-list">
             ${syn.reasonsEn
               .slice(0, 4)
@@ -833,6 +1272,7 @@
     renderGammaBackgroundLayer,
     renderBookmapHeatmapLayer,
     renderForegroundTradeBubblesAndOfi,
+    renderCrosshairAndTooltip,
     renderExecutiveCockpit,
   };
 
